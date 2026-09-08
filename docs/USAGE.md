@@ -114,6 +114,7 @@ Backup = copy those files. Sanitise `settings.json`/DB before distributing (or u
 - Port occupied? Re-run `start.bat` (auto-cleans 8000/8188) or kill leftover processes.
 - Watermark removal / inpaint still spinning forever? The LaMa nodes now self-heal non-ASCII install paths (Chinese folder names): the model is auto-copied to a pure-ASCII `%TEMP%\cs_lama_cache` before loading. Install the portable build under a pure-ASCII path (e.g. `D:\ContentStudio`) to avoid the class of issues entirely.
 - SAM cutout installed but not working? Re-run `plugins/SAM/install-sam.bat` — the installer now auto-installs the missing `iopath` dependency and performs a real model instantiation check.
+- Settings page says “save failed” / API key never sticks after restart? The portable build is probably inside a write-protected folder such as `C:\Program Files`. Move the whole folder to a plain path like `D:\ContentStudio` (see Quick Start).
 - ComfyUI keeps downloading torch although another Python env on this PC already has it? Create `plugins/ComfyUI/python-path.txt` containing the absolute path of that Python (e.g. `D:\env\.venv\Scripts\python.exe`); the launcher will reuse it with **zero download** (it must have the full dependency set - torch/torchvision/safetensors/aiohttp/yaml/einops/transformers/numpy/cv2/scipy). Delete the file to go back to auto-download.
 
 ---
@@ -355,6 +356,9 @@ A：多半是上次进程未退出，重跑 `start.bat` 会自动清理（8000/8
 
 - Q：SAM 实时分割"装好了却用不了"？
   A：重新双击 `plugins/SAM/install-sam.bat`——新版安装器会自动补装此前漏掉的 `iopath` 依赖，并把自检升级为真实加载一次模型（依赖+权重+兼容性全验证）。
+
+- Q：设置页点保存报"保存失败"，或 API Key 配完重启就丢？
+  A：多半是便携版被解压到了受写保护的目录（如 `C:\Program Files`）。请把整个文件夹移到普通路径（如 `D:\ContentStudio`）再运行（详见快速开始）。
 
 ---
 

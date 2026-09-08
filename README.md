@@ -49,6 +49,8 @@ Each plugin is a folder with `plugin.json` (type/port/health/start command) + a 
 
 Unzip → double-click `start.bat` → browser opens `http://localhost:8000`. First run auto-installs runtime (CUDA torch if an NVIDIA GPU is detected, CPU otherwise).
 
+> **⚠️ Install location matters.** Unpack to a plain-ASCII path **without spaces** and **never into a protected system folder** such as `C:\Program Files` — Windows blocks writes there, so API keys / settings / database / uploads will silently fail to save (e.g. “save failed” in the settings page, keys lost after restart). Use something like `D:\ContentStudio`.
+
 ### B. Run from source (developers)
 
 **Backend** (Python 3.10+):
@@ -147,6 +149,8 @@ Issues, PRs and ideas welcome — see [CONTRIBUTING.md](CONTRIBUTING.md).
 
 - **便携分发版**：解压 → 双击 `start.bat` → 浏览器打开 http://localhost:8000（有 NVIDIA 自动装 CUDA torch，无显卡装 CPU 版）
 - **源码运行**：后端 `pip install -r backend/requirements.txt && uvicorn main:app --port 8000`；前端 `cd frontend && npm install && npm run dev/build`
+
+> **⚠️ 解压位置很重要**：请放到**纯英文、无空格**的路径（如 `D:\ContentStudio`），**千万不要解压到 `C:\Program Files` 这类受保护系统目录**——Windows 会拦截写入，导致 API Key / 设置 / 数据库 / 上传全部静默保存失败（典型现象：设置页点保存报错、Key 配完重启就丢）。
 
 首次使用进「设置 → 云端AI模型」添加并绑定你的模型 Key。
 
