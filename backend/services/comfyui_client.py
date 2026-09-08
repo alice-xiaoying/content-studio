@@ -181,8 +181,11 @@ class ComfyUIClient:
         filename = None
         for _ in range(60):
             await asyncio.sleep(2)
-            async with httpx.AsyncClient(timeout=5) as client:
-                resp = await client.get(f"{COMFYUI_URL}/history/{prompt_id}")
+            try:
+                async with httpx.AsyncClient(timeout=30) as client:
+                    resp = await client.get(f"{COMFYUI_URL}/history/{prompt_id}")
+            except Exception:
+                continue
                 if resp.status_code != 200:
                     continue
                 history = resp.json()
@@ -267,7 +270,7 @@ class ComfyUIClient:
             "9": {"class_type": "SaveImage", "inputs": {"filename_prefix": "content_studio_img2img", "images": ["8", 0]}},
         }
 
-        async with httpx.AsyncClient(timeout=10) as client:
+        async with httpx.AsyncClient(timeout=120) as client:
             resp = await client.post(f"{COMFYUI_URL}/prompt", json={"prompt": workflow, "client_id": "content-studio"})
             resp.raise_for_status()
             data = resp.json()
@@ -276,8 +279,11 @@ class ComfyUIClient:
         filename = None
         for _ in range(60):
             await asyncio.sleep(2)
-            async with httpx.AsyncClient(timeout=5) as client:
-                resp = await client.get(f"{COMFYUI_URL}/history/{prompt_id}")
+            try:
+                async with httpx.AsyncClient(timeout=30) as client:
+                    resp = await client.get(f"{COMFYUI_URL}/history/{prompt_id}")
+            except Exception:
+                continue
                 if resp.status_code != 200:
                     continue
                 history = resp.json()
@@ -324,7 +330,7 @@ class ComfyUIClient:
             "4": {"class_type": "SaveImage", "inputs": {"filename_prefix": "content_studio_upscale", "images": ["3", 0]}},
         }
 
-        async with httpx.AsyncClient(timeout=10) as client:
+        async with httpx.AsyncClient(timeout=120) as client:
             resp = await client.post(f"{COMFYUI_URL}/prompt", json={"prompt": workflow, "client_id": "content-studio"})
             resp.raise_for_status()
             data = resp.json()
@@ -333,8 +339,11 @@ class ComfyUIClient:
         filename = None
         for _ in range(60):
             await asyncio.sleep(2)
-            async with httpx.AsyncClient(timeout=5) as client:
-                resp = await client.get(f"{COMFYUI_URL}/history/{prompt_id}")
+            try:
+                async with httpx.AsyncClient(timeout=30) as client:
+                    resp = await client.get(f"{COMFYUI_URL}/history/{prompt_id}")
+            except Exception:
+                continue
                 if resp.status_code != 200:
                     continue
                 history = resp.json()
@@ -391,7 +400,7 @@ class ComfyUIClient:
             "4": {"class_type": "SaveImage", "inputs": {"filename_prefix": "content_studio_inpaint", "images": ["3", 0]}},
         }
 
-        async with httpx.AsyncClient(timeout=10) as client:
+        async with httpx.AsyncClient(timeout=120) as client:
             resp = await client.post(f"{COMFYUI_URL}/prompt", json={"prompt": workflow, "client_id": "content-studio"})
             resp.raise_for_status()
             data = resp.json()
@@ -400,8 +409,11 @@ class ComfyUIClient:
         filename = None
         for _ in range(60):
             await asyncio.sleep(2)
-            async with httpx.AsyncClient(timeout=5) as client:
-                resp = await client.get(f"{COMFYUI_URL}/history/{prompt_id}")
+            try:
+                async with httpx.AsyncClient(timeout=30) as client:
+                    resp = await client.get(f"{COMFYUI_URL}/history/{prompt_id}")
+            except Exception:
+                continue
                 if resp.status_code != 200:
                     continue
                 history = resp.json()
