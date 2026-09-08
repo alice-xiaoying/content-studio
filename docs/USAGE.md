@@ -112,6 +112,8 @@ Backup = copy those files. Sanitise `settings.json`/DB before distributing (or u
 - Upscale/watermark/inpaint fail? These are local: make sure ComfyUI (8188) is `[OK]` in the summary.
 - Broken images after pasting into WeChat? External hotlinks get blocked — upload to the library / use WeChat's own uploader first.
 - Port occupied? Re-run `start.bat` (auto-cleans 8000/8188) or kill leftover processes.
+- Watermark removal / inpaint still spinning forever? The LaMa nodes now self-heal non-ASCII install paths (Chinese folder names): the model is auto-copied to a pure-ASCII `%TEMP%\cs_lama_cache` before loading. Install the portable build under a pure-ASCII path (e.g. `D:\ContentStudio`) to avoid the class of issues entirely.
+- SAM cutout installed but not working? Re-run `plugins/SAM/install-sam.bat` — the installer now auto-installs the missing `iopath` dependency and performs a real model instantiation check.
 - ComfyUI keeps downloading torch although another Python env on this PC already has it? Create `plugins/ComfyUI/python-path.txt` containing the absolute path of that Python (e.g. `D:\env\.venv\Scripts\python.exe`); the launcher will reuse it with **zero download** (it must have the full dependency set - torch/torchvision/safetensors/aiohttp/yaml/einops/transformers/numpy/cv2/scipy). Delete the file to go back to auto-download.
 
 ---
@@ -347,6 +349,12 @@ A：公众号外链图片会被微信拦截，请先上传到图库再插入，�
 
 **Q：端口被占用？**
 A：多半是上次进程未退出，重跑 `start.bat` 会自动清理（8000/8188）；手动结束残留进程后重试。
+
+- Q：去水印/局部重绘还是一直转圈不出图？
+  A：LaMa 节点已内置"中文路径自愈"：模型路径含中文时会自动复制到纯 ASCII 的 `%TEMP%\cs_lama_cache` 再加载（绕开 Windows `torch.jit.load` 的 errno 42 崩溃）。建议把便携版装到纯英文路径（如 `D:\ContentStudio`）以彻底避开此类问题。
+
+- Q：SAM 实时分割"装好了却用不了"？
+  A：重新双击 `plugins/SAM/install-sam.bat`——新版安装器会自动补装此前漏掉的 `iopath` 依赖，并把自检升级为真实加载一次模型（依赖+权重+兼容性全验证）。
 
 ---
 
