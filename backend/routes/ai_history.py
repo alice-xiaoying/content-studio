@@ -1,0 +1,93 @@
+from fastapi import APIRouter, Depends, HTTPException
+from sqlalchemy.orm import Session
+from database import get_db
+from models import AiGenerationHistory
+from pydantic import BaseModel
+from datetime import datetime, timezone
+import httpx
+from pathlib import Path
+import uuid
+from config import UPLOAD_DIR
+
+router = APIRouter(prefix="/api/ai-history", tags=["AI 生成历史"])
+
+
+class HistoryCreate(BaseModel):
+    prompt: str
+    image_url: str = ""
+    model: str = ""
+    size: str = ""
+    tool_type: str = ""
+
+
+@router.get("")
+def list_history(db: Session = Depends(get_db)):
+    records = db.query(AiGenerationHistory).order_by(AiGenerationHistory.created_at.desc()).limit(100).all()
+    return [
+        {
+            "id": r.id,
+            "prompt": r.prompt,
+            "image_url": f"/uploads/{Path(r.local_path).name}" if r.local_path else r.image_url,
+            "local_path": r.local_path,
+            "model": r.model,
+            "size": r.size,
+            "tool_type": r.tool_type or "",
+            "created_at": r.created_at.isoformat(),
+        }
+        for r in records
+    ]
+
+
+@router.post("")
+def save_history(data: HistoryCreate, db: Session = Depends(get_db)):
+    """保存 AI 生成历史（并自动下载图片到本地）"""
+    local_path = None
+
+    # 尝试下载到本地
+    try:
+        resp = httpx.get(data.image_url, timeout=30, follow_redirects=True)
+        if resp.status_code == 200:
+            ext = "png"
+            filename = f"ai_{uuid.uuid4().hex}.{ext}"
+            save_dir = Path(UPLOAD_DIR)
+            save_dir.mkdir(exist_ok=True)
+            filepath = save_dir / filename
+            filepath.write_bytes(resp.content)
+            local_path = str(filepath)
+    except Exception:
+        pass  # 下载失败就用远程 URL
+
+    record = AiGenerationHistory(
+        prompt=data.prompt,
+        image_url=data.image_url,
+        local_path=local_path,
+        model=data.model,
+        size=data.size,
+        tool_type=data.tool_type,
+    )
+    db.add(record)
+    db.commit()
+    db.refresh(record)
+
+    return {
+        "id": record.id,
+        "prompt": record.prompt,
+        "image_url": data.image_url if not local_path else f"/uploads/{Path(local_path).name}",
+        "created_at": record.created_at.isoformat(),
+    }
+
+
+@router.delete("/{history_id}")
+def delete_history(history_id: int, db: Session = Depends(get_db)):
+    record = db.query(AiGenerationHistory).filter(AiGenerationHistory.id == history_id).first()
+    if not record:
+        raise HTTPException(404, "记录不存在")
+    # 如果本地有文件也删掉
+    if record.local_path:
+        try:
+            Path(record.local_path).unlink()
+        except Exception:
+            pass
+    db.delete(record)
+    db.commit()
+    return {"message": "删除成功"}

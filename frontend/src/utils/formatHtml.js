@@ -1,0 +1,194 @@
+/**
+ * 公众号排版导出工具
+ * 将 Tiptap 内容格式化为适合公众号的 HTML
+ */
+
+/**
+ * 格式化文章内容为公众号适用格式
+ * @param {string} rawHtml - Tiptap 输出的原始 HTML
+ * @param {object} options
+ * @param {string} options.title - 文章标题
+ * @param {string} [options.mode='clipboard'] - 'clipboard' | 'export' | 'wechat'
+ * @returns {string} 格式化后的 HTML
+ */
+export function formatArticleHtml(rawHtml, options = {}) {
+  const { title = '', mode = 'clipboard', background = '' } = options
+
+  if (!rawHtml) return ''
+
+  // 1. 解析 HTML
+  const parser = new DOMParser()
+  const doc = parser.parseFromString(rawHtml, 'text/html')
+  const body = doc.body
+
+  // 2. 清理 Tiptap/ProseMirror 数据属性
+  cleanDataAttributes(body)
+
+  // 3. 为裸露的块元素添加边距
+  normalizeBlockMargins(body)
+
+  // 4. 处理图片 URL
+  normalizeImageUrls(body)
+
+  // 5. 移除空节点
+  removeEmptyNodes(body)
+
+  // 6. 获取干净的 HTML
+  let cleanHtml = body.innerHTML
+  const bgStyle = background ? ` style="background:${escapeHtml(background)}"` : ''
+
+  // 7. 根据模式输出
+  if (mode === 'clipboard') {
+    // 剪贴板模式：纯内容 HTML，无外层包裹
+    return cleanHtml
+  }
+
+  if (mode === 'export') {
+    // 导出模式：完整 HTML 文档（文章背景铺在 body）
+    return `<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>${escapeHtml(title)}</title>
+  <style>
+    * { margin: 0; padding: 0; box-sizing: border-box; }
+    body { font-family: -apple-system, BlinkMacSystemFont, sans-serif; font-size: 15px; line-height: 1.8; color: #333; padding: 20px; max-width: 640px; margin: 0 auto;${bgStyle ? ' ' + bgStyle.slice(1) : ''} }
+    img { max-width: 100%; height: auto; }
+  </style>
+</head>
+<body${bgStyle}>${cleanHtml}</body>
+</html>`
+  }
+
+  if (mode === 'wechat') {
+    // 公众号模式：内容外包一层带背景的容器（微信正文背景）
+    return background
+      ? `<section${bgStyle}>${cleanHtml}</section>`
+      : cleanHtml
+  }
+
+  return cleanHtml
+}
+
+/**
+ * 复制到剪贴板（纯内容 HTML）：图片转 base64 内嵌，粘贴到公众号编辑器也能显示/自动转存
+ */
+export async function getClipboardHtml(rawHtml, title = '') {
+  let html = formatArticleHtml(rawHtml, { title, mode: 'clipboard' })
+  html = await inlineImages(html)
+  return html
+}
+
+/**
+ * 下载导出（完整 HTML 文档）
+ */
+/**
+ * 导出 HTML（单文件自包含）：本地/外链图片内嵌为 base64，双击文件即可完整显示
+ */
+export async function getExportHtml(rawHtml, title = '', background = '') {
+  let html = formatArticleHtml(rawHtml, { title, mode: 'export', background })
+  html = await inlineImages(html)
+  return html
+}
+
+async function inlineImages(html) {
+  const temp = document.createElement('div')
+  temp.innerHTML = html
+  const targets = []
+  temp.querySelectorAll('img').forEach(el => targets.push({ el, attr: 'src' }))
+  temp.querySelectorAll('image').forEach(el => targets.push({ el, attr: 'href' }))
+  for (const { el, attr } of targets) {
+    const src = el.getAttribute(attr)
+    if (!src || src.startsWith('data:')) continue
+    try {
+      const resp = await fetch(src)
+      const blob = await resp.blob()
+      if (!blob.type.startsWith('image/')) continue
+      const dataUrl = await new Promise((resolve, reject) => {
+        const reader = new FileReader()
+        reader.onload = () => resolve(reader.result)
+        reader.onerror = reject
+        reader.readAsDataURL(blob)
+      })
+      el.setAttribute(attr, dataUrl)
+    } catch {
+      // 加载失败：相对路径兜底转完整 URL（至少本机能显示）
+      if (src.startsWith('/')) el.setAttribute(attr, location.origin + src)
+    }
+  }
+  return temp.innerHTML
+}
+
+/**
+ * 公众号导入（纯内容，样式内联）
+ */
+export function getWechatHtml(rawHtml, title = '') {
+  return formatArticleHtml(rawHtml, { title, mode: 'wechat' })
+}
+
+// ====== 辅助函数 ======
+
+function cleanDataAttributes(root) {
+  // 移除 Tiptap/ProseMirror 添加的 data-* 属性
+  const attrsToRemove = [
+    'data-type', 'data-id', 'data-node-type',
+    'data-view', 'data-placeholder-active',
+    'data-box', 'data-sg-path', 'data-anim',
+  ]
+  const walker = document.createTreeWalker(root, NodeFilter.SHOW_ELEMENT, null, false)
+  while (walker.nextNode()) {
+    const el = walker.currentNode
+    attrsToRemove.forEach(attr => el.removeAttribute(attr))
+    // 移除空 class
+    if (el.hasAttribute('class') && el.getAttribute('class').trim() === '') {
+      el.removeAttribute('class')
+    }
+  }
+}
+
+function normalizeBlockMargins(root) {
+  // 为直接子元素的裸露块级元素添加合理边距
+  const children = Array.from(root.children)
+  children.forEach(el => {
+    const tag = el.tagName.toLowerCase()
+    // 如果元素没有内联 margin 且是块级元素，添加默认边距
+    if (!el.getAttribute('style')?.includes('margin') && !el.closest('section')) {
+      if (['h1', 'h2', 'h3', 'p', 'blockquote', 'ul', 'ol', 'pre', 'table'].includes(tag)) {
+        const currentStyle = el.getAttribute('style') || ''
+        el.setAttribute('style', `${currentStyle};margin:8px 0`.replace(/^;/, ''))
+      }
+    }
+  })
+}
+
+function normalizeImageUrls(root) {
+  // 确保图片 URL 是完整的（导出模式会再转 base64；此处保持原样）
+}
+
+function removeEmptyNodes(root) {
+  // 移除空的 span、p 等
+  const emptyTags = ['span', 'p', 'div']
+  const walker = document.createTreeWalker(root, NodeFilter.SHOW_ELEMENT, null, false)
+  const toRemove = []
+  while (walker.nextNode()) {
+    const el = walker.currentNode
+    if (emptyTags.includes(el.tagName.toLowerCase())) {
+      const text = el.textContent.trim()
+      if (text === '' && el.children.length === 0 && !el.querySelector('img, br, hr, svg')) {
+        toRemove.push(el)
+      }
+    }
+  }
+  toRemove.forEach(el => el.remove())
+}
+
+function escapeHtml(str) {
+  if (!str) return ''
+  return str
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#039;')
+}

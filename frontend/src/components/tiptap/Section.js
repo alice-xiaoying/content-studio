@@ -1,0 +1,154 @@
+import { Node } from '@tiptap/core'
+import { VueNodeViewRenderer } from '@tiptap/vue-3'
+import { parseSectionElement, serializeSectionDataWithPath, parseBox, mergeBoxStyle, parseAnimAttr } from './sectionTree.js'
+import { animToCss, animToStyleBlock, sceneToHtml, svgboardToHtml, scratchToSvg, pptboardToHtml } from '../animPresets.js'
+import SectionNodeView from './SectionNodeView.vue'
+
+/**
+ * 积木节点（Tiptap v3 兼容版）
+ *
+ * 组件以「原子积木」存在：
+ *  - atom: true → ProseMirror 完全不解析内部内容（黑盒），复杂 HTML 永不损坏
+ *  - attrs.style    — section 标签 style（颜色面板可改）
+ *  - attrs.html     — 内部 HTML 原文（含文字、svg、style 动画等，原样保存）
+ *  - attrs.children — 嵌套子积木的 JSON 数组（嵌套关系存在这里，不在 PM 树里）
+ *  - attrs.box      — 尺寸锁定 JSON（宽/高/最小高/边距/溢出裁剪，渲染时合并进 style）
+ *  - attrs.anim     — 动画 JSON（预设/关键帧/场景/积木脚本）
+ *
+ * 序列化（保存/加载/复制/拖拽）走自定义 round-trip：
+ *  renderHTML 返回 DOM 元素（避免字符串被 createTextNode 转义）
+ */
+export const Section = Node.create({
+  name: 'section',
+
+  group: 'block',
+
+  content: '',
+
+  atom: true,
+
+  defining: true,
+
+  draggable: true,
+
+  selectable: true,
+
+  addAttributes() {
+    return {
+      style: {
+        default: null,
+        parseHTML: (el) => el.getAttribute('style'),
+        renderHTML: (attributes) => {
+          if (!attributes.style) return {}
+          return { style: attributes.style }
+        },
+      },
+      html: {
+        default: '',
+        // 必须返回 undefined：Tiptap 会把 attr.parseHTML 结果合并进 getAttrs 并覆盖节点级 getAttrs 的值
+        // 返回 {} 会让 attrs.html 变成对象 → 序列化时输出 [object Object]
+        parseHTML: () => undefined,
+        renderHTML: () => ({}),
+      },
+      children: {
+        default: '[]',
+        parseHTML: () => undefined,
+        renderHTML: () => ({}),
+      },
+      box: {
+        default: null,
+        parseHTML: (el) => el.getAttribute('data-box') || undefined,
+        renderHTML: (attributes) => {
+          if (!attributes.box) return {}
+          return { 'data-box': attributes.box }
+        },
+      },
+      anim: {
+        default: null,
+        parseHTML: (el) => el.getAttribute('data-anim') || undefined,
+        renderHTML: (attributes) => {
+          if (!attributes.anim) return {}
+          return { 'data-anim': attributes.anim }
+        },
+      },
+    }
+  },
+
+  parseHTML() {
+    return [
+      {
+        tag: 'section',
+        getAttrs: (el) => {
+          const data = parseSectionElement(el)
+          return {
+            style: data.style,
+            html: data.html,
+            children: JSON.stringify(data.children),
+            box: data.box ? JSON.stringify(data.box) : null,
+            anim: data.anim ? JSON.stringify(data.anim) : null,
+          }
+        },
+      },
+    ]
+  },
+
+  renderHTML({ node, HTMLAttributes }) {
+    const el = document.createElement('section')
+    for (const [k, v] of Object.entries(HTMLAttributes || {})) {
+      if (v !== null && v !== undefined && v !== false) el.setAttribute(k, String(v))
+    }
+    // 防御：历史坏数据里 attrs.html/children 可能是对象（老 bug），一律按字符串处理
+    const html = typeof node.attrs.html === 'string' ? node.attrs.html : ''
+    let children = []
+    try {
+      children = JSON.parse(typeof node.attrs.children === 'string' ? node.attrs.children : '[]')
+      if (!Array.isArray(children)) children = []
+    } catch {}
+    // 尺寸锁定：合并进 style（box 片段在后，覆盖基础 flex/width），并带 data-box 保证 round-trip
+    const box = parseBox(node.attrs.box)
+    const merged = mergeBoxStyle(node.attrs.style, box, { children })
+    if (merged) el.setAttribute('style', merged)
+    if (box) el.setAttribute('data-box', JSON.stringify(box))
+    el.innerHTML = html + children.map((c, i) => serializeSectionDataWithPath(c, [i])).join('')
+    // 动画：<style> keyframes 注入积木内部 + 内联 animation（微信兼容：独立 animation-* 属性）
+    const anim = parseAnimAttr(node.attrs.anim)
+    // 场景画板 / 积木画板 / PPT 板（多图层）：有图层时内容 = 图层渲染；空场景保留原 html（画板提示）
+    // 画板积木本身支持 box（固定宽高/自动宽高）：box.h 固定时内容填满外层框，否则内容自适应
+    if (anim && (anim.type === 'scene' || anim.type === 'scratchboard' || anim.type === 'pptboard')) {
+      // 背景：工作台选的 anim.bg 渲染进画板内容（style 已有非默认背景 = ColorPanel 改过 → 用户优先，传空）
+      const bgFromStyle = /(?:^|;)\s*background(?:-color)?\s*:\s*([^;]+)/i.exec(node.attrs.style || '')
+      const existingBg = bgFromStyle ? bgFromStyle[1].trim() : ''
+      const isDefaultBg = !existingBg || /^(#fff{1,3}|white|transparent|rgb\(\s*255\s*,\s*255\s*,\s*255\s*\))$/i.test(existingBg)
+      const animBg = anim.bg ? String(anim.bg).trim() : ''
+      const bg = (isDefaultBg && animBg && !/^(#fff{1,3}|white|transparent)$/i.test(animBg)) ? animBg : ''
+      const fitH = box && box.h ? 1 : 0
+      const rendered = anim.type === 'scratchboard' ? scratchToSvg(anim, { fitHeight: fitH, bg })
+        : anim.type === 'pptboard' ? pptboardToHtml(anim, { height: box && box.h ? box.h : 0, bg })
+        : sceneToHtml(anim)
+      el.innerHTML = (anim.layers && anim.layers.length) ? rendered : html
+      return el
+    }
+    // 秀米式 SVG 画板（动画层 + 内容层 + 转场）
+    if (anim && anim.type === 'svgboard') {
+      el.innerHTML = svgboardToHtml(anim)
+      return el
+    }
+    const styleBlock = animToStyleBlock(anim)
+    if (styleBlock) el.insertAdjacentHTML('afterbegin', styleBlock)
+    const animCss = anim ? animToCss(anim) : null
+    if (animCss) {
+      let inject = ''
+      if (anim.trigger !== 'click' && anim.trigger !== 'hover' && animCss.animCss) inject += animCss.animCss
+      if (animCss.extraCss) inject += (inject ? ';' : '') + animCss.extraCss
+      if (inject) {
+        const cur = el.getAttribute('style') || ''
+        el.setAttribute('style', cur ? `${cur};${inject}` : inject)
+      }
+    }
+    return el
+  },
+
+  addNodeView() {
+    return VueNodeViewRenderer(SectionNodeView)
+  },
+})

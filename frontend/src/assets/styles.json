@@ -1,0 +1,77 @@
+[
+  {
+    "name": "漫画风格",
+    "positive": "manga style, anime coloring, cel shading, thick outlines, vibrant colors, flat shading, comic book art, clean lineart",
+    "negative": "photorealistic, 3d render, painting, oil paint, watercolor, sketch, blurry, dark, low contrast, realistic lighting"
+  },
+  {
+    "name": "水彩画",
+    "positive": "watercolor painting, soft colors, paper texture, ink wash, gentle brush strokes, artistic, flowing pigments, dreamy",
+    "negative": "anime, manga, cel shading, thick lines, photorealistic, sharp edges, digital art, 3d render"
+  },
+  {
+    "name": "油画",
+    "positive": "oil painting, impasto, thick brush strokes, canvas texture, rich colors, artistic, masterpiece, classical painting style",
+    "negative": "anime, manga, digital art, photorealistic, cartoon, flat shading, smooth texture, 3d render"
+  },
+  {
+    "name": "素描/铅笔",
+    "positive": "pencil sketch, graphite drawing, black and white, shading, crosshatching, paper texture, hand drawn, artistic",
+    "negative": "colorful, vibrant, oil painting, watercolor, photorealistic, 3d, digital art, anime"
+  },
+  {
+    "name": "赛博朋克",
+    "positive": "cyberpunk style, neon lights, dark atmosphere, rainy, futuristic city, high tech, blue and purple tones, holographic",
+    "negative": "sunny, daytime, rural, natural lighting, pastel colors, warm tones, medieval, nature"
+  },
+  {
+    "name": "水墨国风",
+    "positive": "Chinese ink wash painting, traditional Chinese painting, brush strokes, ink on rice paper, minimalist, elegant, zen, nature theme",
+    "negative": "oil painting, watercolor, photorealistic, 3d, anime, western style, bright colors, digital art"
+  },
+  {
+    "name": "写实照片",
+    "positive": "photorealistic, ultra detailed, sharp focus, natural lighting, 8k, professional photography, realistic texture, high resolution",
+    "negative": "anime, cartoon, painting, sketch, illustration, 3d render, drawing, artistic"
+  },
+  {
+    "name": "像素风",
+    "positive": "pixel art, 8bit, retro game, blocky, low resolution, chunky pixels, nostalgic, classic game style, pixelated",
+    "negative": "smooth, high resolution, realistic, detailed, 3d, photorealistic, painting, blurry"
+  },
+  {
+    "name": "浮世绘",
+    "positive": "ukiyo-e style, Japanese woodblock print, traditional Japanese art, bold outlines, flat colors, wood grain texture, Hokusai style",
+    "negative": "oil painting, photorealistic, 3d, watercolor, digital art, western style, modern"
+  },
+  {
+    "name": "3D 渲染",
+    "positive": "3d render, octane render, blender, detailed texture, realistic materials, subsurface scattering, ray tracing, volumetric lighting",
+    "negative": "2d, flat, painting, sketch, anime, cartoon, pixel art, illustration, hand drawn"
+  },
+  {
+    "name": "复古海报",
+    "positive": "vintage poster, retro style, mid century, bold colors, graphic design, print style, halftone dots, nostalgia, classic advertisement",
+    "negative": "modern, minimalist, digital art, photorealistic, 3d, anime, painting, sketch"
+  },
+  {
+    "name": "剪纸风格",
+    "positive": "paper cutout art, layered paper, shadow depth, handcrafted, textured paper, origami style, flat lay, 2.5d",
+    "negative": "photorealistic, 3d render, oil painting, watercolor, digital art, anime, smooth"
+  },
+  {
+    "name": "极简主义",
+    "positive": "minimalist, clean design, simple, negative space, geometric, flat design, modern, elegant, subtle colors",
+    "negative": "busy, cluttered, detailed, complex, ornate, maximalist, vibrant, textured, vintage"
+  },
+  {
+    "name": "蒸汽波",
+    "positive": "vaporwave style, neon, retro 80s, synthwave, purple and pink tones, grid lines, glitch effect, retro futurism, nostalgic",
+    "negative": "modern, realistic, natural, daytime, rural, warm colors, sharp focus, clean, minimal"
+  },
+  {
+    "name": "黏土动画",
+    "positive": "claymation style, stop motion, plasticine, handmade texture, slightly imperfect, warm lighting, tactile, cute",
+    "negative": "smooth, perfect, photorealistic, 3d render, anime, digital, glossy, polished"
+  }
+]

@@ -1,0 +1,273 @@
+<template>
+  <div style="padding: 20px; max-width: 1200px; margin: 0 auto;">
+    <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 20px; flex-wrap: wrap; gap: 8px;">
+      <h2 style="margin: 0;">图片库</h2>
+      <div style="display: flex; gap: 8px; flex-wrap: wrap; align-items: center;">
+        <n-button v-if="selectedIds.size > 0" type="error" @click="batchDelete">
+          删除选中 ({{ selectedIds.size }})
+        </n-button>
+        <n-button v-if="selectedIds.size > 0" @click="batchWatermark" :loading="batchWmLoading" secondary>
+          {{ batchWmLoading ? '去水印中 (' + batchWmDone + '/' + selectedIds.size + ')' : '批量去水印' }}
+        </n-button>
+        <n-button v-if="selectedIds.size > 0" secondary @click="selectedIds.clear(); selectedKeys.value = []">
+          取消选择
+        </n-button>
+        <n-input v-model:value="searchText" placeholder="搜索图片..." clearable style="width: 180px;" @keyup.enter="loadImages" />
+        <n-button @click="loadImages">搜索</n-button>
+        <n-button @click="showAiFilter = true">AI 筛选</n-button>
+        <n-upload :default-upload="false" accept="image/*" multiple @change="handleUpload">
+          <n-button type="primary">+ 上传</n-button>
+        </n-upload>
+      </div>
+    </div>
+
+    <n-tag v-for="t in tags" :key="t.name"
+      :type="activeTag === t.name ? 'primary' : 'default'"
+      style="margin: 0 4px 8px 0; cursor: pointer;"
+      @click="activeTag = activeTag === t.name ? '' : t.name; loadImages()">
+      {{ t.name }} ({{ t.total }})
+    </n-tag>
+
+    <n-spin :show="loading">
+      <n-empty v-if="!loading && images.length === 0" description="暂无图片" style="margin-top: 60px;" />
+      <div style="display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 16px;">
+        <n-card v-for="img in images" :key="img.id" :title="img.original_name" size="small"
+          hoverable
+          :style="selectedIds.has(img.id) ? 'cursor: pointer; outline: 3px solid #1a73e8; outline-offset: -3px;' : 'cursor: pointer;'"
+          @click="onImageClick($event, img)">
+          <div v-if="selectedIds.has(img.id)" style="position: absolute; top: 8px; left: 8px; width: 24px; height: 24px; background: #1a73e8; border-radius: 4px; display: flex; align-items: center; justify-content: center; color: white; font-size: 14px; font-weight: bold; z-index: 1;">✓</div>
+          <img :src="getImageUrl(img.filepath)" width="100%" height="160px" style="object-fit: cover; border-radius: 4px;" />
+          <template #footer>
+            <div style="font-size: 12px; color: #999; display: flex; justify-content: space-between;">
+              <span>{{ img.width }}x{{ img.height }}</span>
+              <span>{{ formatSize(img.file_size) }}</span>
+              <n-tag size="tiny" :type="img.source === 'ai' ? 'warning' : 'default'">{{ img.source }}</n-tag>
+            </div>
+          </template>
+        </n-card>
+      </div>
+    </n-spin>
+
+    <n-modal v-model:show="showAiFilter" title="AI 筛选图片" style="width: 500px;" preset="card">
+      <n-form>
+        <n-form-item label="筛选条件">
+          <n-input v-model:value="aiFilterCriteria" type="textarea" :rows="3"
+            placeholder="例如：选出适合做封面的图片 / 选出有学生的照片 / 选出风景类图片" />
+        </n-form-item>
+      </n-form>
+      <template #footer>
+        <n-button @click="aiFilterImages" :loading="aiFilterLoading" type="primary" style="width: 100%;">
+          {{ aiFilterLoading ? '筛选中...' : '开始筛选' }}
+        </n-button>
+      </template>
+    </n-modal>
+
+    <n-modal v-model:show="showDetailModal" style="width: 700px;" preset="card" :title="selectedImage?.original_name || '图片详情'">
+      <div v-if="selectedImage" style="text-align: center;">
+        <img :src="getImageUrl(selectedImage.filepath)" width="100%" style="max-height: 400px; object-fit: contain;" />
+        <n-descriptions :column="2" size="small" style="margin-top: 16px;">
+          <n-descriptions-item label="尺寸">{{ selectedImage.width }} x {{ selectedImage.height }}</n-descriptions-item>
+          <n-descriptions-item label="文件大小">{{ formatSize(selectedImage.file_size) }}</n-descriptions-item>
+          <n-descriptions-item label="来源">{{ selectedImage.source }}</n-descriptions-item>
+          <n-descriptions-item label="上传时间">{{ selectedImage.created_at?.slice(0, 10) }}</n-descriptions-item>
+          <n-descriptions-item label="标签">{{ selectedImage.tags?.join(', ') || '无' }}</n-descriptions-item>
+        </n-descriptions>
+        <div v-if="selectedImage.description" style="text-align: left; margin-top: 8px;">
+          <div style="font-size: 13px; color: #666; margin-bottom: 4px;">AI 描述：</div>
+          <div style="font-size: 13px; background: #f5f5f5; padding: 8px; border-radius: 4px;">{{ selectedImage.description }}</div>
+        </div>
+      </div>
+      <template #footer>
+        <div style="display: flex; gap: 8px;">
+          <n-button @click="editImage">编辑</n-button>
+          <n-button @click="aiAnalyzeImage" :loading="analyzeLoading">AI 分析标签</n-button>
+          <n-popconfirm @positive-click="deleteSelectedImage">
+            <template #trigger><n-button type="error" secondary>删除</n-button></template>
+            确定删除这张图片？
+          </n-popconfirm>
+        </div>
+      </template>
+    </n-modal>
+  </div>
+</template>
+
+<script setup>
+import { ref, onMounted } from 'vue'
+import { useMessage } from 'naive-ui'
+import { useRouter } from 'vue-router'
+import axios from 'axios'
+
+const message = useMessage()
+const router = useRouter()
+
+const images = ref([])
+const tags = ref([])
+const loading = ref(false)
+const searchText = ref('')
+const activeTag = ref('')
+const showAiFilter = ref(false)
+const aiFilterCriteria = ref('')
+const aiFilterLoading = ref(false)
+const showDetailModal = ref(false)
+const selectedImage = ref(null)
+const analyzeLoading = ref(false)
+
+// 批量选择
+const selectedIds = ref(new Set())
+const selectedKeys = ref([])
+const batchWmLoading = ref(false)
+const batchWmDone = ref(0)
+
+async function batchWatermark() {
+  const ids = [...selectedIds.value]
+  if (ids.length === 0) return
+  batchWmLoading.value = true
+  batchWmDone.value = 0
+  for (const id of ids) {
+    try {
+      const info = (await axios.get('/api/images/' + id)).data
+      const result = await axios.post('/api/ai/auto-watermark', { image_url: '/' + info.filepath.replace(/\\/g, '/') })
+      // 保存去水印结果到图库
+      const resp = await fetch('http://127.0.0.1:8000' + result.data.image_url)
+      const blob = await resp.blob()
+      const form = new FormData()
+      form.append('file', blob, 'wm_' + Date.now() + '_' + id + '.png')
+      form.append('tags', '去水印')
+      await axios.post('/api/images/upload', form)
+    } catch { /* 单个失败继续 */ }
+    batchWmDone.value++
+  }
+  selectedIds.value = new Set()
+  selectedKeys.value = []
+  batchWmLoading.value = false
+  message.success('批量去水印完成')
+  await loadImages()
+  await loadTags()
+}
+
+function onImageClick(e, img) {
+  if (e.ctrlKey || e.metaKey) {
+    // Ctrl+点击：切换选择
+    if (selectedIds.value.has(img.id)) {
+      selectedIds.value.delete(img.id)
+    } else {
+      selectedIds.value.add(img.id)
+    }
+    selectedKeys.value = [...selectedIds.value]
+  } else {
+    // 普通点击：打开详情
+    showDetail(img)
+  }
+}
+
+async function batchDelete() {
+  const count = selectedIds.value.size
+  if (count === 0) return
+  const confirmed = confirm('确定删除选中的 ' + count + ' 张图片？此操作不可撤销。')
+  if (!confirmed) return
+  const ids = [...selectedIds.value]
+  let success = 0
+  for (const id of ids) {
+    try {
+      await axios.delete('/api/images/' + id)
+      success++
+    } catch { /* 单个失败继续下一个 */ }
+  }
+  selectedIds.value = new Set()
+  selectedKeys.value = []
+  message.success('成功删除 ' + success + ' / ' + count + ' 张')
+  await loadImages()
+  await loadTags()
+}
+
+function getImageUrl(path) {
+  if (!path) return ''
+  return 'http://localhost:8000/' + path.replace(/\\/g, '/')
+}
+
+function formatSize(bytes) {
+  if (!bytes) return '0 B'
+  const sizes = ['B', 'KB', 'MB']
+  const i = Math.floor(Math.log(bytes) / Math.log(1024))
+  return (bytes / Math.pow(1024, i)).toFixed(1) + ' ' + sizes[i]
+}
+
+async function loadImages() {
+  loading.value = true
+  try {
+    const params = {}
+    if (searchText.value) params.search = searchText.value
+    if (activeTag.value) params.tag = activeTag.value
+    const r = await axios.get('/api/images', { params })
+    images.value = r.data
+  } catch (e) {
+    message.warning('无法连接后端，请确认后端已启动')
+  } finally {
+    loading.value = false
+  }
+}
+
+async function loadTags() {
+  try { const r = await axios.get('/api/tags/stats'); tags.value = r.data } catch (e) { /* */ }
+}
+
+async function handleUpload({ fileList }) {
+  for (const f of fileList) {
+    const form = new FormData()
+    form.append('file', f.file)
+    try {
+      await axios.post('/api/images/upload', form)
+      message.success('上传成功: ' + (f.name || ''))
+    } catch (e) {
+      message.error('上传失败: ' + (f.name || ''))
+    }
+  }
+  await loadImages(); await loadTags()
+}
+
+async function aiAnalyzeImage() {
+  if (!selectedImage.value) return
+  analyzeLoading.value = true
+  try {
+    const r = await axios.post('/api/images/ai-analyze/' + selectedImage.value.id)
+    selectedImage.value.description = r.data.description
+    message.success('分析完成'); await loadImages()
+  } catch { message.error('分析失败') } finally { analyzeLoading.value = false }
+}
+
+async function aiFilterImages() {
+  if (!aiFilterCriteria.value) { message.warning('请输入筛选条件'); return }
+  aiFilterLoading.value = true
+  try {
+    const r = await axios.post('/api/images/ai-filter', {
+      criteria: aiFilterCriteria.value,
+      image_ids: images.value.map(i => i.id),
+    })
+    images.value = r.data.images
+    showAiFilter.value = false
+    message.success('筛选完成，找到 ' + images.value.length + ' 张')
+  } catch { message.error('筛选失败') } finally { aiFilterLoading.value = false }
+}
+
+async function deleteSelectedImage() {
+  if (!selectedImage.value) return
+  try {
+    await axios.delete('/api/images/' + selectedImage.value.id)
+    message.success('删除成功')
+    showDetailModal.value = false
+    await loadImages(); await loadTags()
+  } catch { message.error('删除失败') }
+}
+
+function showDetail(img) {
+  selectedImage.value = img
+  showDetailModal.value = true
+}
+
+function editImage() {
+  if (!selectedImage.value) return
+  router.push({ path: '/image-editor', query: { imageId: selectedImage.value.id } })
+}
+
+onMounted(() => { loadImages(); loadTags() })
+</script>

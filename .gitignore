@@ -1,0 +1,88 @@
+# ===== Python =====
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+runtime/
+*.egg-info/
+.pytest_cache/
+.mypy_cache/
+
+# ===== Node =====
+node_modules/
+frontend/node_modules/
+frontend/dist/
+.vite/
+*.local
+
+# ===== æœ¬åœ°è¿è¡Œæ•°æ®ï¼ˆè¯·å‹¿æäº¤ï¼Œå«éšç§/Keyï¼‰=====
+backend/settings.json
+backend/content_studio.db
+backend/*.db
+backend/*.db-journal
+backend/*.log
+backend/uploads/
+backend/data/
+server.log
+*.log
+uploads/
+
+# ===== AI é…ç½®ä¸å¯†é’¥ =====
+*.key
+.env
+.env.local
+**/config.json
+!frontend/package.json
+backend/config_local.py
+
+# ===== å¤§å‹æœ¬åœ°ç»„ä»¶ / æ¨¡å‹ï¼ˆä¸å…¥åº“ï¼‰=====
+ComfyUI/
+cowagent/
+agent/
+ai workflow/
+resource library/
+å‹ç¼©åŒ…ä»¥åŠæ¨¡æ¿/
+plugins/
+backend/models/
+backend/miniPaint/vendor/
+*.safetensors
+*.ckpt
+*.pt
+*.pth
+*.onnx
+!backend/**/*.pth
+
+# ===== æ‰“åŒ…äº§ç‰© =====
+output/
+staging/
+æ‰“åŒ…è¾“å‡º/
+*-package/
+*.zip
+*.7z
+
+# ===== ç³»ç»Ÿ/ç¼–è¾‘å™¨ =====
+.DS_Store
+Thumbs.db
+.idea/
+.vscode/
+*.swp
+
+# ===== ä¸´æ—¶åˆ†æ/è°ƒè¯•è„šæœ¬ =====
+analyse*.py
+convert_templates*.py
+_*.py
+_*.mjs
+_*.log
+aw_err.txt
+clean_templates.json
+converted_templates.json
+
+# ÉÌÒµ×ÖÌå²»Èë¿â£¨ÎÄ×Ö×ªĞÎ×´ÓÃ£¬×ÔĞĞ·ÅÖÃ£©
+frontend/public/fonts/*.ttf
+frontend/_*.png
+
+# ¸ù¼¶¿ª·¢½Å±¾/Êı¾İ/±Ê¼Ç²»Èë¿â
+/*.bat
+/*.db
+/*.txt
+/*.py
