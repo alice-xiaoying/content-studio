@@ -2,6 +2,26 @@
 
 > English follows Chinese per release (每个版本先英文后中文)。本项目遵循 [Keep a Changelog](https://keepachangelog.com/) 语义。
 
+## [Unreleased]
+
+### English
+
+**Stability fixes from real-world field debugging.**
+
+- **ComfyUI client timeouts**: task submission 10s → 120s; result polling 5s → 30s with automatic retry when ComfyUI is busy (image ops no longer fail with "spinner forever" while the job actually succeeds);
+- **Non-ASCII install path self-healing** (portable plugin files): LaMa watermark-removal/inpaint nodes now detect Chinese/non-ASCII model paths and load `big-lama.pt` from a pure-ASCII `%TEMP%\cs_lama_cache` copy, avoiding the Windows `torch.jit.load` errno-42 crash;
+- **SAM2 one-click installer**: now installs the previously missing `iopath` runtime dependency and its self-check really instantiates the model once (import + weights + compatibility), so "installed but unusable" can no longer hide.
+
+### 中文
+
+**真实环境联调后的稳定性修复。**
+
+- **ComfyUI 客户端超时容错**：任务提交 10s→120s；结果轮询 5s→30s 且忙时自动重试（修掉"实际已出图、前端却一直转圈"的问题）；
+- **中文/非 ASCII 安装路径自愈**（分发版插件文件）：LaMa 去水印/局部重绘节点检测到模型路径含中文时，自动把 `big-lama.pt` 复制到纯 ASCII 的 `%TEMP%\cs_lama_cache` 再加载，绕开 Windows `torch.jit.load` 的 errno 42 崩溃；
+- **SAM2 一键安装器**：补装此前漏掉的 `iopath` 运行依赖，且自检升级为真实实例化一次模型（导入+权重+兼容性全验证），杜绝"装成功却不能用"。
+
+---
+
 ## [2.0.0] - 2026-09-08
 
 ### English
