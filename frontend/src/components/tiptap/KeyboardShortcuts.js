@@ -5,6 +5,7 @@ import { log } from '../../utils/opLog.js'
 import { domToSectionPath } from './sectionTree.js'
 
 export function registerShortcuts(editor, store) {
+  let lastNudgeAt = 0 // 方向键微调的撤销合并时间戳：500ms 内的连按算一步
   function handleKey(e) {
     // 撤销/重做：文本输入走 Tiptap history（逐字符/逐次输入撤销），积木操作走自定义栈（store.undo/redo）
     if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'z') {
@@ -26,6 +27,33 @@ export function registerShortcuts(editor, store) {
         if (useTiptap && editor.can().undo()) { editor.chain().focus().undo().run() }
         else store.undo()
       }
+      return
+    }
+    // 方向键微调选中积木（B3）：←→ = 左右外边距，↑↓ = 上外边距；Shift = 10px
+    if (!e.ctrlKey && !e.metaKey && !e.altKey &&
+        (e.key === 'ArrowLeft' || e.key === 'ArrowRight' || e.key === 'ArrowUp' || e.key === 'ArrowDown')) {
+      const hasSel = store.activeSectionPos !== null || (store.activeSectionPath && store.activeSectionPath.length) || store.activeSectionDom
+      if (!hasSel) return
+      const ae = document.activeElement
+      // 编辑态（积木内部文字）→ 交给文本光标；输入框 → 放行
+      if (ae && ae.closest && ae.closest('.sg-edit')) return
+      if (ae && ae.tagName && /^(INPUT|SELECT|TEXTAREA)$/i.test(ae.tagName)) return
+      // 焦点既不在编辑器也不在辅助面板 → 不处理（浏览器地址栏等）
+      if (!editor.isFocused && !(ae && ae.closest && ae.closest('.rp-right, .format-panel, .format-panel-overlay, .ctx-menu, .bubble-bar'))) return
+      const step = e.shiftKey ? 10 : 1
+      const box = (store.getActiveSectionBox && store.getActiveSectionBox()) || {}
+      let patch = null
+      if (e.key === 'ArrowLeft') patch = { mr: Math.max(0, (Number(box.mr) || 0) + step) }
+      else if (e.key === 'ArrowRight') patch = { mr: Math.max(0, (Number(box.mr) || 0) - step) }
+      else if (e.key === 'ArrowUp') patch = { mt: Math.max(0, (Number(box.mt) || 0) - step) }
+      else patch = { mt: Math.max(0, (Number(box.mt) || 0) + step) }
+      e.preventDefault()
+      e.stopPropagation()
+      const now = Date.now()
+      if (now - lastNudgeAt > 500 && store.pushUndo) store.pushUndo() // 一次连续微调 = 一步撤销
+      lastNudgeAt = now
+      if (store.setActiveSectionBox) store.setActiveSectionBox(patch)
+      log('KEY_NUDGE', { key: e.key, patch })
       return
     }
     // Ctrl+↑ 选中上一个图层

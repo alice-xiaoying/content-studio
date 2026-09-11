@@ -254,6 +254,25 @@ function onWindowBlur() {
     dragging.value = false
   }
 }
+// Esc：取消进行中的拖拽（含长按计时阶段）→ 回到起点、不提交、不留撤销步
+function onDragCancelKey(e) {
+  if (e.key !== 'Escape' && e.key !== 'Esc') return
+  if (!dragState && !dragTimer) return
+  e.preventDefault()
+  e.stopPropagation()
+  clearTimeout(dragTimer)
+  document.removeEventListener('mouseup', onGlobalMouseUp)
+  document.removeEventListener('mousemove', onDragMove)
+  document.removeEventListener('mouseup', onDragUp)
+  window.removeEventListener('blur', onWindowBlur)
+  dragState = null
+  window._editorDragTarget = null
+  hideDragLine()
+  dragging.value = false
+  log('EDITOR_DRAG_CANCEL', {})
+}
+window.addEventListener('keydown', onDragCancelKey, true)
+
 // 组件卸载时清理全局监听
 onBeforeUnmount(() => {
   clearTimeout(dragTimer)
@@ -261,6 +280,7 @@ onBeforeUnmount(() => {
   document.removeEventListener('mousemove', onDragMove)
   document.removeEventListener('mouseup', onDragUp)
   window.removeEventListener('blur', onWindowBlur)
+  window.removeEventListener('keydown', onDragCancelKey, true)
 })
 
 // 全局：点击编辑辅助区域（格式面板/工具栏）→ 保持积木编辑状态（mousedown capture 先于 blur，

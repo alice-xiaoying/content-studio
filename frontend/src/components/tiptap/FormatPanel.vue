@@ -84,6 +84,7 @@
       <!-- ====== 间距 ====== -->
       <div class="fp-section">
         <div class="fp-section-title">间距</div>
+        <div style="font-size:11px;color:#8a8a8a;line-height:1.5;margin:-2px 0 6px;">作用于<b>积木内部的内容</b>（行距 / 段距 / 缩进）；要调<b>框本身</b>的位置与四边距，请用「尺寸」面板</div>
         <div class="fp-row">
           <div class="fp-field" style="flex:1;">
             <label>行距</label>

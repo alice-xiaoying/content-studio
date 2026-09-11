@@ -458,20 +458,54 @@ function close() {
 
 onBeforeUnmount(() => { st.close() })
 
-// Delete/Backspace 删除选中关键帧（工作台打开时）
+function isTypingTarget(el) {
+  return !!el && (el.tagName === 'INPUT' || el.tagName === 'TEXTAREA' || el.tagName === 'SELECT' || el.isContentEditable === true)
+}
+// 工作台打开时的键盘（注册在 window 捕获阶段：先于编辑器的 document 捕获处理器，
+// 免得在面板里按 Delete 把正文里选中的积木删掉）
+//   Delete/Backspace → 优先删选中关键帧；否则删选中图层（锁定图层不删）
+//   Ctrl/Cmd+Z       → 还原上一次删掉的图层（目前只覆盖 "删除" 这一种操作）
 function onKeydown(e) {
   if (!props.visible) return
-  if ((e.key === 'Delete' || e.key === 'Backspace') && st.selectedKf && st.cur) {
-    const ae = document.activeElement
-    if (ae && (ae.tagName === 'INPUT' || ae.tagName === 'TEXTAREA' || ae.tagName === 'SELECT')) return
-    e.preventDefault()
-    st.deleteKf()
+  if (isTypingTarget(document.activeElement)) return
+  // Ctrl/Cmd+Z：还原上次删的图层；拿不到可还原内容时放行走编辑器撤销
+  if ((e.ctrlKey || e.metaKey) && !e.shiftKey && (e.key === 'z' || e.key === 'Z')) {
+    if (st.restoreLastDeletedLayer && st.restoreLastDeletedLayer()) {
+      e.preventDefault()
+      e.stopPropagation()
+      message.success('已还原上次删除的图层')
+    }
+    return
   }
+  if (e.key !== 'Delete' && e.key !== 'Backspace') return
+  // 1) 选中了关键帧 → 删关键帧（保持原行为）
+  if (st.selectedKf && st.cur) {
+    e.preventDefault()
+    e.stopPropagation()
+    st.deleteKf()
+    return
+  }
+  // 2) 只选中了图层 → 删图层
+  const l = st.cur
+  if (l) {
+    e.preventDefault()
+    e.stopPropagation()
+    if (l.locked) {
+      message.warning('图层已锁定，先解锁再删（也可右键删除）')
+      return
+    }
+    const nm = st.layerName ? st.layerName(l) : (l.name || l.type || '图层')
+    if (st.removeLayer(l.id)) message.success('已删除图层：' + nm + '（Ctrl+Z 可还原）')
+    return
+  }
+  // 3) 工作台开着但没选中任何图层 → 吞掉，别让正文里的积木被误删
+  e.preventDefault()
+  e.stopPropagation()
 }
-document.addEventListener('keydown', onKeydown, true)
+window.addEventListener('keydown', onKeydown, true)
 onBeforeUnmount(() => {
   st.close()
-  document.removeEventListener('keydown', onKeydown, true)
+  window.removeEventListener('keydown', onKeydown, true)
 })
 </script>
 

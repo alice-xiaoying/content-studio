@@ -138,7 +138,7 @@ export function canVerticalCenter(style, children) {
 
 /**
  * box → CSS（合并进 style 尾部；flex 子项用 flex:0 0 覆盖 flex-basis，普通块用 width）
- * box 字段：w/h/minH/mt/mr/mb/ml（px 数字），overflow('hidden')
+ * box 字段：w/h/minH/mt/mr/mb/ml/pt/pr/pb/pl（px 数字），overflow('hidden')
  * @param {boolean} vCenter  固定高度时内容垂直居中（仅安全场景调用方传 true）
  */
 export function boxToCss(box, vCenter) {
@@ -163,6 +163,11 @@ export function boxToCss(box, vCenter) {
   const mr = px(box.mr); if (mr) parts.push(`margin-right:${mr}`)
   const mb = px(box.mb); if (mb) parts.push(`margin-bottom:${mb}`)
   const ml = px(box.ml); if (ml) parts.push(`margin-left:${ml}`)
+  // 内边距（padding）：框内内容到边框的留白
+  const pt = px(box.pt); if (pt) parts.push(`padding-top:${pt}`)
+  const pr = px(box.pr); if (pr) parts.push(`padding-right:${pr}`)
+  const pb = px(box.pb); if (pb) parts.push(`padding-bottom:${pb}`)
+  const pl = px(box.pl); if (pl) parts.push(`padding-left:${pl}`)
   // 圆角（四角独立）
   const brCss = borderRadiusCss(box.br, box.corners)
   if (brCss) parts.push(brCss)
@@ -327,6 +332,21 @@ export function cleanupEmptyParagraphs(ed) {
 }
 
 /**
+ * 「等比约束（装进去）」：给 section 内部的 <img> 补上内联的等比缩放样式
+ * （微信后台拿不到 <style>/class，所以必须内联到 img 上）
+ */
+export function applyBoxFitImgs(html, box) {
+  if (!html || !box || box.fit !== 'contain') return html
+  return html.replace(/<img\b([^>]*)>/gi, (m, attrs) => {
+    if (!/\bstyle\s*=/i.test(attrs)) return `<img${attrs} style="max-width:100%;height:auto;display:block;">`
+    return m.replace(/\bstyle\s*=\s*"([^"]*)"/i, (mm, st) => {
+      const merged = `${st.replace(/;+\s*$/, '')};max-width:100%;height:auto;display:block`
+      return `style="${merged}"`
+    })
+  })
+}
+
+/**
  * 序列化 { style, html, children } → `<section style="...">html + children</section>`
  * 干净版（导出/保存/编辑模式用，无 data 标记）
  */
@@ -339,7 +359,7 @@ export function serializeSectionData(data) {
   const styleAttr = style ? ` style="${escapeAttr(style)}"` : ''
   const boxAttr = box ? ` data-box="${escapeAttr(JSON.stringify(box))}"` : ''
   const animAttr = data.anim ? ` data-anim="${escapeAttr(JSON.stringify(data.anim))}"` : ''
-  const html = typeof data.html === 'string' ? data.html : ''
+  const html = applyBoxFitImgs(typeof data.html === 'string' ? data.html : '', box)
   return `<section${styleAttr}${boxAttr}${animAttr}>${html}${childrenHtml}</section>`
 }
 
@@ -356,7 +376,7 @@ export function serializeSectionDataWithPath(data, path = []) {
   const styleAttr = style ? ` style="${escapeAttr(style)}"` : ''
   const boxAttr = box ? ` data-box="${escapeAttr(JSON.stringify(box))}"` : ''
   const animAttr = data.anim ? ` data-anim="${escapeAttr(JSON.stringify(data.anim))}"` : ''
-  const html = typeof data.html === 'string' ? data.html : ''
+  const html = applyBoxFitImgs(typeof data.html === 'string' ? data.html : '', box)
   const pathAttr = path.length ? ` data-sg-path="${path.join('.')}"` : ''
   // 动画注入（嵌套积木没有 NodeView，显示时必须把 keyframes/style/animation 写进 HTML）：
   // styleBlock（@keyframes + click/hover 规则）+ animation 内联到 section style

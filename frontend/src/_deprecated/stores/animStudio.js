@@ -30,6 +30,8 @@ export const useAnimStudioStore = defineStore('animStudio', () => {
   // ===== 选中态 =====
   const selectedLayerId = ref(null)
   const selectedKf = ref(null)
+  // 删除图层前的快照：仅供 Ctrl+Z 还原"删错"这一种情况（完整的工作台撤销见 v3.1）
+  const lastDeletedLayer = ref(null)
   const selectedProps = reactive({ x: 0, y: 0, scale: 1, rotate: 0, opacity: 1 })
 
   // ===== 时间轴 =====
@@ -168,9 +170,24 @@ export const useAnimStudioStore = defineStore('animStudio', () => {
   }
   function removeLayer(id) {
     const idx = anim.layers.findIndex(l => l.id === id)
-    if (idx >= 0) anim.layers.splice(idx, 1)
+    if (idx < 0) return false
+    // 先存快照，Ctrl+Z 可还原（防误删；完整撤销见 v3.1）
+    lastDeletedLayer.value = { index: idx, layer: JSON.parse(JSON.stringify(anim.layers[idx])) }
+    anim.layers.splice(idx, 1)
     if (selectedLayerId.value === id) selectedLayerId.value = null
     apply()
+    return true
+  }
+  /** 还原上一次删除的图层（Ctrl/Cmd+Z） */
+  function restoreLastDeletedLayer() {
+    const snap = lastDeletedLayer.value
+    if (!snap) return false
+    const idx = Math.max(0, Math.min(snap.index, anim.layers.length))
+    anim.layers.splice(idx, 0, snap.layer)
+    lastDeletedLayer.value = null
+    selectLayer(snap.layer.id)
+    apply()
+    return true
   }
   function toggleVisible(l) { l.visible = l.visible === false ? true : false; apply() }
   function toggleLock(l) { l.locked = !l.locked; apply() }
@@ -634,7 +651,7 @@ export const useAnimStudioStore = defineStore('animStudio', () => {
     // computed helpers
     targetEl, handles, kfColor, fmtTime, layerName, layerIcon,
     // actions
-    addLayer, removeLayer, toggleVisible, toggleLock, selectLayer, selectKf,
+    addLayer, removeLayer, restoreLastDeletedLayer, lastDeletedLayer, toggleVisible, toggleLock, selectLayer, selectKf,
     startLayerSort, startRename, finishRename, onLayersCtx, ctxCopy, ctxRename, ctxDelete,
     openGallery, onGalleryInsert, onSvgFile,
     startDragLayer, startResize, onOriginChange, startDragAnchor,

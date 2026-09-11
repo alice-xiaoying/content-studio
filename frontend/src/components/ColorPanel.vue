@@ -88,20 +88,6 @@
       </div>
     </div>
 
-    <!-- ====== 内边距 ====== -->
-    <div class="cp-section">
-      <div class="cp-label">📦 内边距</div>
-      <div class="cp-row">
-        <label style="font-size:10px;color:#999;">上</label>
-        <input type="number" v-model.number="styleVars.paddingT" @input="applyStyle" class="cp-input" style="width:36px;" min="0" />
-        <label style="font-size:10px;color:#999;">右</label>
-        <input type="number" v-model.number="styleVars.paddingR" @input="applyStyle" class="cp-input" style="width:36px;" min="0" />
-        <label style="font-size:10px;color:#999;">下</label>
-        <input type="number" v-model.number="styleVars.paddingB" @input="applyStyle" class="cp-input" style="width:36px;" min="0" />
-        <label style="font-size:10px;color:#999;">左</label>
-        <input type="number" v-model.number="styleVars.paddingL" @input="applyStyle" class="cp-input" style="width:36px;" min="0" />
-      </div>
-    </div>
   </div>
 
   <!-- 无选中积木时 -->
@@ -151,7 +137,6 @@ const styleVars = reactive({
   borderRadius: 0,
   shadowPreset: 'none',
   shadowH: 0, shadowV: 0, shadowBlur: 8, shadowSpread: 0, shadowColor: '#000000',
-  paddingT: 0, paddingR: 0, paddingB: 0, paddingL: 0,
 })
 
 const hasSelection = ref(false)
@@ -209,11 +194,6 @@ function parseStyles(s) {
     styleVars.shadowPreset = 'none'
   }
   
-  // 内边距
-  styleVars.paddingT = parseInt(extractVal(s, 'padding-top')) || parseInt(extractVal(s, 'padding')) || 0
-  styleVars.paddingR = parseInt(extractVal(s, 'padding-right')) || parseInt(extractVal(s, 'padding')) || 0
-  styleVars.paddingB = parseInt(extractVal(s, 'padding-bottom')) || parseInt(extractVal(s, 'padding')) || 0
-  styleVars.paddingL = parseInt(extractVal(s, 'padding-left')) || parseInt(extractVal(s, 'padding')) || 0
 }
 
 function extractVal(style, prop) {
@@ -231,8 +211,7 @@ function extractKeywords(style, prop) {
 function buildStyleString() {
   // 颜色面板管理的属性（这些会被替换）
   const managedProps = ['background', 'background-color', 'border', 'border-color', 'border-width', 
-    'border-style', 'border-radius', 'box-shadow', 'padding', 'padding-top', 'padding-right', 
-    'padding-bottom', 'padding-left']
+    'border-style', 'border-radius', 'box-shadow']
   
   // 从原始样式中保留所有非管理属性
   const result = {}
@@ -275,9 +254,6 @@ function buildStyleString() {
     delete result['box-shadow']
   }
   
-  if (styleVars.paddingT > 0 || styleVars.paddingR > 0 || styleVars.paddingB > 0 || styleVars.paddingL > 0) {
-    result['padding'] = `${styleVars.paddingT}px ${styleVars.paddingR}px ${styleVars.paddingB}px ${styleVars.paddingL}px`
-  }
   
   return Object.entries(result).map(([k, v]) => `${k}:${v}`).join(';')
 }

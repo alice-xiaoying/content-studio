@@ -212,7 +212,7 @@
         <button class="rp-vtab" :class="{ active: rightTab === 'components' }" @click="switchRightTab('components')" title="组件">📦<span>组件</span></button>
         <button class="rp-vtab" :class="{ active: rightTab === 'gallery' }" @click="switchRightTab('gallery')" title="图库">🖼️<span>图库</span></button>
         <button class="rp-vtab" :class="{ active: rightTab === 'compLib' }" @click="switchRightTab('compLib')" title="主题组件库">🧩<span>组件库</span></button>
-        <button class="rp-vtab" :class="{ active: animStudioVisible }" @click="openAnimStudio" title="SVG 动画制作">🎬<span>SVG动画</span></button>
+        <button class="rp-vtab" :class="{ active: scratchStudioVisible }" @click="openAnimStudio" title="SVG 动画制作">🎬<span>SVG动画</span></button>
         <button class="rp-vtab" :class="{ active: rightTab === 'props' }" @click="switchRightTab('props')" title="属性">🎨<span>属性</span></button>
       </div>
     </div>
@@ -297,7 +297,6 @@
   <ImageEditModal v-model:visible="imageEditVisible" :img-url="imageEditSrc" @applied="onImageEdited" />
 
   <!-- SVG 动画工作台大面板 -->
-  <AnimStudio v-model:visible="animStudioVisible" @applied="saveArticle" />
 
   <!-- 秀米式 SVG 画板工作台（保留备份） -->
   <!-- 积木式动画工作台 -->
@@ -348,7 +347,6 @@ import ComponentLibraryPanel from '../components/ComponentLibraryPanel.vue'
 import BlockToolbar from '../components/BlockToolbar.vue'
 import ColorPanel from '../components/ColorPanel.vue'
 import SizePanel from '../components/SizePanel.vue'
-import AnimStudio from '../components/AnimStudio.vue'
 import ScratchStudio from '../components/ScratchStudio.vue'
 import PptStudio from '../components/PptStudio.vue'
 import LayersPanel from '../components/LayersPanel.vue'
@@ -439,7 +437,6 @@ onErrorCaptured((err, instance, info) => {
 })
 
 // SVG 动画工作台大面板
-const animStudioVisible = ref(false)
 // 积木式动画工作台
 const scratchStudioVisible = ref(false)
 const pptStudioVisible = ref(false)

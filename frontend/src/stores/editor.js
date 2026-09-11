@@ -394,17 +394,34 @@ export const useEditorStore = defineStore('editor', () => {
       const tr = ed.state.tr
       tr.setNodeMarkup(pos, null, { ...(pmNode.attrs || {}), box: node.box ? JSON.stringify(node.box) : null })
       ed.view.dispatch(tr)
+      syncBoxToDom(node.box)
       return true
     }
     rebuildSections(ed, tree)
+    syncBoxToDom(node.box)
     return true
+  }
+
+  /**
+   * 把 box 立即写回选中块的 DOM 属性（data-box + 合并后的 style）
+   * 目的：嵌套积木的 box 是从 DOM 读的（parseSectionElement → data-box），
+   * NodeView 重渲染之前若发生 DOM→data 解析，会把旧 box 写回去 → 用户看到“数值弹回去”。
+   * 这里先手动同步一次，关掉那个时间窗。
+   */
+  function syncBoxToDom(box) {
+    const el = activeSectionDom.value
+    if (!el || !document.body.contains(el)) return
+    try {
+      if (box) el.setAttribute('data-box', JSON.stringify(box))
+      else el.removeAttribute('data-box')
+    } catch {}
   }
 
   /**
    * 清除当前选中积木的尺寸锁定（恢复自适应）
    */
   function clearActiveSectionBox() {
-    return setActiveSectionBox({ w: null, h: null, minH: null, mt: null, mr: null, mb: null, ml: null, br: null, corners: null, shadow: null, overflow: null })
+    return setActiveSectionBox({ w: null, h: null, minH: null, mt: null, mr: null, mb: null, ml: null, pt: null, pr: null, pb: null, pl: null, fit: null, br: null, corners: null, shadow: null, overflow: null })
   }
 
   /**

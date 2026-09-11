@@ -195,6 +195,46 @@ function removeLayer(id) {
   if (selMap[activeZone.value] === id) selMap[activeZone.value] = null
   apply()
 }
+
+// ===== 键盘：Delete/Backspace 删选中元素；Ctrl+Z 还原刚删的（防误删） =====
+// 注册在 window 捕获阶段：先于编辑器全局的 document 捕获处理器，
+// 免得在画板里按 Delete 把正文里选中的积木删掉
+let lastDeleted = null
+function isTypingEl(el) {
+  return !!el && (el.tagName === 'INPUT' || el.tagName === 'TEXTAREA' || el.tagName === 'SELECT' || el.isContentEditable === true)
+}
+function onBoardKeydown(e) {
+  if (!props.visible) return
+  if (isTypingEl(document.activeElement)) return
+  if ((e.ctrlKey || e.metaKey) && !e.shiftKey && (e.key === 'z' || e.key === 'Z')) {
+    if (lastDeleted) {
+      const { index, layer, zone } = lastDeleted
+      lastDeleted = null
+      const list = zoneLayers(zone)
+      list.splice(Math.max(0, Math.min(index, list.length)), 0, layer)
+      sel(zone, layer.id)
+      apply()
+      e.preventDefault()
+      e.stopPropagation()
+      message.success('已还原上次删除的元素')
+    }
+    return
+  }
+  if (e.key !== 'Delete' && e.key !== 'Backspace') return
+  const zone = activeZone.value
+  const id = selMap[zone]
+  if (!id) return
+  const list = zoneLayers(zone)
+  const idx = list.findIndex(l => l.id === id)
+  if (idx < 0) return
+  e.preventDefault()
+  e.stopPropagation()
+  lastDeleted = { index: idx, zone, layer: JSON.parse(JSON.stringify(list[idx])) }
+  removeLayer(id)
+  message.success('已删除元素（Ctrl+Z 可还原）')
+}
+window.addEventListener('keydown', onBoardKeydown, true)
+onBeforeUnmount(() => { window.removeEventListener('keydown', onBoardKeydown, true) })
 function drag(zone, l, x, y) {
   l.x = x
   l.y = y

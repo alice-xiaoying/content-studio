@@ -87,9 +87,44 @@
       </div>
     </div>
 
+    <!-- 内容约束（等比约束：图片装进框、不裁切） -->
+    <div class="sp-section">
+      <div class="sp-label">内容约束</div>
+      <select class="sp-select" v-model="mode.fit" @change="onFitChange">
+        <option value="auto">自适应（默认：框随内容长高）</option>
+        <option value="contain">等比约束（图片装进框，不裁切）</option>
+      </select>
+      <div style="font-size:11px;color:#8a8a8a;line-height:1.5;margin:4px 0 0;">只对<b>显式设了宽/高</b>的框生效；等比约束 = 内部图片按比例缩进框内</div>
+    </div>
+
+    <!-- 四内边距（padding）：框内内容的留白 -->
+    <div class="sp-section">
+      <div class="sp-label">内边距</div>
+      <div style="font-size:11px;color:#8a8a8a;line-height:1.5;margin:-2px 0 6px;">框里<b>内容到边框</b>的留白（padding）；要调框在页面上的位置，用下面的「边距」</div>
+      <div class="sp-grid">
+        <label class="sp-field">
+          <span>上内边距</span>
+          <input type="number" class="sp-input" v-model.number="box.pt" placeholder="0" @change="commit" />
+        </label>
+        <label class="sp-field">
+          <span>下内边距</span>
+          <input type="number" class="sp-input" v-model.number="box.pb" placeholder="0" @change="commit" />
+        </label>
+        <label class="sp-field">
+          <span>左内边距</span>
+          <input type="number" class="sp-input" v-model.number="box.pl" placeholder="0" @change="commit" />
+        </label>
+        <label class="sp-field">
+          <span>右内边距</span>
+          <input type="number" class="sp-input" v-model.number="box.pr" placeholder="0" @change="commit" />
+        </label>
+      </div>
+    </div>
+
     <!-- 四边距 -->
     <div class="sp-section">
       <div class="sp-label">边距</div>
+      <div style="font-size:11px;color:#8a8a8a;line-height:1.5;margin:-2px 0 6px;">作用于<b>框本身</b>（整块上下左右的位置）；框内内容的行距 / 段距 / 缩进请用「间距」面板</div>
       <div class="sp-grid">
         <label class="sp-field">
           <span>上边距</span>
@@ -139,12 +174,14 @@ const cornerLabels = ['左上', '右上', '右下', '左下']
 const box = reactive({
   w: null, h: null, minH: null,
   mt: null, mr: null, mb: null, ml: null,
+  pt: null, pr: null, pb: null, pl: null,
+  fit: null,
   br: null, corners: [true, true, true, true],
   shadow: null,
   overflow: null,
 })
 const shadow = reactive({ type: 'outer', blur: 12, x: 0, y: 4, opacity: 20, color: '#000000' })
-const mode = reactive({ w: 'auto', h: 'auto', minH: 'auto', br: 'square', shadow: 'none' })
+const mode = reactive({ w: 'auto', h: 'auto', minH: 'auto', br: 'square', shadow: 'none', fit: 'auto' })
 
 const shadowColorValue = computed(() => {
   const c = shadow.color || '#000000'
@@ -152,6 +189,7 @@ const shadowColorValue = computed(() => {
 })
 
 function loadBox() {
+  loadingBox = true
   const b = store.getActiveSectionBox() || {}
   box.w = b.w ?? null
   box.h = b.h ?? null
@@ -160,6 +198,12 @@ function loadBox() {
   box.mr = b.mr ?? null
   box.mb = b.mb ?? null
   box.ml = b.ml ?? null
+  box.pt = b.pt ?? null
+  box.pr = b.pr ?? null
+  box.pb = b.pb ?? null
+  box.pl = b.pl ?? null
+  box.fit = b.fit || null
+  mode.fit = box.fit === 'contain' ? 'contain' : 'auto'
   box.br = b.br ?? null
   // corners 数值数组（旧布尔数据转数值：true→br，false→0）
   if (Array.isArray(b.corners) && b.corners.length === 4) {
@@ -183,12 +227,26 @@ function loadBox() {
     shadow.opacity = Math.round((box.shadow.opacity ?? 0.2) * 100)
     shadow.color = box.shadow.color || '#000000'
   }
+  loadingBox = false
 }
 
 function reload() { nextTick(loadBox) }
+// 输入即生效（实时）：面板数值一变，250ms 后自动提交（防抖，避免连打时狂写文档/狂压撤销）
+let liveTimer = null
+let loadingBox = false
+function commitLive() {
+  clearTimeout(liveTimer)
+  liveTimer = setTimeout(() => { if (!loadingBox) commit() }, 250)
+}
+watch(box, () => commitLive(), { deep: true })
 // immediate：面板挂载时立即读取当前积木 box（否则初始 reactive 值（含布尔 corners）会被第一次 commit 提交）
 watch(() => store.activeSectionPath, reload, { immediate: true })
 watch(() => store.activeSectionPos, reload, { immediate: true })
+
+function onFitChange() {
+  box.fit = mode.fit === 'contain' ? 'contain' : null
+  commit()
+}
 
 function onModeChange(key) {
   if (mode[key] === 'auto') box[key] = null

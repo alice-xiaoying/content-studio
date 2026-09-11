@@ -82,7 +82,7 @@
               v-for="l in board.layers"
               :key="l.id"
               class="ss-cl"
-              :class="{ selected: selectedLayerId === l.id, hidden: l.visible === false, 'ss-boolean-sel': multiSel.includes(l) }"
+              :class="{ selected: selectedLayerId === l.id, hidden: l.visible === false, 'ss-boolean-sel': multiSel.includes(l), 'ss-anchor-mode': anchorTool }"
               :style="{ left: l.x + 'px', top: l.y + 'px', width: l.w + 'px', height: l.h + 'px', zIndex: board.layers.indexOf(l), opacity: l.opacity !== undefined ? l.opacity / 100 : 1, ...maskStyle(l), ...layerTransformStyle(l) }"
               @mousedown.stop="startDragLayer(l, $event)"
               @click.stop="onLayerClick(l, $event)"
@@ -95,7 +95,7 @@
               <div v-else-if="isShapeType(l.type)" class="ss-svg" v-html="shapeHtml(l)"></div>
               <span v-if="hasScript(l)" class="ss-script-tag">🧱</span>
               <!-- 8 向缩放手柄：普通拖拽自由拉伸（边=单向/角=双向），Shift 或锁定比例 = 等比；预览时隐藏 -->
-              <template v-if="selectedLayerId === l.id && !previewing">
+              <template v-if="selectedLayerId === l.id && !previewing && !anchorTool">
                 <span
                   v-for="hk in resizeHandles"
                   :key="hk"
@@ -322,6 +322,7 @@ import { collectSectionTree } from './tiptap/sectionTree.js'
 import { BOOLEAN_OPS, combineShapes, textToShape } from './booleanOps.js'
 import BlockLibrary from './scratch/BlockLibrary.vue'
 import ScriptArea from './scratch/ScriptArea.vue'
+import { onEscKey } from '../utils/dragCancel.js'
 import { useMessage } from 'naive-ui'
 import { log } from '../utils/opLog.js'
 
@@ -623,6 +624,8 @@ function moveLayer(id, dir) {
 // 画布拖拽
 let dragLayer = null
 function startDragLayer(l, e) {
+  // 锚点模式：画布上只允许拖锚点，避免误抓到物体本体/选框把尺寸拖坏
+  if (anchorTool.value) return
   // 绘制触发区域模式下：点图层也进入绘制（不拖拽图层）
   if (triggerDrawing.value) {
     startDrawTriggerArea(e)
@@ -639,17 +642,31 @@ function startDragLayer(l, e) {
   dragLayer = l
   const sx = e.clientX, sy = e.clientY
   const ox = l.x, oy = l.y
+  let moved = false
+  let offEsc = null
+  const cleanupDrag = () => {
+    dragLayer = null
+    document.removeEventListener('mousemove', move)
+    document.removeEventListener('mouseup', up)
+    if (offEsc) { offEsc(); offEsc = null }
+  }
   const move = ev => {
     if (!dragLayer) return
+    moved = true
     l.x = Math.round(Math.min(board.width - 10, Math.max(0, ox + ev.clientX - sx)))
     l.y = Math.round(Math.min(board.height - 10, Math.max(0, oy + ev.clientY - sy)))
   }
   const up = () => {
-    dragLayer = null
-    document.removeEventListener('mousemove', move)
-    document.removeEventListener('mouseup', up)
+    cleanupDrag()
     apply()
   }
+  // Esc：取消本次拖拽 → 回到起点，不写回、不进撤销历史
+  offEsc = onEscKey(() => {
+    l.x = ox
+    l.y = oy
+    cleanupDrag()
+    if (moved) message.info('已取消拖拽（回到起点）')
+  })
   document.addEventListener('mousemove', move)
   document.addEventListener('mouseup', up)
 }
@@ -975,7 +992,61 @@ function fallbackBoardPos() {
     return item && typeof item.pos === 'number' ? item.pos : null
   } catch { return null }
 }
+// ===== 工作台内的多步撤销（Ctrl+Z / Ctrl+Shift+Z）=====
+// 思路：apply() 每次改动都会被调用；这里保存“改动前的状态”，按手势合并
+// （400ms 内的连续调用算一步 → 一次拖拽/一次调参 = 一步撤销）
+const undoStack = ref([])
+const redoStack = ref([])
+const UNDO_LIMIT = 40
+let lastApplyAt = 0
+let lastPushed = null
+function snapLayers() { return JSON.parse(JSON.stringify(board.layers)) }
+function recordBeforeChange(force) {
+  const now = Date.now()
+  if (!force) {
+    if (now - lastApplyAt < 400) { lastApplyAt = now; return }
+  }
+  lastApplyAt = now
+  const cur = snapLayers()
+  if (lastPushed === null) { lastPushed = cur; return }
+  if (JSON.stringify(lastPushed) === JSON.stringify(cur)) return
+  undoStack.value.push({ layers: lastPushed, sel: selectedLayerId.value })
+  if (undoStack.value.length > UNDO_LIMIT) undoStack.value.shift()
+  redoStack.value = []
+  lastPushed = cur
+}
 function apply() {
+  recordBeforeChange()
+  applyNow()
+}
+function undoStudio() {
+  recordBeforeChange(true)
+  const snap = undoStack.value.pop()
+  if (!snap) return false
+  redoStack.value.push({ layers: snapLayers(), sel: selectedLayerId.value })
+  board.layers.splice(0, board.layers.length, ...snap.layers)
+  selectedLayerId.value = (snap.sel && snap.layers.some(l => l.id === snap.sel)) ? snap.sel : null
+  multiSel.value = []
+  lastPushed = snapLayers()
+  applyNow()
+  return true
+}
+function redoStudio() {
+  const snap = redoStack.value.pop()
+  if (!snap) return false
+  undoStack.value.push({ layers: snapLayers(), sel: selectedLayerId.value })
+  board.layers.splice(0, board.layers.length, ...snap.layers)
+  selectedLayerId.value = (snap.sel && snap.layers.some(l => l.id === snap.sel)) ? snap.sel : null
+  multiSel.value = []
+  lastPushed = snapLayers()
+  applyNow()
+  return true
+}
+// 每次打开工作台重新开始一段历史
+watch(() => props.visible, (v) => {
+  if (v) { undoStack.value = []; redoStack.value = []; lastPushed = snapLayers(); lastApplyAt = 0 }
+})
+function applyNow() {
   // 一次更新（style + anim 合并，避免两次编辑器重建卡顿）
   let path = editorStore.getActivePath()
   if (!path) {
@@ -1100,7 +1171,48 @@ function syncUidCounter() {
   uidCounter = max
 }
 watch(() => props.visible, v => { if (v) open() })
-onBeforeUnmount(() => {})
+// ===== 键盘：Delete/Backspace 删选中元素；Ctrl+Z 还原刚删的（防误删） =====
+// window 捕获阶段：先于编辑器全局的 document 捕获处理器，
+// 免得在积木画板里按 Delete 把正文里选中的积木删掉
+// ===== 键盘：Delete/Backspace 删选中元素；Ctrl+Z / Ctrl+Shift+Z 多步撤销重做 =====
+function isTypingEl(el) {
+  return !!el && (el.tagName === 'INPUT' || el.tagName === 'TEXTAREA' || el.tagName === 'SELECT' || el.isContentEditable === true)
+}
+function onStudioKeydown(e) {
+  if (!props.visible || previewing.value) return
+  if (isTypingEl(document.activeElement)) return
+  if ((e.ctrlKey || e.metaKey) && (e.key === 'z' || e.key === 'Z')) {
+    e.preventDefault()
+    e.stopPropagation()
+    const ok = e.shiftKey ? redoStudio() : undoStudio()
+    if (ok) message.success(e.shiftKey ? '已重做' : '已撤销')
+    return
+  }
+  // 方向键微调选中元素（B3）：←→ 改 x、↑↓ 改 y；Shift = 10px
+  if (!e.ctrlKey && !e.metaKey && !e.altKey && (e.key === 'ArrowLeft' || e.key === 'ArrowRight' || e.key === 'ArrowUp' || e.key === 'ArrowDown')) {
+    const l = curLayer.value
+    if (!l) return
+    e.preventDefault()
+    e.stopPropagation()
+    const step = e.shiftKey ? 10 : 1
+    if (e.key === 'ArrowLeft') l.x = Math.max(0, (Number(l.x) || 0) - step)
+    else if (e.key === 'ArrowRight') l.x = (Number(l.x) || 0) + step
+    else if (e.key === 'ArrowUp') l.y = Math.max(0, (Number(l.y) || 0) - step)
+    else l.y = (Number(l.y) || 0) + step
+    apply() // 走 apply → 自动进撤销历史（400ms 内连按合并成一步）
+    return
+  }
+  if (e.key !== 'Delete' && e.key !== 'Backspace') return
+  const l = curLayer.value
+  if (!l) return
+  e.preventDefault()
+  e.stopPropagation()
+  const nm = l.name || '元素'
+  removeLayer(l.id)
+  message.success('已删除：' + nm + '（Ctrl+Z 可撤销）')
+}
+window.addEventListener('keydown', onStudioKeydown, true)
+onBeforeUnmount(() => { window.removeEventListener('keydown', onStudioKeydown, true) })
 </script>
 
 <style scoped>
@@ -1172,6 +1284,9 @@ onBeforeUnmount(() => {})
 .ss-cl { position: absolute; box-sizing: border-box; cursor: move; }
 .ss-cl.selected { outline: 2px solid #0078d4; outline-offset: 1px; }
 .ss-cl.hidden { outline: 1px dashed #999; opacity: 0.35; }
+/* 锚点模式：选框变虚线、光标不再是移动，提示“这里只调锚点” */
+.ss-cl.ss-anchor-mode { cursor: default; }
+.ss-cl.ss-anchor-mode.selected { outline-style: dashed; }
 .ss-resize-handle {
   position: absolute;
   width: 9px; height: 9px;

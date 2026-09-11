@@ -296,6 +296,29 @@ function onLayerMouseUp() {
   dragCandidate = null
 }
 
+// Esc：取消本次图层拖拽（未过阈值 → 取消候选；已激活 → 直接放弃，不移动）
+function onLayerDragCancelKey(e) {
+  if (e.key !== 'Escape' && e.key !== 'Esc') return
+  if (!dragActive.value && !dragCandidate) return
+  e.preventDefault()
+  e.stopPropagation()
+  document.removeEventListener('mousemove', onDragCheck)
+  document.removeEventListener('mouseup', onLayerMouseUp)
+  document.removeEventListener('mousemove', onDrag)
+  document.removeEventListener('mouseup', onDrop)
+  dragCandidate = null
+  dragActive.value = false
+  dragSourcePath = null
+  window._dropTarget = null
+  dragSession = null
+  log('LAYER_DRAG_CANCEL', {})
+}
+// 面板是常驻组件：Esc 只绑一次，避免重复注册
+if (!window._lpDragEscBound) {
+  window._lpDragEscBound = true
+  window.addEventListener('keydown', onLayerDragCancelKey, true)
+}
+
 function onDrag(e) {
   if (!dragActive.value) return
   // rAF 节流：mousemove 事件合并到每帧一次，消除拖拽粘滞/延迟感
