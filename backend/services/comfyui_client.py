@@ -37,6 +37,36 @@ class ComfyUIClient:
     # ── 动态模型发现 ──────────────────────────────────
 
     @staticmethod
+    def _combo_options(input_defs: dict, key: str) -> list:
+        """Extract combo options from a node's /object_info required inputs.
+
+        ComfyUI has shipped two shapes for a combo input over time:
+          old: "ckpt_name": [["a.safetensors", "b.safetensors"], {}]
+          new: "ckpt_name": ["COMBO", {"options": ["a.safetensors", ...]}]
+        Both (plus a bare list) are handled here so the model lists are not empty.
+        """
+        raw = input_defs.get(key)
+        if not isinstance(raw, list) or not raw:
+            return []
+        first = raw[0]
+        if isinstance(first, dict):
+            # newer dynamic combo: [{"value": [...], "Count": n}, {...}]
+            for k in ("options", "value"):
+                v = first.get(k)
+                if isinstance(v, list):
+                    return [m for m in v if isinstance(m, str)]
+            return []
+        if isinstance(first, list):
+            return [m for m in first if isinstance(m, str)]
+        if isinstance(first, str):
+            if len(raw) > 1 and isinstance(raw[1], dict):
+                opts = raw[1].get("options")
+                if isinstance(opts, list):
+                    return [m for m in opts if isinstance(m, str)]
+            return [m for m in raw if isinstance(m, str) and m.upper() != "COMBO"]
+        return []
+
+    @staticmethod
     async def list_checkpoints() -> list[dict]:
         """查询 ComfyUI 可用 checkpoint 模型列表。
         返回: [{"name": "xxx.safetensors", "path": "..."}, ...]
@@ -49,12 +79,9 @@ class ComfyUIClient:
                 info = r.json()
                 ckpt_loader = info.get("CheckpointLoaderSimple", {})
                 input_defs = ckpt_loader.get("input", {}).get("required", {})
-                ckpt_names = input_defs.get("ckpt_name", [{}])
-                # ComfyUI 返回格式: {"ckpt_name": [["model1.safetensors", "model2.safetensors"], {}]}
-                if isinstance(ckpt_names, list) and len(ckpt_names) > 0:
-                    model_list = ckpt_names[0]
-                    if isinstance(model_list, list):
-                        return [{"name": m, "type": "checkpoint"} for m in model_list]
+                names = ComfyUIClient._combo_options(input_defs, "ckpt_name")
+                if names:
+                    return [{"name": m, "type": "checkpoint"} for m in names]
                 # Fallback: 扫描本地模型目录
                 return await ComfyUIClient._scan_local_checkpoints()
         except Exception:
@@ -71,12 +98,8 @@ class ComfyUIClient:
                 info = r.json()
                 upscale_loader = info.get("UpscaleModelLoader", {})
                 input_defs = upscale_loader.get("input", {}).get("required", {})
-                model_names = input_defs.get("model_name", [{}])
-                if isinstance(model_names, list) and len(model_names) > 0:
-                    m_list = model_names[0]
-                    if isinstance(m_list, list):
-                        return [{"name": m, "type": "upscale"} for m in m_list]
-                return []
+                names = ComfyUIClient._combo_options(input_defs, "model_name")
+                return [{"name": m, "type": "upscale"} for m in names]
         except Exception:
             return []
 
@@ -186,17 +209,17 @@ class ComfyUIClient:
                     resp = await client.get(f"{COMFYUI_URL}/history/{prompt_id}")
             except Exception:
                 continue
-                if resp.status_code != 200:
-                    continue
-                history = resp.json()
-                if prompt_id in history:
-                    outputs = history[prompt_id].get("outputs", {})
-                    for node_id, node_output in outputs.items():
-                        for img_data in node_output.get("images", []):
-                            filename = img_data.get("filename")
-                            break
-                    if filename:
+            if resp.status_code != 200:
+                continue
+            history = resp.json()
+            if prompt_id in history:
+                outputs = history[prompt_id].get("outputs", {})
+                for node_id, node_output in outputs.items():
+                    for img_data in node_output.get("images", []):
+                        filename = img_data.get("filename")
                         break
+                if filename:
+                    break
 
         if filename:
             import shutil
@@ -284,17 +307,17 @@ class ComfyUIClient:
                     resp = await client.get(f"{COMFYUI_URL}/history/{prompt_id}")
             except Exception:
                 continue
-                if resp.status_code != 200:
-                    continue
-                history = resp.json()
-                if prompt_id in history:
-                    outputs = history[prompt_id].get("outputs", {})
-                    for node_id, node_output in outputs.items():
-                        for img_data in node_output.get("images", []):
-                            filename = img_data.get("filename")
-                            break
-                    if filename:
+            if resp.status_code != 200:
+                continue
+            history = resp.json()
+            if prompt_id in history:
+                outputs = history[prompt_id].get("outputs", {})
+                for node_id, node_output in outputs.items():
+                    for img_data in node_output.get("images", []):
+                        filename = img_data.get("filename")
                         break
+                if filename:
+                    break
 
         try:
             (input_dir / input_filename).unlink(missing_ok=True)
@@ -344,17 +367,17 @@ class ComfyUIClient:
                     resp = await client.get(f"{COMFYUI_URL}/history/{prompt_id}")
             except Exception:
                 continue
-                if resp.status_code != 200:
-                    continue
-                history = resp.json()
-                if prompt_id in history:
-                    outputs = history[prompt_id].get("outputs", {})
-                    for node_id, node_output in outputs.items():
-                        for img_data in node_output.get("images", []):
-                            filename = img_data.get("filename")
-                            break
-                    if filename:
+            if resp.status_code != 200:
+                continue
+            history = resp.json()
+            if prompt_id in history:
+                outputs = history[prompt_id].get("outputs", {})
+                for node_id, node_output in outputs.items():
+                    for img_data in node_output.get("images", []):
+                        filename = img_data.get("filename")
                         break
+                if filename:
+                    break
 
         try:
             (input_dir / input_filename).unlink(missing_ok=True)
@@ -414,17 +437,17 @@ class ComfyUIClient:
                     resp = await client.get(f"{COMFYUI_URL}/history/{prompt_id}")
             except Exception:
                 continue
-                if resp.status_code != 200:
-                    continue
-                history = resp.json()
-                if prompt_id in history:
-                    outputs = history[prompt_id].get("outputs", {})
-                    for node_id, node_output in outputs.items():
-                        for img_data in node_output.get("images", []):
-                            filename = img_data.get("filename")
-                            break
-                    if filename:
+            if resp.status_code != 200:
+                continue
+            history = resp.json()
+            if prompt_id in history:
+                outputs = history[prompt_id].get("outputs", {})
+                for node_id, node_output in outputs.items():
+                    for img_data in node_output.get("images", []):
+                        filename = img_data.get("filename")
                         break
+                if filename:
+                    break
 
         try:
             (input_dir / img_filename).unlink(missing_ok=True)

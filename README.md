@@ -4,7 +4,7 @@
 
 > For campus/community account editors, content creators and layout lovers: **from a WeChat article link or a spark of inspiration, to a polished animated WeChat article** — fully offline, no cloud lock-in.
 
-![version](https://img.shields.io/badge/version-2.0-blue)
+![version](https://img.shields.io/badge/version-2.1-blue)
 ![license](https://img.shields.io/badge/license-MIT-green)
 ![platform](https://img.shields.io/badge/platform-Windows-9cf)
 ![stack](https://img.shields.io/badge/stack-FastAPI%20%2B%20Vue3-blueviolet)

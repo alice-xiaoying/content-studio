@@ -179,8 +179,9 @@ const providerOptions = [
   { label: 'DeepSeek', value: 'deepseek' },
   { label: '硅基流动', value: 'siliconflow' },
   { label: 'OpenAI', value: 'openai' },
-  { label: 'Anthropic', value: 'anthropic' },
-  { label: 'CowAgent', value: 'cowagent' }
+  { label: 'Anthropic', value: 'anthropic' }
+  // 本地 Agent（CowAgent）不在这里配置：它有自己的控制台
+  // （右下角聊天窗的「设置」页 → http://127.0.0.1:9899/config），模型与 Key 在那里单独配置。
 ]
 
 const rules = {

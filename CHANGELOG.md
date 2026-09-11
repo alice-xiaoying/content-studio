@@ -2,7 +2,31 @@
 
 > English follows Chinese per release (每个版本先英文后中文)。本项目遵循 [Keep a Changelog](https://keepachangelog.com/) 语义。
 
-## [Unreleased]
+## [2.1.0] - 2026-09-11
+
+### English
+
+**AI-toolbox reliability + agent config fix.**
+
+- **Local ComfyUI image ops fixed (upscale / watermark removal / inpaint / generate / img2img)**: all four result-polling loops had their body indented *after* `continue`, so the result could never be read — every local job spun for 120 s and then reported "timed out or failed". Results are now read as soon as ComfyUI finishes (measured: upscale 17 s, LaMa inpaint 8 s);
+- **Model list compatible with current ComfyUI**: `/object_info` now returns combo inputs as `["COMBO", {"options": [...]}]` (and the dynamic `{"value": [...], "Count": n}` shape); a new `_combo_options()` helper accepts the old and new shapes, so the upscale-model list is no longer empty (it used to report `count: 0`);
+- **Agent console "save failed" root cause**: the shipped `plugins/cowagent/config.json` was UTF-8 **with BOM** while the save path read it as plain `utf-8`, so every save returned `Unexpected UTF-8 BOM` — nothing to do with Program Files or permissions. Config readers now use `utf-8-sig` and any BOM is cleaned on save;
+- **CowAgent removed from the Cloud-AI dispatcher**: the local assistant is configured in its own console (`http://127.0.0.1:9899/config`); the model registry no longer offers it as a provider (the studio's call to it went to a `/api/chat` endpoint that never existed — always 404);
+- **`backend/env_check.py` ships with the package**: read-only environment self-check (per-package dependency audit, stale path pointers, torch/GPU match, path-length & disk warnings) plus `start.bat check|fix|steps=...`;
+- Portable launcher consolidated into a single `start.bat` (install-env / install-torch / fix-comfyui-deps retired and merged in; the Chinese install panel is off by default), usage/model docs updated.
+
+### 中文
+
+**AI 工具箱可靠性 + Agent 配置修复。**
+
+- **本地 ComfyUI 图像功能全部修好（变清晰 / 去水印 / 局部重绘 / 生成 / 图生图）**：四条取结果的轮询循环，代码被缩进到了 `continue` 之后（永不执行），所以每个任务都空转 120 秒后报“超时或失败”；现在 ComfyUI 一完成就取结果（实测：放大 17 秒、LaMa 去水印 8 秒）；
+- **模型列表兼容新版 ComfyUI**：`/object_info` 现在返回 `["COMBO", {"options": [...]}]`（以及动态的 `{"value": [...], "Count": n}` 形状）；新增 `_combo_options()` 同时兼容新旧格式，放大模型列表不再为空（以前恒为 `count: 0`）；
+- **Agent 控制台“保存失败”根因**：随包的 `plugins/cowagent/config.json` 是 UTF-8 **带 BOM** 的文件，而保存时按 utf-8 读 → 报 `Unexpected UTF-8 BOM` → 每次保存都被判失败（跟装在哪个盘、有没有权限无关）。读取已改为 `utf-8-sig`，保存时会顺手清掉 BOM；
+- **总调度里移除 CowAgent**：本地助手改在它自己的控制台配置（`http://127.0.0.1:9899/config`）；模型注册表不再提供该提供方（工作室原来请求的 `/api/chat` 端点根本不存在，一直 404）；
+- **`backend/env_check.py` 随包提供**：只查不装的环境自检（按包核对依赖、失效路径记录、torch 与显卡算力匹配、路径长度/磁盘空间告警），配合 `start.bat check|fix|steps=...` 使用；
+- 便携版启动脚本合并为单个 `start.bat`（install-env / install-torch / fix-comfyui-deps 已退役并入；中文安装面板默认关闭），使用说明与模型指南同步更新。
+
+## [2.0.1] - 2026-09-09
 
 ### English
 
