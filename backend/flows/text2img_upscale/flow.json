@@ -1,10 +1,25 @@
 {
- "_flow": {"id": "text2img_upscale", "name": "文生图 → 高清放大", "max_wait": 900},
+ "_flow": {
+  "id": "text2img_upscale",
+  "name": "文生图(SDXL动漫) → 高清放大",
+  "max_wait": 900
+ },
  "steps": [
-  {"id": "s1", "module": "text2img", "label": "文生图"},
-  {"id": "s2", "module": "upscale", "label": "高清放大"}
+  {
+   "id": "s1",
+   "module": "text2img",
+   "label": "文生图"
+  },
+  {
+   "id": "s2",
+   "module": "upscale",
+   "label": "高清放大"
+  }
  ],
  "wires": [
-  {"from": "s1", "to": "s2.image"}
+  {
+   "from": "s1",
+   "to": "s2.image"
+  }
  ]
 }

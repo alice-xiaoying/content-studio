@@ -1,7 +1,8 @@
 {
- "name": "文生图 · 通用（SDXL）",
+ "name": "文生图 · 动漫（SDXL）",
  "category": "生成",
- "desc": "默认底模 animagine-xl-3.1（社区微调，解剖结构远好于官方 base）。提示词请用英文——中文描述可点表单里的「AI 润色」自动转英文。8GB 显存无压力，可挂 LoRA。",
+ "order": 5,
+ "desc": "SDXL 档，动漫/二次元特化（默认 animagine-xl-3.1）。日常写实请优先用「Z-Image Turbo」。提示词用英文效果更稳，中文可点「AI 润色」转英文。可挂 LoRA。",
  "required_nodes": [
   "CheckpointLoaderSimple",
   "LoraLoader",

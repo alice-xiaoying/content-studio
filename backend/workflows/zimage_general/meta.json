@@ -1,0 +1,89 @@
+{
+ "name": "文生图 · 通用（Z-Image Turbo）",
+ "category": "生成",
+ "order": 0,
+ "desc": "主力推荐。Z-Image Turbo（通义）通用画质好、写实/日常远胜动漫特化模型，且原生理解中文提示词——可直接写中文，无需润色。8GB 显存约 50s/张。动漫风请改用「SDXL · 动漫」工作流。",
+ "required_nodes": [
+  "UNETLoader",
+  "CLIPLoader",
+  "VAELoader",
+  "ModelSamplingAuraFlow",
+  "CLIPTextEncode",
+  "ConditioningZeroOut",
+  "EmptySD3LatentImage",
+  "KSampler",
+  "VAEDecode"
+ ],
+ "outputs": [
+  {
+   "node": "9"
+  }
+ ],
+ "max_wait": 600,
+ "params": [
+  {
+   "key": "prompt",
+   "label": "提示词（支持中文）",
+   "type": "textarea",
+   "node": "6",
+   "input": "text",
+   "required": true
+  },
+  {
+   "key": "unet",
+   "label": "模型（UNet）",
+   "type": "enum:diffusion_models",
+   "node": "28",
+   "input": "unet_name",
+   "default": "z_image_turbo_nvfp4.safetensors"
+  },
+  {
+   "key": "clip",
+   "label": "文本编码器",
+   "type": "enum:clip",
+   "node": "30",
+   "input": "clip_name",
+   "default": "qwen_3_4b_fp8_mixed.safetensors"
+  },
+  {
+   "key": "vae",
+   "label": "VAE",
+   "type": "enum:vae",
+   "node": "29",
+   "input": "vae_name",
+   "default": "ae.safetensors"
+  },
+  {
+   "key": "size",
+   "label": "尺寸",
+   "type": "size",
+   "node": "13",
+   "default": "1024x1024"
+  },
+  {
+   "key": "steps",
+   "label": "步数",
+   "type": "int",
+   "node": "3",
+   "input": "steps",
+   "default": 8,
+   "min": 4,
+   "max": 30
+  },
+  {
+   "key": "shift",
+   "label": "采样偏移 shift",
+   "type": "float",
+   "node": "11",
+   "input": "shift",
+   "default": 3.0
+  },
+  {
+   "key": "seed",
+   "label": "种子",
+   "type": "seed",
+   "node": "3",
+   "input": "seed"
+  }
+ ]
+}

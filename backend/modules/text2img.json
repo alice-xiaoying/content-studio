@@ -1,6 +1,6 @@
 {
- "name": "文生图（SDXL）",
- "desc": "提示词出图，可挂 LoRA；8GB 显存主力。",
+ "name": "文生图（SDXL · 动漫）",
+ "desc": "SDXL 档，动漫/二次元特化（默认 animagine）。日常/写实请用「文生图（Z-Image）」。提示词用英文更稳。",
  "category": "生成",
  "required_nodes": [
   "CheckpointLoaderSimple",

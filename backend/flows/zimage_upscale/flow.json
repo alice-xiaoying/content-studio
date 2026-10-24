@@ -1,0 +1,10 @@
+{
+ "_flow": {"id": "zimage_upscale", "name": "文生图(Z-Image) → 高清放大", "max_wait": 900},
+ "steps": [
+  {"id": "s1", "module": "text2img_zimage", "label": "文生图（Z-Image）"},
+  {"id": "s2", "module": "upscale", "label": "高清放大"}
+ ],
+ "wires": [
+  {"from": "s1", "to": "s2.image"}
+ ]
+}

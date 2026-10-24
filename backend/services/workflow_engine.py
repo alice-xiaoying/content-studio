@@ -214,6 +214,8 @@ def list_workflows() -> list[dict]:
         meta["builtin"] = (_BUILTIN_DIR / d.name).is_dir()
         meta["custom"] = not meta["builtin"]
         out.append(meta)
+    # meta.order 小的排前面（主力工作流置顶）；没有 order 的按目录名排在后面
+    out.sort(key=lambda m: (m.get("order") if isinstance(m.get("order"), int) else 50, m["id"]))
     return out
 
 

@@ -1,0 +1,6 @@
+{
+ "name": "文生图(Z-Image) → 高清放大",
+ "category": "组合",
+ "desc": "提示词直接出高清图（主力）：Z-Image Turbo 生成后自动 4x 超分。中文提示词直出，8GB 显存约 1~2 分钟全程。",
+ "entry": null
+}

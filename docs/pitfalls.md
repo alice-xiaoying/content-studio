@@ -810,3 +810,21 @@
     只增不覆盖 → 已给 flow_engine 补同款 sidecar `.seedhash`。教训：新增 add-only 数据域时，
     **升级机制要同步设计**，不然第一次改默认值就踩。
     ④ 合并页面时旧路由别直接删：/tools 保留 redirect 到 /ai?tab=tools（旧书签/文档链接不死）。
+
+## 2026-10-24 · 第 27 批 Z-Image 主力默认实证坑
+    ① **Z-Image 不是 checkpoint**：UNETLoader + CLIPLoader(type=**lumina2**) + VAELoader 三件套，
+    latent 用 EmptySD3LatentImage；负向不用 CLIPTextEncode 而是 **ConditioningZeroOut**（cfg=1，
+    turbo 蒸馏模型不吃负向）。要照抄官方模板
+    `comfyui_workflow_templates_json/templates/image_z_image_turbo.json`——真节点在 UI 格式的
+    `definitions.subgraphs[].nodes` 里（外层只有 SaveImage + 一个子图占位），必须展开看。
+    ② **动漫特化模型不能当"通用默认"**：animagine 把"猫"画成"猫娘"（训练数据偏置）。
+    通用默认要选通才模型；Z-Image 用 qwen3 编码器 → **原生吃中文提示词**，省一次 AI 润色。
+    ③ **/object_info 全量接口会 500**（这台 ComfyUI 0.39.2 有 2343 节点、响应 4MB+ 超限），
+    但 `/object_info/<单节点>` 正常。探测节点参数签名别全量拉，逐个问。
+    ④ **Windows 链接能力（无管理员/无开发者模式实测）**：文件 symlink **建出来是坏的**
+    （不报错但 size:0、islink:False！）；跨卷 hardlink WinError17；同卷 hardlink OK；
+    **目录 junction（cmd mklink /J）可用、跨卷、免管理员**。批量建链接前必须先探测，别假设。
+    ⑤ reg.exe 在安全策略黑名单；PowerShell 调用里混 `%VAR%`/cmd 风格会被拦。探测系统能力用纯 Python。
+    ⑥ ComfyUI 模型映射是**按文件夹**（`extra_model_paths.yaml` → `add_model_folder_path(类别,目录)`，
+    扫描 `os.walk(followlinks=True)` 递归+跟随链接、只按扩展名过滤），**不按文件内容分类**。
+    散装混装目录直接映射会把全部文件当同一类 → 自动分类必须由我们后端做。
