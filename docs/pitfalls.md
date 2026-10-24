@@ -737,3 +737,17 @@
       时 hydrate 会把持久层的折叠状态**回填**进 localStorage。探针只
       `localStorage.removeItem` 无效，必须同时 `DELETE /api/user_settings/{key}`。
       通则：**localStorage 降级为缓存后，一切"清偏好"的测试都要清缓存+清持久层**。
+
+## 2026-10-24 · launcher.bat 用户实测反馈（第 22 批追加）
+
+70. **bat 文件含中文必须存 ANSI/GBK，不能 UTF-8**：cmd 默认按系统 GBK 代码页逐字节
+    解析批处理；UTF-8 中文（3 字节）会被错切成多条"命令"，产生 `'（默认）启动' is not
+    recognized`、`'tend'`、`'r.bat'` 之类的碎片报错（rem 注释行一样会被搅）。
+    `chcp 65001` 放第 2 行也救不了——cmd 读含中文行时仍可能按旧代码页读坏。
+    通则：**给 cmd 写的 .bat 一律 GBK+CRLF 落盘**（用 Python `content.encode('gbk')`
+    写，别用默认 UTF-8 的编辑器/Write 工具）；给用户机跑的 PS1 则相反，UTF-8+BOM。
+    本次还连带修了两个真问题：① CRAFT_DIR 路径写错（实际在 `压缩包以及模板\` 不是
+    `压测用的模板\`）——写路径前先 ls 验证；② `start "..." /B /MIN /D "目录" "程序"`
+    用原生 /D 形式代替再嵌一层 shell 的写法，避免中文路径+引号嵌套问题
+    （启动内容匠.bat 实测过的形态）。ComfyUI 按 start.bat 同款命令补成
+    `launcher.bat comfy` 子命令（默认三件套不带它，避免每次等模型加载）。

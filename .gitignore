@@ -96,3 +96,6 @@ _p2_test/
 dist-release/
 frontend/_*_probe/
 backend/comfyui_path.txt
+
+# 开发统一启动器（用户拍板留源码仓进 GitHub，2026-10-24）
+!/launcher.bat
