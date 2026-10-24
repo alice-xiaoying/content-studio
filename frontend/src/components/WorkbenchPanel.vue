@@ -41,7 +41,12 @@
             <b>{{ selected.name || selected.id }}</b>
             <div style="font-size:12px;color:#888;margin-top:4px;">{{ selected.desc || '' }}</div>
           </div>
-          <n-button size="small" @click="deselect">返回画廊</n-button>
+          <div style="display:flex;gap:8px;align-items:center;">
+            <n-button size="small" tertiary @click="pushToComfyUI" :loading="pushing"
+              :disabled="selected.available === false" title="把当前参数值的节点图写进 ComfyUI 的工作流列表，去 ComfyUI 里打开编辑">
+              发送到 ComfyUI</n-button>
+            <n-button size="small" @click="deselect">返回画廊</n-button>
+          </div>
         </div>
       </n-card>
 
@@ -539,8 +544,55 @@ function onPick(img) {
 }
 
 function openComfyUI() { window.open('http://127.0.0.1:8188', '_blank') }
+const pushing = ref(false)
+async function pushToComfyUI() {
+  // 把当前参数值的工作流写进 ComfyUI 的 Workflows（content_studio 文件夹），再开 ComfyUI
+  if (!selected.value) return
+  pushing.value = true
+  try {
+    const body = collectBody({})
+    const url = selected.value.kind === 'flow'
+      ? `/api/flows/${selected.value.id}/push_comfyui`
+      : `/api/workflows/${selected.value.id}/push_comfyui`
+    const r = await axios.post(url, body)
+    window.open(r.data.comfyui_url || 'http://127.0.0.1:8188', '_blank')
+    message.success('已发送到 ComfyUI：左侧 Workflows → content_studio 文件夹里点开即可')
+  } catch (e) {
+    message.error('发送失败：' + (e.response?.data?.detail || e.message))
+  } finally { pushing.value = false }
+}
 function download(url) {
   const a = document.createElement('a'); a.href = url; a.download = 'wf_' + Date.now() + '.png'; a.click()
+}
+
+// 表单值 → 提交体（run 与 pushToComfyUI 共用）：流程=按步嵌套，工作流=平铺 key
+function collectBody(paintedMasks) {
+  const body = {}
+  const valOf = (step, p) => paintedMasks[pk(step, p)] || vals.value[pk(step, p)]
+  if (selected.value.kind === 'flow') {
+    for (const step of formSteps.value) {
+      const bag = {}
+      for (const p of step.params || []) {
+        const v = valOf(step, p)
+        if (v == null || v === '') continue
+        if (p.type === 'image' || p.type === 'mask') {
+          if (v.value) {
+            bag[p.key] = v.value
+            if (p.entry) body.image = v.value
+          }
+        } else bag[p.key] = v
+      }
+      if (Object.keys(bag).length) body[step.step] = bag
+    }
+  } else {
+    for (const step of formSteps.value) for (const p of step.params || []) {
+      const v = valOf(step, p)
+      if (v == null || v === '') continue
+      if (p.type === 'image' || p.type === 'mask') { if (v.value) body[p.key] = v.value }
+      else body[p.key] = v
+    }
+  }
+  return body
 }
 
 async function run() {
@@ -569,35 +621,7 @@ async function run() {
   running.value = true
   job.value = { status: 'running', images: [], warnings: [] }
   try {
-    let body
-    const valOf = (step, p) => paintedMasks[pk(step, p)] || vals.value[pk(step, p)]
-    if (selected.value.kind === 'flow') {
-      // 流程：按步嵌套 {"image": 入口, "s1": {key: val}, ...}
-      body = {}
-      for (const step of formSteps.value) {
-        const bag = {}
-        for (const p of step.params || []) {
-          const v = valOf(step, p)
-          if (v == null || v === '') continue
-          if (p.type === 'image' || p.type === 'mask') {
-            if (v.value) {
-              bag[p.key] = v.value
-              if (p.entry) body.image = v.value
-            }
-          } else bag[p.key] = v
-        }
-        if (Object.keys(bag).length) body[step.step] = bag
-      }
-    } else {
-      // 单条工作流：平铺 key
-      body = {}
-      for (const step of formSteps.value) for (const p of step.params || []) {
-        const v = valOf(step, p)
-        if (v == null || v === '') continue
-        if (p.type === 'image' || p.type === 'mask') { if (v.value) body[p.key] = v.value }
-        else body[p.key] = v
-      }
-    }
+    const body = collectBody(paintedMasks)
     const url = selected.value.kind === 'flow' ? `/api/flows/${selected.value.id}/run` : `/api/workflows/${selected.value.id}/run`
     const r = await axios.post(url, body)
     startPoll(r.data.job_id)

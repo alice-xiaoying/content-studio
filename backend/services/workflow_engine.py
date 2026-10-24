@@ -560,6 +560,40 @@ async def run_workflow(wf_id: str, values: dict) -> str:
     return await submit_and_watch(injected, meta, warnings, wf_id, temp_inputs)
 
 
+async def build_api(wf_id: str, values: dict) -> tuple[dict, dict]:
+    """只构建不提交：加载+注入参数，返回 (API 工作流, meta)。
+    供「发送到 ComfyUI 打开」用——产物写进 ComfyUI userdata/workflows/，
+    用户在 ComfyUI 侧边栏 Workflows 里点开即得到当前参数值的图。"""
+    loaded = load_workflow(wf_id)
+    if not loaded:
+        raise WfError(f"工作流不存在：{wf_id}")
+    meta, api = loaded
+    warnings: list = []
+    injected = await inject_params(meta.get("id", wf_id), meta, api, values or {}, warnings)
+    injected.pop("_cs_temp_inputs", None)  # 上传的临时图已在 ComfyUI input/ 里，引用保留
+    return injected, meta
+
+
+async def push_to_comfyui(api: dict, name: str) -> str:
+    """把 API 工作流写进 ComfyUI 的 userdata/workflows/content_studio/<name>.json（覆盖同名）。
+    ComfyUI 前端侧边栏 Workflows → content_studio 文件夹里即可看到并打开
+    （前端 1.53 会自动识别 API 格式）。返回写入后的工作流名。
+    文件名做安全消毒（userdata 路径不允许 :\\/*?\"<>| ）。"""
+    safe = re.sub(r'[:\\/*?"<>|\s]+', "_", str(name)).strip("_") or "workflow"
+    fname = f"workflows/content_studio/{safe}.json"
+    quoted = "workflows%2Fcontent_studio%2F" + safe + ".json"
+    async with httpx.AsyncClient(timeout=15) as client:
+        try:
+            r = await client.post(f"{_comfy_url()}/userdata/{quoted}?overwrite=true",
+                                  content=json.dumps(api, ensure_ascii=False).encode("utf-8"),
+                                  headers={"Content-Type": "application/json"})
+        except Exception as e:
+            raise WfError(f"连不上 ComfyUI（{e}）。请先启动 ComfyUI 再发送。")
+    if r.status_code not in (200, 201):
+        raise WfError(f"写入 ComfyUI 失败（HTTP {r.status_code}）：{r.text[:200]}")
+    return fname
+
+
 async def submit_and_watch(injected: dict, meta: dict, warnings: list,
                            wf_label: str, temp_inputs: list) -> str:
     """把注入完成的 API 提交给 ComfyUI 并挂后台监视（工作流与组合流程共用）。"""

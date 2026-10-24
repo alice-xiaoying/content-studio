@@ -470,3 +470,19 @@ async def run_flow(flow_id: str, values: dict) -> str:
     api = await _inject_flow_params(api, meta, values or {}, warnings)
     temp_inputs = api.pop("_cs_temp_inputs", [])
     return await we.submit_and_watch(api, meta, warnings, meta.get("name", flow_id), temp_inputs)
+
+
+async def build_api(flow_id: str, values: dict) -> tuple[dict, dict]:
+    """只构建不提交：缝接+注入参数，返回 (API 工作流, meta)。供「发送到 ComfyUI 打开」用。"""
+    loaded = _load_flow(flow_id)
+    if not loaded:
+        raise WfError(f"流程不存在：{flow_id}")
+    meta_f, flow = loaded
+    flow.setdefault("_flow", {})
+    flow["_flow"].setdefault("id", flow_id)
+    flow["_flow"].setdefault("name", meta_f.get("name", flow_id))
+    warnings: list = []
+    api, meta = compose_flow(flow, values or {}, warnings)
+    api = await _inject_flow_params(api, meta, values or {}, warnings)
+    api.pop("_cs_temp_inputs", None)
+    return api, meta

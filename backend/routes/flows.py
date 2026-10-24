@@ -98,6 +98,17 @@ async def run_flow(flow_id: str, values: dict = Body(default={})):
         raise HTTPException(500, f"流程执行异常：{e}")
 
 
+@router.post("/{flow_id}/push_comfyui")
+async def push_flow_to_comfyui(flow_id: str, values: dict = Body(default={})):
+    """把当前参数值的组合流程缝接后发送到 ComfyUI（写入 userdata/workflows/content_studio/）。"""
+    try:
+        api, meta = await fe.build_api(flow_id, values)
+        name = await we.push_to_comfyui(api, meta.get("name") or flow_id)
+        return {"ok": True, "name": name, "comfyui_url": we._comfy_url()}
+    except WfError as e:
+        raise HTTPException(400, str(e))
+
+
 @router.post("")
 async def save_flow(data: dict = Body(...)):
     """body: {name, flow: {steps, wires, _flow?}, id?}——面板"保存为流程"。"""

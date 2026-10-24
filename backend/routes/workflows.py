@@ -109,6 +109,18 @@ async def run_wf(wf_id: str, values: dict = Body(default={})):
         raise HTTPException(500, f"工作流执行异常：{e}")
 
 
+@router.post("/{wf_id}/push_comfyui")
+async def push_wf_to_comfyui(wf_id: str, values: dict = Body(default={})):
+    """把当前参数值的工作流发送到 ComfyUI（写入 userdata/workflows/content_studio/），
+    用户在 ComfyUI 侧边栏 Workflows → content_studio 里点开即得当前参数的节点图。"""
+    try:
+        api, meta = await we.build_api(wf_id, values)
+        name = await we.push_to_comfyui(api, meta.get("name") or wf_id)
+        return {"ok": True, "name": name, "comfyui_url": we._comfy_url()}
+    except WfError as e:
+        raise HTTPException(400, str(e))
+
+
 @router.post("/import")
 async def import_wf(data: dict = Body(...)):
     """body: {name, workflow: <API JSON 或 JSON 字符串>, category?}"""
