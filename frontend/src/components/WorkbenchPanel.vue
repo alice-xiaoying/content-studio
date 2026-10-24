@@ -83,7 +83,7 @@
             </div>
             <n-select v-else-if="p.type && p.type.startsWith('enum')" v-model:value="vals[pk(step, p)]"
               :options="enumOpts(p)" :loading="enumLoading[p.type]" style="width:220px;" filterable tag />
-            <div v-else-if="p.type === 'image' || p.type === 'mask'" style="display:flex;align-items:center;gap:8px;">
+            <div v-else-if="p.type === 'image' || (p.type === 'mask' && p !== primaryMask(step))" style="display:flex;align-items:center;gap:8px;">
               <img v-if="vals[pk(step, p)]" :src="vals[pk(step, p)]?.url"
                 style="width:56px;height:56px;object-fit:cover;border-radius:4px;border:1px solid #eee;" />
               <span v-else style="color:#999;font-size:12px;">未选择</span>
@@ -95,6 +95,34 @@
             <span v-if="p.required" style="color:#d03050;margin-left:2px;">*</span>
           </n-form-item>
         </n-form>
+
+        <!-- 遮罩涂抹画布（AI 工具箱原版：白色=要抹掉的区域） -->
+        <div v-if="primaryMask(step)" style="margin-top:10px;">
+          <div style="font-size:12px;color:#666;margin-bottom:6px;">
+            {{ primaryMask(step).label || primaryMask(step).key }}：在图上涂抹要去掉的区域（白色=抹掉）
+          </div>
+          <div v-if="paintSrc(step)" style="text-align:center;">
+            <n-button size="tiny" secondary style="margin-bottom:8px;" :loading="autoWmLoading" @click="doAutoWatermark(step)">
+              一键自动去水印
+            </n-button>
+            <canvas ref="paintCanvas" :width="canvasW" :height="canvasH"
+              style="max-width:100%;border:1px solid #e5e5e5;border-radius:8px;cursor:crosshair;"
+              @mousedown="startPaint" @mousemove="doPaint" @mouseup="endPaint" @mouseleave="endPaint"></canvas>
+            <div style="margin-top:8px;display:flex;gap:12px;justify-content:center;align-items:center;flex-wrap:wrap;">
+              <span style="font-size:12px;color:#999;">画笔大小：</span>
+              <n-slider v-model:value="brushSize" :min="10" :max="80" :step="5" style="width:120px;" />
+              <n-button size="tiny" @click="undoPaintStroke" :disabled="!paintCanUndo">撤销</n-button>
+              <n-button size="tiny" @click="redoPaintStroke" :disabled="!paintCanRedo">重做</n-button>
+              <n-button size="tiny" @click="clearPaintMask">清除蒙版</n-button>
+              <n-button size="tiny" @click="openPickerFor({ step, p: primaryMask(step) })">改用图库遮罩</n-button>
+            </div>
+            <div v-if="vals[pk(step, primaryMask(step))]" style="margin-top:6px;font-size:12px;color:#18a058;">
+              当前使用图库遮罩（涂抹将被忽略）·
+              <a href="javascript:;" @click="vals[pk(step, primaryMask(step))] = null">改回涂抹</a>
+            </div>
+          </div>
+          <div v-else style="color:#999;font-size:12px;">请先选择图片（入口图或本步的图片参数），再涂抹遮罩</div>
+        </div>
       </n-card>
 
       <div style="display:flex;gap:8px;">
@@ -133,7 +161,7 @@
 </template>
 
 <script setup>
-import { ref, computed, onMounted, onBeforeUnmount, watch } from 'vue'
+import { ref, computed, onMounted, onBeforeUnmount, watch, nextTick } from 'vue'
 import axios from 'axios'
 import { useMessage } from 'naive-ui'
 import GalleryPicker from './GalleryPicker.vue'
@@ -196,6 +224,7 @@ async function pick(it) {
       if (p.type && p.type.startsWith('enum:')) ensureEnum(p.type)
     }
     job.value = null
+    nextTick(maybeInitPaint)
   } catch (e) {
     message.error('读取参数失败：' + (e.response?.data?.detail || e.message))
     selected.value = null
@@ -207,12 +236,223 @@ function visibleParams(step) {
   return (step.params || []).filter(p => !(entryParam.value && entryParam.value.p === p))
 }
 
+// ====== 遮罩涂抹画布（AI 工具箱原版逻辑） ======
+const paintCanvas = ref(null)
+const canvasW = ref(800)
+const canvasH = ref(600)
+const brushSize = ref(30)
+const isPainting = ref(false)
+let origCanvasImg = null
+let paintMaskCanvas = null
+const paintUndoStack = ref([])
+const paintRedoStack = ref([])
+const paintCanUndo = ref(false)
+const paintCanRedo = ref(false)
+const autoWmLoading = ref(false)
+const paintInitializedFor = ref('')   // 已初始化画布的图片来源 url，换图时重置
+
+function getPaintEl() {
+  const v = paintCanvas.value
+  if (!v) return null
+  return Array.isArray(v) ? v[0] : v
+}
+
+function primaryMask(step) {
+  return (step.params || []).find(p => p.type === 'mask') || null
+}
+
+function paintSrc(step) {
+  // 画布底图 = 该步的 image 参数值，或流程入口图
+  for (const p of step.params || []) {
+    if (p.type === 'image') {
+      const v = vals.value[pk(step, p)]
+      if (v && v.url) return v.url
+    }
+  }
+  if (entryParam.value && entryParam.value.step === step.step) {
+    const v = vals.value[pk(entryParam.value.step, entryParam.value.p)]
+    if (v && v.url) return v.url
+  }
+  if (entryParam.value) {
+    const v = vals.value[pk(entryParam.value.step, entryParam.value.p)]
+    if (v && v.url) return v.url
+  }
+  return null
+}
+
+function maybeInitPaint() {
+  for (const step of formSteps.value) {
+    if (!primaryMask(step)) continue
+    const src = paintSrc(step)
+    if (src && src !== paintInitializedFor.value) {
+      paintInitializedFor.value = src
+      initPaintCanvas(src)
+      return
+    }
+  }
+}
+
+function initPaintCanvas(src) {
+  const img = new Image()
+  img.onload = () => {
+    const maxW = 800
+    const scale = img.width > maxW ? maxW / img.width : 1
+    canvasW.value = Math.round(img.width * scale)
+    canvasH.value = Math.round(img.height * scale)
+    setTimeout(() => {
+      const c = getPaintEl()
+      if (!c) return
+      const ctx = c.getContext('2d')
+      ctx.drawImage(img, 0, 0, canvasW.value, canvasH.value)
+      origCanvasImg = ctx.getImageData(0, 0, canvasW.value, canvasH.value)
+      paintMaskCanvas = document.createElement('canvas')
+      paintMaskCanvas.width = canvasW.value
+      paintMaskCanvas.height = canvasH.value
+      paintUndoStack.value = []
+      paintRedoStack.value = []
+      paintCanUndo.value = false
+      paintCanRedo.value = false
+    }, 50)
+  }
+  img.src = src
+}
+
+function savePaintState() {
+  const c = getPaintEl()
+  if (!c || !paintMaskCanvas) return
+  const ctx = c.getContext('2d')
+  const mctx = paintMaskCanvas.getContext('2d')
+  paintUndoStack.value.push({
+    display: ctx.getImageData(0, 0, canvasW.value, canvasH.value),
+    mask: mctx.getImageData(0, 0, canvasW.value, canvasH.value),
+  })
+  if (paintUndoStack.value.length > 30) paintUndoStack.value.shift()
+  paintRedoStack.value = []
+  paintCanUndo.value = paintUndoStack.value.length > 0
+  paintCanRedo.value = false
+}
+
+function undoPaintStroke() {
+  if (paintUndoStack.value.length === 0) return
+  const c = getPaintEl()
+  if (!c || !paintMaskCanvas) return
+  const ctx = c.getContext('2d')
+  const mctx = paintMaskCanvas.getContext('2d')
+  paintRedoStack.value.push({
+    display: ctx.getImageData(0, 0, canvasW.value, canvasH.value),
+    mask: mctx.getImageData(0, 0, canvasW.value, canvasH.value),
+  })
+  const state = paintUndoStack.value.pop()
+  if (state) { ctx.putImageData(state.display, 0, 0); mctx.putImageData(state.mask, 0, 0) }
+  paintCanUndo.value = paintUndoStack.value.length > 0
+  paintCanRedo.value = true
+}
+
+function redoPaintStroke() {
+  if (paintRedoStack.value.length === 0) return
+  const c = getPaintEl()
+  if (!c || !paintMaskCanvas) return
+  const ctx = c.getContext('2d')
+  const mctx = paintMaskCanvas.getContext('2d')
+  paintUndoStack.value.push({
+    display: ctx.getImageData(0, 0, canvasW.value, canvasH.value),
+    mask: mctx.getImageData(0, 0, canvasW.value, canvasH.value),
+  })
+  const state = paintRedoStack.value.pop()
+  if (state) { ctx.putImageData(state.display, 0, 0); mctx.putImageData(state.mask, 0, 0) }
+  paintCanUndo.value = true
+  paintCanRedo.value = paintRedoStack.value.length > 0
+}
+
+function getCanvasPos(e) {
+  const c = getPaintEl()
+  const rect = c.getBoundingClientRect()
+  const scaleX = canvasW.value / rect.width
+  const scaleY = canvasH.value / rect.height
+  return { x: Math.round((e.clientX - rect.left) * scaleX), y: Math.round((e.clientY - rect.top) * scaleY) }
+}
+
+function startPaint(e) {
+  if (running.value || autoWmLoading.value) return
+  savePaintState()
+  isPainting.value = true
+  paintAt(e)
+}
+
+function doPaint(e) {
+  if (!isPainting.value || running.value || autoWmLoading.value) return
+  paintAt(e)
+}
+
+function endPaint() { isPainting.value = false }
+
+function paintAt(e) {
+  const c = getPaintEl()
+  if (!c) return
+  const ctx = c.getContext('2d')
+  const pos = getCanvasPos(e)
+  const r = brushSize.value / 2
+  ctx.fillStyle = 'rgba(255, 255, 255, 0.9)'
+  ctx.beginPath()
+  ctx.arc(pos.x, pos.y, r, 0, Math.PI * 2)
+  ctx.fill()
+  if (paintMaskCanvas) {
+    const mctx = paintMaskCanvas.getContext('2d')
+    mctx.fillStyle = 'white'
+    mctx.beginPath()
+    mctx.arc(pos.x, pos.y, r, 0, Math.PI * 2)
+    mctx.fill()
+  }
+}
+
+function clearPaintMask() {
+  const c = getPaintEl()
+  if (!c || !origCanvasImg) return
+  const ctx = c.getContext('2d')
+  ctx.putImageData(origCanvasImg, 0, 0)
+  if (paintMaskCanvas) {
+    paintMaskCanvas.getContext('2d').clearRect(0, 0, canvasW.value, canvasH.value)
+  }
+  savePaintState()
+}
+
+async function doAutoWatermark(step) {
+  const src = paintSrc(step)
+  if (!src) { message.warning('请先选择图片'); return }
+  autoWmLoading.value = true
+  try {
+    const resp = await axios.post('/api/ai/auto-watermark', { image_url: src })
+    job.value = { status: 'done', images: [{ url: resp.data.image_url }], warnings: [] }
+    message.success('一键去水印完成')
+  } catch (e) {
+    message.error('去水印失败: ' + (e.response?.data?.detail || e.message))
+  } finally { autoWmLoading.value = false }
+}
+
+async function uploadPaintMask() {
+  // 把隐藏蒙版画布导出 PNG 并上传，返回 {url, value}；没涂抹返回 null
+  if (!paintMaskCanvas) return null
+  const mctx = paintMaskCanvas.getContext('2d')
+  const data = mctx.getImageData(0, 0, canvasW.value, canvasH.value).data
+  let painted = false
+  for (let i = 0; i < data.length; i += 4) {
+    if (data[i] > 200) { painted = true; break }
+  }
+  if (!painted) return null
+  const blob = await new Promise(resolve => paintMaskCanvas.toBlob(resolve, 'image/png'))
+  const form = new FormData()
+  form.append('file', blob, 'paint_mask_' + Date.now() + '.png')
+  const r = await axios.post('/api/images/upload', form)
+  return { url: r.data.url, value: r.data.url }
+}
+
 function deselect() {
   selected.value = null
   formSteps.value = []
   entryParam.value = null
   vals.value = {}
   job.value = null
+  resetPaintState()
   if (pollTimer) { clearInterval(pollTimer); pollTimer = null }
 }
 
@@ -220,6 +460,18 @@ function resetForm() {
   for (const step of formSteps.value) for (const p of step.params || []) {
     vals.value[pk(step, p)] = p.default ?? (p.type === 'bool' ? false : null)
   }
+  resetPaintState()
+  nextTick(maybeInitPaint)
+}
+
+function resetPaintState() {
+  paintInitializedFor.value = ''
+  origCanvasImg = null
+  paintMaskCanvas = null
+  paintUndoStack.value = []
+  paintRedoStack.value = []
+  paintCanUndo.value = false
+  paintCanRedo.value = false
 }
 
 function enumOpts(p) {
@@ -247,6 +499,7 @@ function onPick(img) {
   const t = pickerTarget.value
   if (!t) return
   vals.value[pk(t.step, t.p)] = { url: img.filepath, value: img.filepath }
+  nextTick(maybeInitPaint)
 }
 
 function openComfyUI() { window.open('http://127.0.0.1:8188', '_blank') }
@@ -256,11 +509,24 @@ function download(url) {
 
 async function run() {
   if (!selected.value) return
+  // 遮罩：没选图库遮罩时，把涂抹画布的蒙版上传成图片
+  const paintedMasks = {}   // pk -> {url,value}
+  for (const step of formSteps.value) {
+    const mp = primaryMask(step)
+    if (!mp) continue
+    const key = pk(step, mp)
+    if (vals.value[key]?.value) continue   // 已选图库遮罩，优先
+    try {
+      const uploaded = await uploadPaintMask()
+      if (uploaded) paintedMasks[key] = uploaded
+    } catch { /* 上传失败走必填校验 */ }
+  }
   for (const step of formSteps.value) for (const p of step.params || []) {
-    const v = vals.value[pk(step, p)]
+    const key = pk(step, p)
+    const v = paintedMasks[key] || vals.value[key]
     const empty = v == null || v === '' || ((p.type === 'image' || p.type === 'mask') && !v?.value)
     if (p.required && empty) {
-      message.warning(`请填写「${p.label || p.key}」`)
+      message.warning(`请填写「${p.label || p.key}」${p.type === 'mask' ? '（在画布上涂抹要抹掉的区域）' : ''}`)
       return
     }
   }
@@ -268,13 +534,14 @@ async function run() {
   job.value = { status: 'running', images: [], warnings: [] }
   try {
     let body
+    const valOf = (step, p) => paintedMasks[pk(step, p)] || vals.value[pk(step, p)]
     if (selected.value.kind === 'flow') {
       // 流程：按步嵌套 {"image": 入口, "s1": {key: val}, ...}
       body = {}
       for (const step of formSteps.value) {
         const bag = {}
         for (const p of step.params || []) {
-          const v = vals.value[pk(step, p)]
+          const v = valOf(step, p)
           if (v == null || v === '') continue
           if (p.type === 'image' || p.type === 'mask') {
             if (v.value) {
@@ -289,7 +556,7 @@ async function run() {
       // 单条工作流：平铺 key
       body = {}
       for (const step of formSteps.value) for (const p of step.params || []) {
-        const v = vals.value[pk(step, p)]
+        const v = valOf(step, p)
         if (v == null || v === '') continue
         if (p.type === 'image' || p.type === 'mask') { if (v.value) body[p.key] = v.value }
         else body[p.key] = v
