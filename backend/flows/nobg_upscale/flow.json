@@ -1,0 +1,10 @@
+{
+ "_flow": {"id": "nobg_upscale", "name": "抠图 → 高清放大", "max_wait": 600},
+ "steps": [
+  {"id": "s1", "module": "remove_bg", "label": "去背景"},
+  {"id": "s2", "module": "upscale", "label": "高清放大"}
+ ],
+ "wires": [
+  {"from": "s1", "to": "s2.image"}
+ ]
+}

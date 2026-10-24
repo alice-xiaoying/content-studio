@@ -1,0 +1,22 @@
+{
+ "name": "去背景",
+ "desc": "BiRefNet 抠图，输出透明底 PNG。",
+ "category": "处理",
+ "required_nodes": ["BiRefNetRMBG", "SaveImage"],
+ "inputs": [{"type": "image", "node": "1"}],
+ "outputs": [{"type": "image", "node": "2", "slot": 2}],
+ "params": [
+  {"key": "image", "label": "图片", "type": "image", "node": "1", "input": "image", "required": true, "entry": true},
+  {"key": "model", "label": "抠图模型", "type": "enum", "node": "2", "input": "model",
+   "options": ["BiRefNet-general", "BiRefNet-portrait", "BiRefNet-matting", "BiRefNet-HR", "BiRefNet_dynamic"],
+   "default": "BiRefNet-general"},
+  {"key": "sensitivity", "label": "灵敏度", "type": "float", "node": "2", "input": "sensitivity", "default": 1.0}
+ ],
+ "template": {
+  "1": {"class_type": "LoadImage", "inputs": {"image": "example.png"}},
+  "2": {"class_type": "BiRefNetRMBG", "inputs": {"image": ["1", 0], "model": "BiRefNet-general",
+        "sensitivity": 1.0, "mask_blur": 0, "mask_offset": 0, "invert_output": false,
+        "refine_foreground": false, "process_res": 1024, "background": "Alpha", "background_color": "#222222"}},
+  "3": {"class_type": "SaveImage", "inputs": {"images": ["2", 2], "filename_prefix": "flow/nobg"}}
+ }
+}

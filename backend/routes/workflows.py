@@ -73,6 +73,20 @@ async def job_status(job_id: str):
     return {k: v for k, v in job.items() if k != "prompt_id"}
 
 
+@router.get("/{wf_id}/form")
+async def get_wf_form(wf_id: str):
+    """统一表单声明（与 /api/flows/{id} 的 form 同构，前端一套组件两用）。"""
+    loaded = we.load_workflow(wf_id)
+    if not loaded:
+        raise HTTPException(404, f"工作流不存在：{wf_id}")
+    meta, _api = loaded
+    return {"kind": "workflow", "id": wf_id, "meta": meta,
+            "form": [{"step": "main", "module": None,
+                      "label": meta.get("name", wf_id), "desc": meta.get("desc", ""),
+                      "inputs": [], "outputs": [],
+                      "params": meta.get("params") or []}]}
+
+
 @router.get("/{wf_id}")
 async def get_wf(wf_id: str):
     loaded = we.load_workflow(wf_id)

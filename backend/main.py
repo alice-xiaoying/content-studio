@@ -107,6 +107,7 @@ from routes import article, image, ai, tag, scraper, image_editor, ai_history, a
 from routes import folder as folder_routes
 from routes import ai_config as ai_config_routes
 from routes import workflows as workflows_router
+from routes import flows as flows_router
 
 # P1 数据分家：先把旧布局（backend/ 下）的用户数据搬到 data/，再建表/迁移。
 # 必须在 create_all / run_migrations 之前——它们操作的就是 data/content_studio.db。
@@ -343,6 +344,7 @@ _load_sam()
 app.include_router(wechat.router)
 app.include_router(templates.router)
 app.include_router(workflows_router.router)
+app.include_router(flows_router.router)
 app.include_router(settings_router.router)
 app.include_router(user_settings_router.router)
 app.include_router(backup_router.router)

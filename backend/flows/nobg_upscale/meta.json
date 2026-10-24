@@ -1,0 +1,6 @@
+{
+ "name": "抠图 → 高清放大",
+ "category": "组合",
+ "desc": "一条龙：先 BiRefNet 抠透明底，再 4x 超分放大。适合小图素材精修后直接用。",
+ "entry": {"type": "image", "label": "原图"}
+}

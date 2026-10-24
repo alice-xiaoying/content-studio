@@ -1,0 +1,18 @@
+{
+ "name": "高清放大",
+ "desc": "超分模型放大（4x-UltraSharp 等）。",
+ "category": "处理",
+ "required_nodes": ["UpscaleModelLoader", "ImageUpscaleWithModel", "SaveImage"],
+ "inputs": [{"type": "image", "node": "1"}],
+ "outputs": [{"type": "image", "node": "3", "slot": 0}],
+ "params": [
+  {"key": "image", "label": "图片", "type": "image", "node": "1", "input": "image", "required": true, "entry": true},
+  {"key": "model", "label": "放大模型", "type": "enum:upscale_models", "node": "2", "input": "model_name", "default": "4x-UltraSharp.pth"}
+ ],
+ "template": {
+  "1": {"class_type": "LoadImage", "inputs": {"image": "example.png"}},
+  "2": {"class_type": "UpscaleModelLoader", "inputs": {"model_name": "4x-UltraSharp.pth"}},
+  "3": {"class_type": "ImageUpscaleWithModel", "inputs": {"upscale_model": ["2", 0], "image": ["1", 0]}},
+  "4": {"class_type": "SaveImage", "inputs": {"images": ["3", 0], "filename_prefix": "flow/upscale"}}
+ }
+}

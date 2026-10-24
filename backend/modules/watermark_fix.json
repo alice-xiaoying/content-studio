@@ -1,0 +1,20 @@
+{
+ "name": "修水印 / 局部消除",
+ "desc": "LAMA 修复：白色遮罩区域被抹掉重建。",
+ "category": "处理",
+ "required_nodes": ["SimpleWatermarkRemover", "SaveImage"],
+ "inputs": [{"type": "image", "node": "1"}, {"type": "mask", "node": "2"}],
+ "outputs": [{"type": "image", "node": "3", "slot": 0}],
+ "params": [
+  {"key": "image", "label": "图片", "type": "image", "node": "1", "input": "image", "required": true, "entry": true},
+  {"key": "mask", "label": "遮罩（白=抹掉）", "type": "mask", "node": "2", "input": "image", "required": true},
+  {"key": "algorithm", "label": "算法", "type": "enum", "node": "3", "input": "algorithm",
+   "options": ["LAMA"], "default": "LAMA"}
+ ],
+ "template": {
+  "1": {"class_type": "LoadImage", "inputs": {"image": "example.png"}},
+  "2": {"class_type": "LoadImageMask", "inputs": {"image": "mask.png", "channel": "red"}},
+  "3": {"class_type": "SimpleWatermarkRemover", "inputs": {"image": ["1", 0], "mask": ["2", 0], "algorithm": "LAMA"}},
+  "4": {"class_type": "SaveImage", "inputs": {"images": ["3", 0], "filename_prefix": "flow/nowm"}}
+ }
+}

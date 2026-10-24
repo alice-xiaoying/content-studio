@@ -782,3 +782,20 @@
     `马善政毛笔楷书 · ...` 值立刻校验失败。装节点包要连**素材元数据文件**一起装。
     另：ComfyUI 执行报错时 history 里 outputs 为空但 status.status_str=error——
     轮询器必须读 execution_error 消息，否则任务永远卡 running（引擎已修）。
+
+## 2026-10-24 · P6-4 可组合壳（模块缝接）实证坑（第 24 批，真机串联 6s 双图入库 + 隔离 44/0）
+    ① **协程当普通对象返回**：`_inject_flow_params` 里 `return we.inject_params(...)`
+    忘 await——错误不在提交处炸，而在下游 `api.pop` 报 `'coroutine' object has no
+    attribute`。包一层 helper 调 async 函数时，helper 自己也要 async + await，
+    探针里直接调 helper 的断言段（run_until_complete 包外层）恰好两条都抓到。
+    ② **自动缝线不能碰入口步**：给"最近上游同类型输出"定规则时，若把首步
+    LoadImage 也自动接了（它没有上游，接不上但 typed_targets 里有它），剪枝一开
+    "原图"参数落点就没了。正确顺序=先算显式 wiring+bind → 再自动缝（跳过 wired 已占）
+    → 最后取 entry=第一个未被喂图的 image 输入。三者共用 `_plan()` 单函数，
+    表单构建与 compose 绝不各算各的。
+    ③ **模块 outputs 必须声明"生产者节点+slot"**而不是 Save 节点：缝接方拿
+    `out_slots[type]` 当引用源；remove_bg 的 RGBA 在 BiRefNetRMBG 的 slot 2，
+    声明成 Save 就接不走。SaveImage 只是模块内部副产品，compose 后再按 class_type
+    收集全部 Save 当产物（中间步也入图库）。
+    ④ ComfyUI 节点 ID 是字符串键、允许下划线（`s1_2` 合法）——命名空间化前提，
+    真机提交已验证；meta 消毒正则同样放过 `\w`（含下划线），两域 id 规则一致。

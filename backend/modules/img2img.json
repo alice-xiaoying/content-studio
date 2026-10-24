@@ -1,0 +1,28 @@
+{
+ "name": "图生图 · 重绘",
+ "desc": "从图重绘，denoise 越大改动越多。",
+ "category": "生成",
+ "required_nodes": ["CheckpointLoaderSimple", "VAEEncode", "KSampler", "CLIPTextEncode", "VAEDecode", "SaveImage"],
+ "inputs": [{"type": "image", "node": "1"}],
+ "outputs": [{"type": "image", "node": "8", "slot": 0}],
+ "params": [
+  {"key": "image", "label": "原图", "type": "image", "node": "1", "input": "image", "required": true, "entry": true},
+  {"key": "prompt", "label": "提示词（想要变成什么）", "type": "textarea", "node": "6", "input": "text", "required": true},
+  {"key": "negative", "label": "负向提示词", "type": "textarea", "node": "7", "input": "text", "default": "text, watermark, low quality"},
+  {"key": "denoise", "label": "重绘幅度", "type": "float", "node": "3", "input": "denoise", "default": 0.7, "min": 0.1, "max": 1.0},
+  {"key": "ckpt", "label": "底模", "type": "enum:checkpoints", "node": "4", "input": "ckpt_name", "default": "sd_xl_base_1.0.safetensors"},
+  {"key": "seed", "label": "种子", "type": "seed", "node": "3", "input": "seed"}
+ ],
+ "template": {
+  "1": {"class_type": "LoadImage", "inputs": {"image": "example.png"}},
+  "2": {"class_type": "VAEEncode", "inputs": {"pixels": ["1", 0], "vae": ["4", 2]}},
+  "3": {"class_type": "KSampler", "inputs": {"seed": 1234567890, "steps": 25, "cfg": 7.0,
+        "sampler_name": "euler", "scheduler": "normal", "denoise": 0.7,
+        "model": ["4", 0], "positive": ["6", 0], "negative": ["7", 0], "latent_image": ["2", 0]}},
+  "4": {"class_type": "CheckpointLoaderSimple", "inputs": {"ckpt_name": "sd_xl_base_1.0.safetensors"}},
+  "6": {"class_type": "CLIPTextEncode", "inputs": {"text": "make it watercolor style", "clip": ["4", 1]}},
+  "7": {"class_type": "CLIPTextEncode", "inputs": {"text": "text, watermark, low quality", "clip": ["4", 1]}},
+  "8": {"class_type": "VAEDecode", "inputs": {"samples": ["3", 0], "vae": ["4", 2]}},
+  "9": {"class_type": "SaveImage", "inputs": {"images": ["8", 0], "filename_prefix": "flow/img2img"}}
+ }
+}

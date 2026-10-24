@@ -419,7 +419,12 @@ async def run_workflow(wf_id: str, values: dict) -> str:
     warnings: list = []
     injected = await inject_params(meta.get("id", wf_id), meta, api, values or {}, warnings)
     temp_inputs = injected.pop("_cs_temp_inputs", [])
+    return await submit_and_watch(injected, meta, warnings, wf_id, temp_inputs)
 
+
+async def submit_and_watch(injected: dict, meta: dict, warnings: list,
+                           wf_label: str, temp_inputs: list) -> str:
+    """把注入完成的 API 提交给 ComfyUI 并挂后台监视（工作流与组合流程共用）。"""
     payload = {"prompt": injected, "client_id": "content-studio-workflow"}
     async with httpx.AsyncClient(timeout=60) as client:
         r = await client.post(_comfy_url() + "/prompt", json=payload)
@@ -433,8 +438,8 @@ async def run_workflow(wf_id: str, values: dict) -> str:
         prompt_id = r.json()["prompt_id"]
 
     job_id = uuid.uuid4().hex
-    _JOBS[job_id] = {"job_id": job_id, "status": "running", "workflow": wf_id,
-                     "workflow_name": meta.get("name", wf_id),
+    _JOBS[job_id] = {"job_id": job_id, "status": "running", "workflow": wf_label,
+                     "workflow_name": meta.get("name", wf_label),
                      "prompt_id": prompt_id, "images": [], "error": "",
                      "warnings": warnings,
                      "started": time.time(), "finished": None}
