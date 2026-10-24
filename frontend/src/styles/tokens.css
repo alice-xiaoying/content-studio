@@ -1,0 +1,253 @@
+/* ============================================================
+ * Content Studio · 视觉 token（v3.1 P2-0 建立）
+ *
+ * 取值来源：从仓库现状反推（见 docs/v3.1-visual-tokens.md），不另起炉灶。
+ * 命名统一 `--cs-` 前缀，避免与 naive-ui 的变量撞名。
+ *
+ * ⚠️ P2-0 只铺变量、**不替换任何视觉**。替换从 P2-1 开始按
+ *    docs/v3.1-editor-beautify-plan.md §7 的批次走。
+ * ⚠️ 改这里之前先读 docs/v3.1-visual-tokens.md —— 每个值的来历与"收敛规则"都在里面。
+ * ============================================================ */
+
+:root {
+  /* ---------- 1. 颜色 · 中性文字 ---------- */
+  --cs-text-1: #333;          /* 主文字、标题 */
+  --cs-text-2: #666;          /* 正文、控件文字 */
+  --cs-text-3: #999;          /* 说明文字、次要标签、占位符 */
+  --cs-text-disabled: #bbb;   /* 禁用态文字 */
+
+  /* ---------- 2. 颜色 · 边框与分隔 ---------- */
+  --cs-border: #e0e0e0;       /* 默认边框、分隔线、输入框边 */
+  --cs-border-strong: #d0d5dd;/* 需要更明确的分界（面板内部分组线） */
+  --cs-border-soft: #eee;     /* 极轻的分隔（行间、hover 底色边） */
+
+  /* ---------- 3. 颜色 · 背景 ---------- */
+  --cs-bg: #fff;
+  --cs-bg-soft: #fafafa;      /* 面板头部、分组底、输入框底（收敛 #f8f9fa） */
+  --cs-bg-hover: #f5f5f5;
+  --cs-bg-selected: #e8f0fe;
+
+  /* ---------- 4. 颜色 · 主色 ---------- */
+  --cs-accent: #1a73e8;
+  --cs-accent-soft: #f0f4ff;
+  --cs-accent-hover: #1765cc;
+
+  /* ---------- 5. 颜色 · 语义色（底 + 字） ---------- */
+  --cs-warn-bg: #fdf8e0;
+  --cs-warn-fg: #8a6d00;
+  --cs-danger-bg: #fce4ec;
+  --cs-danger-fg: #c2185b;
+  --cs-ok-bg: #f0f9ed;
+  --cs-ok-fg: #2e7d32;
+  --cs-info-bg: #faf0e6;
+
+  /* ---------- 6. 圆角（容器 8 / 控件 6 / 徽标 4） ---------- */
+  --cs-radius-sm: 4px;
+  --cs-radius: 6px;
+  --cs-radius-lg: 8px;
+
+  /* ---------- 7. 间距（只用 4 的倍数） ---------- */
+  --cs-sp-1: 4px;
+  --cs-sp-2: 8px;
+  --cs-sp-3: 12px;
+  --cs-sp-4: 16px;
+
+  /* ---------- 8. 字号与行高（三档，取消 9/10px） ---------- */
+  --cs-fs-title: 13px;
+  --cs-fs: 12px;
+  --cs-fs-sm: 11px;
+  --cs-lh: 1.5;
+
+  /* ---------- 9. 阴影 ---------- */
+  --cs-shadow-sm: 0 1px 4px rgba(0, 0, 0, 0.04);   /* 640px 白板，不许改 */
+  --cs-shadow: 0 4px 16px rgba(0, 0, 0, 0.12);     /* 工作台、弹层 */
+  --cs-shadow-lg: 0 8px 28px rgba(0, 0, 0, 0.16);  /* 全屏工作台、拖拽浮层 */
+  --cs-ring: 0 0 0 2px rgba(26, 115, 232, 0.25);   /* 焦点环 */
+
+  /* ---------- 10. 动效 ---------- */
+  --cs-dur-fast: 120ms;
+  --cs-dur: 180ms;
+  --cs-ease: cubic-bezier(0.4, 0, 0.2, 1);
+
+  /* ---------- 11. 图标规格 ---------- */
+  --cs-icon-sm: 16px;   /* 行内 / 面板内 */
+  --cs-icon: 18px;      /* 按钮 / 标签 */
+  --cs-icon-lg: 20px;   /* 工作台导航 */
+  --cs-hit: 28px;       /* 图标按钮最小热区 */
+}
+
+/* ============================================================
+   顶部元信息（第 13 批）：主次分层
+   原来 标题(large) + 副标题 + 作者 + 模板 + 状态 全挤一行，
+   高度不齐（34px 混 28px）、右侧四个控件互相抢位。
+   现在：① 标题行（大 + 保存最右）② 次要信息行（小 + 灰）
+   ============================================================ */
+.cs-meta-main {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  margin-bottom: 6px;
+}
+.cs-meta-title {
+  flex: 1;
+  min-width: 0;
+}
+.cs-meta-sub {
+  display: flex;
+  gap: 6px;
+  align-items: center;
+  margin-bottom: 10px;
+  flex-wrap: wrap;
+}
+.cs-meta-divider {
+  width: 1px;
+  height: 16px;
+  background: var(--cs-border, #e0e0e0);
+  margin: 0 2px;
+  flex-shrink: 0;
+}
+/* T2 元信息收拢：可折叠「文章信息」开关（文本按钮，不抢视觉） */
+.cs-meta-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  margin: 0 0 6px;
+  padding: 2px 4px;
+  border: none;
+  background: transparent;
+  font-size: 11px;
+  color: #8a93a3;
+  cursor: pointer;
+  border-radius: 4px;
+}
+.cs-meta-toggle:hover {
+  color: #1a73e8;
+  background: #f0f4ff;
+}
+.cs-meta-toggle .sg-icon {
+  color: #9aa4b2;
+}
+
+/* ============================================================
+   底部状态栏（第 16 批：只剩「字数 · 保存状态」，不再有工具开关）
+   ============================================================ */
+.cs-statusbar {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  height: 30px;
+  padding: 0 8px;
+  margin-top: 6px;
+  border-top: 1px solid var(--cs-border, #e0e0e0);
+  font-size: 11px;
+  color: #999;
+  flex-shrink: 0;
+}
+.cs-status-item {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  white-space: nowrap;
+}
+.cs-status-dot {
+  color: #d0d0d0;
+}
+
+/* ============================================================
+   「文章」面板（第 16 批）：右栏第 7 个 tab
+   原来在底部叫「工具」的一组（输出/导入/插入/视图），用户在 2026-10-22 晚拍板：
+   "工具有点不太对劲" → 内容其实是"对整篇文章做的事"，改叫「文章」并搬到右栏。
+   右栏宽约 300px，用 2 列网格；长标签用 .ar-wide 跨两列。
+   ============================================================ */
+.ar-panel {
+  padding: 10px;
+}
+.ar-group {
+  margin-bottom: 16px;
+}
+.ar-group:last-child {
+  margin-bottom: 0;
+}
+.ar-label {
+  font-size: 11px;
+  color: #9a9a9a;
+  letter-spacing: .3px;
+  margin-bottom: 6px;
+  padding-left: 1px;
+}
+.ar-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 6px;
+}
+.ar-grid > .n-button {
+  width: 100%;
+  justify-content: flex-start;
+}
+.ar-grid > .ar-wide {
+  grid-column: 1 / -1;
+}
+/* 危险区：和上面拉开距离 + 顶部细线，避免误点 */
+.ar-danger-zone {
+  margin-top: 22px;
+  padding-top: 12px;
+  border-top: 1px solid #f0f0f0;
+}
+.ar-del.n-button {
+  width: 100%;
+  justify-content: center;
+}
+
+/* 属性面板分组标题（S3 · C2 分区标题统一）：与 .ar-group 同源，标题图标化 */
+.rp-group {
+  margin-bottom: 14px;
+}
+.rp-group:last-child {
+  margin-bottom: 0;
+}
+.rp-group-h {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 11px;
+  font-weight: 600;
+  color: #6b6b6b;
+  letter-spacing: .4px;
+  margin-bottom: 8px;
+  padding-bottom: 6px;
+  border-bottom: 1px solid #f0f0f0;
+}
+.rp-group-h .sg-icon {
+  color: #9a9a9a;
+}
+/* 属性面板：文章级 / 图片等组的辅助区与提示语（v3.1 C1 按对象分组） */
+.rp-art {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 2px 0;
+}
+.rp-art .n-button {
+  align-self: flex-start;
+}
+.rp-hint {
+  margin: 0;
+  font-size: 11px;
+  line-height: 1.7;
+  color: #9aa0ab;
+}
+
+/* 危险操作按钮：默认中性，hover 才红 */
+.cs-danger.n-button {
+  color: #999;
+  border-color: var(--cs-border, #e0e0e0);
+}
+.cs-danger.n-button:hover {
+  color: #d32f2f;
+  border-color: #d32f2f;
+  background: #fff5f5;
+}
+
+/* ---------- 12. 图标在控件里的间距（P2-1 起生效） ---------- */
+/* naive-ui 按钮内容默认无 gap，统一补 4px；竖排标签 .rp-vtab 自带 gap:2px 已够，不再叠加 */
+.n-button .sg-icon { margin-right: var(--cs-sp-1); }

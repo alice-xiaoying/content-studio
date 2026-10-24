@@ -30,6 +30,15 @@ function nextUid() {
 export function parseSectionElement(sec) {
   const box = parseBox(sec.getAttribute('data-box'))
   const anim = parseAnimAttr(sec.getAttribute('data-anim'))
+  // 图层元数据（v3.1 D1/D2/D3）：data-sg-meta = JSON {hidden?,locked?,name?}，缺失即全部默认
+  let meta = null
+  try {
+    const raw = sec.getAttribute('data-sg-meta')
+    if (raw) {
+      const m = JSON.parse(raw)
+      if (m && typeof m === 'object') meta = m
+    }
+  } catch {}
   const style = unbakeBoxStyle(sec.getAttribute('style'), box)
   let html = ''
   const children = []
@@ -40,7 +49,7 @@ export function parseSectionElement(sec) {
       html += child.outerHTML !== undefined ? child.outerHTML : (child.textContent || '')
     }
   }
-  return { style, html, children, box, anim }
+  return { style, html, children, box, anim, meta }
 }
 
 /**
@@ -77,6 +86,17 @@ export function parseSectionHtml(html) {
  * 解析动画 attr（防御：可能不是合法 JSON 字符串）
  */
 export function parseAnimAttr(raw) {
+  if (typeof raw !== 'string' || !raw) return null
+  try {
+    const obj = JSON.parse(raw)
+    return obj && typeof obj === 'object' ? obj : null
+  } catch {
+    return null
+  }
+}
+
+// 图层元数据（v3.1 D1/D2/D3）：data-sg-meta = JSON {hidden?,locked?,name?}，缺失/非法即 null（=全部默认）
+export function parseMetaAttr(raw) {
   if (typeof raw !== 'string' || !raw) return null
   try {
     const obj = JSON.parse(raw)
@@ -137,32 +157,75 @@ export function canVerticalCenter(style, children) {
 }
 
 /**
+ * 布局模式（第 21 批 · S2 自由定位）
+ * - `flow` 流式：默认，**字段缺失也按它算**（老文章零变化，红线）
+ * - `offset` 偏移：声明式标记"这是个视觉变换块"（渲染与 flow+tf 相同，留给 S3 面板分组/reserve）
+ * - `free` 自由：整数坐标绝对定位 + z-index，参照系 = 最近定位祖先
+ */
+export function normBoxMode(box) {
+  const m = box && box.mode
+  return (m === 'free' || m === 'offset') ? m : 'flow'
+}
+
+/**
+ * free 参数归一化：坐标/尺寸一律整数 px（用户拍板的防跑偏口径），
+ * 非法值 → null。x/y 缺失 → null → 调用方按 flow 处理（**绝不**默认 0,0 把积木弹到角上）。
+ */
+function normFree(f) {
+  if (!f || typeof f !== 'object') return null
+  const n = (v) => {
+    if (v === null || v === undefined || v === '') return null
+    const x = Number(v)
+    return Number.isFinite(x) ? Math.round(x) : null
+  }
+  const x = n(f.x), y = n(f.y)
+  if (x === null || y === null) return null
+  return { x, y, w: n(f.w), h: n(f.h), z: n(f.z) }
+}
+
+/**
  * box → CSS（合并进 style 尾部；flex 子项用 flex:0 0 覆盖 flex-basis，普通块用 width）
- * box 字段：w/h/minH/mt/mr/mb/ml/pt/pr/pb/pl（px 数字），overflow('hidden')
+ * box 字段：w/h/minH/mt/mr/mb/ml/pt/pr/pb/pl（px 数字），overflow('hidden')，
+ *           mode('flow'|'offset'|'free') + free{x,y,w,h,z}（第 21 批）
  * @param {boolean} vCenter  固定高度时内容垂直居中（仅安全场景调用方传 true）
  */
 export function boxToCss(box, vCenter) {
   if (!box || typeof box !== 'object') return ''
   const px = (v) => (v === null || v === undefined || v === '') ? null : (typeof v === 'number' ? `${v}px` : String(v))
   const parts = []
-  const w = px(box.w)
-  if (w) { parts.push(`flex:0 0 ${w}`, `width:${w}`) }
-  const h = px(box.h)
-  if (h) {
-    parts.push(`height:${h}`)
-    if (vCenter) parts.push('display:flex;flex-direction:column;justify-content:center')
-    // PS 式裁剪：固定高度下内容超出即隐藏（不溢出到框外）
-    parts.push('overflow:hidden')
+  // ── 自由定位（第 21 批）────────────────────────────────────────
+  // 只写声明、不算像素：left/top 是整数 px，浏览器负责落地（防跑偏六约束的 1/3 条）。
+  // 流式专属声明（flex/width/margin/minH）一律不发 —— 绝对定位下 margin 会二次偏移。
+  // 定位父级由渲染链保证：顶层 = 白板 div（模板恒 relative），嵌套 = 父 section
+  // （mergeBoxStyle 见有 free 子积木就补 /*sg:rel*/position:relative）。
+  const free = normBoxMode(box) === 'free' ? normFree(box.free) : null
+  if (free) {
+    parts.push('position:absolute')
+    parts.push(`left:${free.x}px`)
+    parts.push(`top:${free.y}px`)
+    if (free.w != null) parts.push(`width:${free.w}px`)
+    if (free.h != null) parts.push(`height:${free.h}px`)
+    if (free.z != null) parts.push(`z-index:${free.z}`)
+  } else {
+    const w = px(box.w)
+    if (w) { parts.push(`flex:0 0 ${w}`, `width:${w}`) }
+    const h = px(box.h)
+    if (h) {
+      parts.push(`height:${h}`)
+      if (vCenter) parts.push('display:flex;flex-direction:column;justify-content:center')
+      // PS 式裁剪：固定高度下内容超出即隐藏（不溢出到框外）
+      parts.push('overflow:hidden')
+    }
+    const minH = px(box.minH)
+    if (minH) {
+      parts.push(`min-height:${minH}`)
+      if (vCenter) parts.push('display:flex;flex-direction:column;justify-content:center')
+    }
+    const mt = px(box.mt); if (mt) parts.push(`margin-top:${mt}`)
+    const mr = px(box.mr); if (mr) parts.push(`margin-right:${mr}`)
+    const mb = px(box.mb); if (mb) parts.push(`margin-bottom:${mb}`)
+    const ml = px(box.ml); if (ml) parts.push(`margin-left:${ml}`)
   }
-  const minH = px(box.minH)
-  if (minH) {
-    parts.push(`min-height:${minH}`)
-    if (vCenter) parts.push('display:flex;flex-direction:column;justify-content:center')
-  }
-  const mt = px(box.mt); if (mt) parts.push(`margin-top:${mt}`)
-  const mr = px(box.mr); if (mr) parts.push(`margin-right:${mr}`)
-  const mb = px(box.mb); if (mb) parts.push(`margin-bottom:${mb}`)
-  const ml = px(box.ml); if (ml) parts.push(`margin-left:${ml}`)
   // 内边距（padding）：框内内容到边框的留白
   const pt = px(box.pt); if (pt) parts.push(`padding-top:${pt}`)
   const pr = px(box.pr); if (pr) parts.push(`padding-right:${pr}`)
@@ -181,19 +244,80 @@ export function boxToCss(box, vCenter) {
     const op = Math.min(1, Math.max(0, Number(sh.opacity) ?? 0.2))
     parts.push(`box-shadow:${inset}${x}px ${y}px ${blur}px rgba(${hexToRgb(sh.color)},${op})`)
   }
-  if (box.overflow === 'hidden' && !h) parts.push('overflow:hidden')
+  // overflow:hidden：流式看 box.h；自由定位看 free.h（有固定高才裁）
+  if (box.overflow === 'hidden' && !(free ? free.h != null : px(box.h))) parts.push('overflow:hidden')
+
+  // ── 变换（第 19 批）────────────────────────────────────────
+  // rotate 精度 0.1°（用户拍板"算到小数点后一位，剩下的约掉"），其余一律取整。
+  // ⚠️ transform 按 CSS 规范**不改变布局占位** → 旋转后视觉上会盖住邻居，
+  //    这是语义而非 bug（Figma 同行为）。要"不重叠"请用位置/尺寸自行调开。
+  // ⚠️ 带变换的积木**不参与嵌套传导**（nestedFit 里已豁免），因为 rect 会变成外接矩形。
+  const tf = box.tf
+  if (tf) {
+    const deg = Math.round((Number(tf.rotate) || 0) * 10) / 10
+    const norm = ((deg % 360) + 360) % 360
+    const sx = tf.flipX ? -1 : 1
+    const sy = tf.flipY ? -1 : 1
+    const tfs = []
+    if (norm !== 0) tfs.push(`rotate(${deg}deg)`)
+    if (sx !== 1 || sy !== 1) tfs.push(`scale(${sx},${sy})`)
+    if (tfs.length) {
+      parts.push(`transform:${tfs.join(' ')}`)
+      parts.push('transform-origin:center')   // 不锁中心的话，转完视觉位置会跑
+    }
+    const op = Number(tf.opacity)
+    if (!Number.isNaN(op) && op >= 0 && op < 1) {
+      parts.push(`opacity:${Math.round(op * 100) / 100}`)
+    }
+  }
+
   return parts.join(';')
 }
 
 /**
  * 基础 style + box 合并（box 片段在后，同属性后者生效；去掉基础样式尾部分号避免 ;;）
- * @param {object} [opts.children] 子积木数组（决定是否自动垂直居中）
+ * @param {object} [opts.children] 子积木数组（决定是否自动垂直居中；第 21 批起还决定
+ *   是否补定位基准——有 free 子积木时父级必须 position:relative，否则绝对定位没有参照系）
  */
 export function mergeBoxStyle(base, box, opts = {}) {
   const css = boxToCss(box, !!(box && (box.h || box.minH) && canVerticalCenter(base, opts.children)))
-  if (!css) return base || null
-  const cleanBase = (base || '').replace(/;+\s*$/, '')
-  return [cleanBase, css].filter(Boolean).join(';')
+  let out = [ (base || '').replace(/;+\s*$/, ''), css ].filter(Boolean).join(';')
+  // ── 自由定位的定位父级（第 21 批）──────────────────────────────
+  // 用带注释的标记片段发出，好处：unbakeBoxStyle 能精确剥掉 → HTML 导入 round-trip
+  // 不会把 position:relative 沉淀进 base style；注释在 style 属性里合法，导出无害。
+  const kids = Array.isArray(opts.children) ? opts.children : []
+  const hasFreeKid = kids.some((c) => normBoxMode(parseBox(c && c.box)) === 'free')
+  if (hasFreeKid && !/position\s*:\s*relative/i.test(out)) {
+    out = out ? `${out};/*sg:rel*/position:relative` : '/*sg:rel*/position:relative'
+  }
+  return out || null
+}
+
+/**
+ * 积木外层 style 的**权威算法**——NodeView 渲染与 store 的 DOM 兜底同步共用同一份，防两处漂移：
+ *   mergeBoxStyle(style, box, {children}) + 动画内联片段（auto/loop/delay 的 animation + 预设附加样式）
+ * 与 SectionNodeView.nodeStyle 的合成口径逐行一致；返回 '' = 不该有内联样式（调用方移除 style 属性）。
+ * @param {object} data { style, box, children, anim }——box/anim 传 JSON 字符串或已解析对象都行
+ */
+export function blockStyleString(data) {
+  if (!data || typeof data !== 'object') return ''
+  const base = mergeBoxStyle(data.style, parseBox(data.box), {
+    children: Array.isArray(data.children) ? data.children : [],
+  }) || ''
+  const anim = (data.anim && typeof data.anim === 'object') ? data.anim : parseAnimAttr(data.anim)
+  const animCss = anim ? animToCss(anim) : null
+  let out = base
+  if (animCss) {
+    // auto/loop/delay：内联 animation（独立属性，微信兼容）；click/hover 由 class 规则驱动
+    if (anim.trigger !== 'click' && anim.trigger !== 'hover' && animCss.animCss) {
+      out = out ? `${out};${animCss.animCss}` : animCss.animCss
+    }
+    // 预设附加样式（打字效果的 overflow/white-space）始终内联
+    if (animCss.extraCss) {
+      out = out ? `${out};${animCss.extraCss}` : animCss.extraCss
+    }
+  }
+  return out
 }
 
 /**
@@ -220,8 +344,12 @@ export function unbakeBoxStyle(style, box) {
   let target = null
   if (full && style.includes(full)) target = full
   else if (plain && style.includes(plain)) target = plain
-  if (!target) return style
-  return style.replace(target, '').replace(/;\s*;/g, ';').trim() || null
+  let out = style
+  if (target) out = out.replace(target, '')
+  // 第 21 批：父级定位基准标记也要剥掉。不剥的话它会在"保存→重开"里沉淀进 base style，
+  // 之后子积木改回流式，position:relative 也永远跟着父级（数据脏 + 语义失真）。
+  out = out.replace(/;?\s*\/\*sg:rel\*\/position\s*:\s*relative/gi, '')
+  return out.replace(/^\s*;+/, '').replace(/;\s*;/g, ';').trim() || null
 }
 
 /**
@@ -360,7 +488,8 @@ export function serializeSectionData(data) {
   const boxAttr = box ? ` data-box="${escapeAttr(JSON.stringify(box))}"` : ''
   const animAttr = data.anim ? ` data-anim="${escapeAttr(JSON.stringify(data.anim))}"` : ''
   const html = applyBoxFitImgs(typeof data.html === 'string' ? data.html : '', box)
-  return `<section${styleAttr}${boxAttr}${animAttr}>${html}${childrenHtml}</section>`
+  const metaAttr = data.meta ? ` data-sg-meta="${escapeAttr(JSON.stringify(data.meta))}"` : ''
+  return `<section${styleAttr}${boxAttr}${animAttr}${metaAttr}>${html}${childrenHtml}</section>`
 }
 
 /**
@@ -376,6 +505,7 @@ export function serializeSectionDataWithPath(data, path = []) {
   const styleAttr = style ? ` style="${escapeAttr(style)}"` : ''
   const boxAttr = box ? ` data-box="${escapeAttr(JSON.stringify(box))}"` : ''
   const animAttr = data.anim ? ` data-anim="${escapeAttr(JSON.stringify(data.anim))}"` : ''
+  const metaAttr = data.meta ? ` data-sg-meta="${escapeAttr(JSON.stringify(data.meta))}"` : ''
   const html = applyBoxFitImgs(typeof data.html === 'string' ? data.html : '', box)
   const pathAttr = path.length ? ` data-sg-path="${path.join('.')}"` : ''
   // 动画注入（嵌套积木没有 NodeView，显示时必须把 keyframes/style/animation 写进 HTML）：
@@ -390,7 +520,7 @@ export function serializeSectionDataWithPath(data, path = []) {
   const body = data.anim && (data.anim.type === 'scene' || data.anim.type === 'scratchboard')
     ? ((data.anim.layers && data.anim.layers.length) ? (data.anim.type === 'scratchboard' ? scratchToSvg(data.anim) : sceneToHtml(data.anim)) : html)
     : (data.anim && data.anim.type === 'svgboard' ? svgboardToHtml(data.anim) : (styleBlock || '') + html + childrenHtml)
-  return `<section${finalStyleAttr}${boxAttr}${animAttr}${pathAttr}>${body}</section>`
+  return `<section${finalStyleAttr}${boxAttr}${animAttr}${metaAttr}${pathAttr}>${body}</section>`
 }
 
 /**
@@ -404,6 +534,7 @@ export function serializeSectionNode(node) {
     children: parseChildrenAttr(node.attrs.children),
     box: parseBox(node.attrs.box),
     anim: parseAnimAttr(node.attrs.anim),
+    meta: parseMetaAttr(node.attrs.meta),
   })
 }
 
@@ -438,6 +569,7 @@ export function collectSectionTree(ed) {
         children: parseChildrenAttr(node.attrs.children),
         box: parseBox(node.attrs.box),
         anim: parseAnimAttr(node.attrs.anim),
+        meta: parseMetaAttr(node.attrs.meta),
       })
       return false
     }

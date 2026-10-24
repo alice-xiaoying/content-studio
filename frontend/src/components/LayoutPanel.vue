@@ -1,56 +1,38 @@
 <template>
-  <n-card style="width: 280px; border-radius: 0; overflow-y: auto;" size="small" :bordered="false">
-    <n-tabs v-model:value="activeTab" type="line" size="small">
-      <n-tab-pane name="components" tab="🧩 组件">
-        <!-- 分类切换 -->
-        <div style="display: flex; gap: 4px; flex-wrap: wrap; margin-bottom: 12px;">
-          <n-button
-            v-for="cat in categories" :key="cat.key"
-            size="tiny"
-            :type="activeCategory === cat.key ? 'primary' : 'default'"
-            @click="activeCategory = cat.key"
-            style="margin-bottom: 2px;"
-          >
-            {{ cat.label }}
-          </n-button>
-        </div>
+  <!--
+    第 18 批：原「🧩 组件 / 📎 信息」两个 tab 合并成单一面板。
+    原因（用户原话）："这个信息我觉得没什么太大意义"——
+    里面三项里，「状态」和「模板」本来就已经常驻在标题行（草稿标签 + 模板下拉），纯冗余；
+    只剩「标签」一项，已挪到右栏「文章」面板（文章级属性归那里）。
+    少一层 tab，组件分类直接可见，少点一次。
+  -->
+  <div class="lp-wrap">
+    <!-- 分类切换：3×3 网格，等宽 -->
+    <div class="lp-cats">
+      <button
+        v-for="cat in categories" :key="cat.key"
+        class="lp-cat"
+        :class="{ active: activeCategory === cat.key }"
+        @click="activeCategory = cat.key"
+      >{{ cat.label }}</button>
+    </div>
 
-        <!-- 组件列表 -->
-        <div style="display: flex; flex-direction: column; gap: 6px;">
-          <div
-            v-for="comp in filteredComponents" :key="comp.id"
-            style="border: 1px solid #e8e8e8; border-radius: 8px; padding: 10px 12px; cursor: pointer; transition: all 0.15s;"
-            @mouseenter="$event.currentTarget.style.borderColor='#1a73e8'; $event.currentTarget.style.boxShadow='0 0 0 2px rgba(26,115,232,0.08)'"
-            @mouseleave="$event.currentTarget.style.borderColor='#e8e8e8'; $event.currentTarget.style.boxShadow='none'"
-            @click="insertComponent(comp)"
-          >
-            <div style="display: flex; align-items: center; gap: 8px;">
-              <div style="flex: 1; min-width: 0;">
-                <div style="font-size: 13px; font-weight: 500; color: #333; margin-bottom: 2px;">{{ comp.name }}</div>
-                <div style="font-size: 11px; color: #999;">{{ comp.preview }}</div>
-              </div>
-              <div style="font-size: 18px; color: #1a73e8; flex-shrink: 0;">+</div>
-            </div>
-          </div>
+    <!-- 组件列表 -->
+    <div class="lp-list">
+      <div
+        v-for="comp in filteredComponents" :key="comp.id"
+        class="lp-comp"
+        @click="insertComponent(comp)"
+      >
+        <div class="lp-comp-main">
+          <div class="lp-comp-name">{{ comp.name }}</div>
+          <div class="lp-comp-preview">{{ comp.preview }}</div>
         </div>
-        <div v-if="filteredComponents.length === 0" style="text-align: center; color: #999; font-size: 13px; padding: 24px 0;">
-          暂无组件
-        </div>
-      </n-tab-pane>
-
-      <n-tab-pane name="info" tab="📎 信息">
-        <div style="font-size: 13px; color: #666; margin-bottom: 8px;">标签</div>
-        <n-dynamic-tags :value="localTags" @update:value="onTagsChange" style="margin: 0 0 16px;" />
-
-        <n-divider />
-
-        <div style="font-size: 13px; color: #999;">
-          <div style="margin-bottom: 6px;">状态：<n-tag :type="status === 'published' ? 'success' : 'info'" size="small">{{ status === 'published' ? '已发布' : '草稿' }}</n-tag></div>
-          <div style="margin-bottom: 6px;">模板：<n-tag size="small">{{ templateName }}</n-tag></div>
-        </div>
-      </n-tab-pane>
-    </n-tabs>
-  </n-card>
+        <div class="lp-comp-plus">+</div>
+      </div>
+    </div>
+    <div v-if="filteredComponents.length === 0" class="lp-empty">暂无组件</div>
+  </div>
 </template>
 
 <script setup>
@@ -58,16 +40,9 @@ import { ref, computed } from 'vue'
 import { layoutComponents, componentCategories } from './layoutComponents.js'
 import { useMessage } from 'naive-ui'
 
-const props = defineProps({
-  tags: { type: Array, default: () => [] },
-  status: { type: String, default: 'draft' },
-  templateName: { type: String, default: '简洁通知' },
-})
-
-const emit = defineEmits(['insert', 'update:tags'])
+const emit = defineEmits(['insert'])
 
 const message = useMessage()
-const activeTab = ref('components')
 const activeCategory = ref('header')
 
 const categories = componentCategories
@@ -76,15 +51,95 @@ const filteredComponents = computed(() => {
   return layoutComponents.filter(c => c.category === activeCategory.value)
 })
 
-// 本地 tags（避免直接修改 prop）
-const localTags = ref([...props.tags])
-function onTagsChange(val) {
-  localTags.value = val
-  emit('update:tags', val)
-}
-
 function insertComponent(comp) {
   emit('insert', comp)
   message.success(`已插入「${comp.name}」`)
 }
 </script>
+
+<style scoped>
+.lp-wrap {
+  padding: 10px;
+}
+
+/* 分类：3×3 网格。
+   ⚠️ 原来是 9 个 size="tiny"(22px) 按钮 + flex-wrap + gap 4px，
+   在 280px 宽里挤成 3 行且每行宽度参差 —— 这是"按钮都挤到一起"的主因之一。 */
+.lp-cats {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 6px;
+  margin-bottom: 12px;
+}
+.lp-cat {
+  height: 28px;
+  padding: 0 4px;
+  font-size: 12px;
+  line-height: 1;
+  color: #444;
+  background: #fff;
+  border: 1px solid #dcdcdc;
+  border-radius: 4px;
+  cursor: pointer;
+  transition: background .12s, border-color .12s, color .12s;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  font-family: inherit;
+}
+.lp-cat:hover {
+  border-color: #1a73e8;
+  color: #1a73e8;
+  background: #f5f9ff;
+}
+.lp-cat.active {
+  background: #1a73e8;
+  border-color: #1a73e8;
+  color: #fff;
+}
+
+.lp-list {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.lp-comp {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  border: 1px solid #e8e8e8;
+  border-radius: 8px;
+  padding: 9px 11px;
+  cursor: pointer;
+  transition: border-color .15s, box-shadow .15s;
+}
+.lp-comp:hover {
+  border-color: #1a73e8;
+  box-shadow: 0 0 0 2px rgba(26, 115, 232, .08);
+}
+.lp-comp-main {
+  flex: 1;
+  min-width: 0;
+}
+.lp-comp-name {
+  font-size: 13px;
+  font-weight: 500;
+  color: #333;
+  margin-bottom: 2px;
+}
+.lp-comp-preview {
+  font-size: 11px;
+  color: #999;
+}
+.lp-comp-plus {
+  font-size: 18px;
+  color: #1a73e8;
+  flex-shrink: 0;
+}
+.lp-empty {
+  text-align: center;
+  color: #999;
+  font-size: 13px;
+  padding: 24px 0;
+}
+</style>

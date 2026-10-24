@@ -1,0 +1,25 @@
+{
+  "manifest_version": 1,
+  "channel": "stable",
+  "published_at": "2026-10-23",
+  "comfyui": {
+    "version": "0.39.3",
+    "git_remote": "https://gitee.com/AIGODLIKE/ComfyUI",
+    "git_ref": "DEMO-锁定并经联测的 commit SHA（占位，勿用于真实切换）",
+    "requirements_changed": false
+  },
+  "plugins": [
+    { "name": "ComfyUI-Impact-Pack", "version": "受管", "git_remote": "https://github.com/ltdrdata/ComfyUI-Impact-Pack" },
+    { "name": "ComfyUI-KJNodes", "version": "受管", "git_remote": "https://github.com/kijai/ComfyUI-KJNodes.git" },
+    { "name": "ComfyUI-GGUF", "version": "受管", "git_remote": "https://github.com/city96/ComfyUI-GGUF" }
+  ],
+  "packs": {
+    "comfy-core": { "version": "0.39.3", "url": "https://example.com/content-studio/comfy-core-0.39.3.zip", "sha256": null },
+    "comfy-plugins": { "version": "2026-10-23", "url": "https://example.com/content-studio/comfy-plugins-2026-10-23.zip", "sha256": null }
+  },
+  "notes": [
+    "【演示清单】正式分发前删除本文件，或设 COMFY_MANIFEST_URL 指向我们 GitHub Releases 上的 comfy 清单",
+    "ComfyUI 内核 0.39.2 → 0.39.3（示例）：修复 / 性能",
+    "受管插件集（Impact-Pack / KJNodes / GGUF 等）同步更新"
+  ]
+}

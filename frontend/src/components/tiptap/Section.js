@@ -37,7 +37,14 @@ export const Section = Node.create({
     return {
       style: {
         default: null,
-        parseHTML: (el) => el.getAttribute('style'),
+        // 必须返回 undefined：attr 级 parseHTML 的结果会合并进 getAttrs 并**覆盖**节点级
+        // getAttrs 的值（见 html 的注释）。而 getAttrs 里走的是 unbakeBoxStyle——会把
+        // renderHTML 合并进来的 box 片段清掉；这里若直接读属性，那个原始合并样式
+        // （base + flex/width，free 模式还有 position/left/top/z-index）就会原样沉淀进
+        // attrs.style。后果：flow 下重复声明看不出来，free 下切回流式后 position:absolute
+        // 阴魂不散（2026-10-23 第 21 批实测 F5.2：undo→setContent→解析→style 被污染）。
+        // 反过来，加载被污染的老数据时 getAttrs 还能把片段 strip 掉 → 自愈。
+        parseHTML: () => undefined,
         renderHTML: (attributes) => {
           if (!attributes.style) return {}
           return { style: attributes.style }
@@ -71,6 +78,16 @@ export const Section = Node.create({
           return { 'data-anim': attributes.anim }
         },
       },
+      // 图层元数据（v3.1 图层增强 D1/D2/D3）：隐藏 / 锁定 / 自定义名。
+      // 单独成 attr（不塞进 box，避免污染布局合并），JSON 字符串，缺失即默认（可见/未锁/自动名）。
+      meta: {
+        default: null,
+        parseHTML: (el) => el.getAttribute('data-sg-meta') || undefined,
+        renderHTML: (attributes) => {
+          if (!attributes.meta) return {}
+          return { 'data-sg-meta': attributes.meta }
+        },
+      },
     }
   },
 
@@ -86,6 +103,7 @@ export const Section = Node.create({
             children: JSON.stringify(data.children),
             box: data.box ? JSON.stringify(data.box) : null,
             anim: data.anim ? JSON.stringify(data.anim) : null,
+            meta: data.meta ? JSON.stringify(data.meta) : null,
           }
         },
       },

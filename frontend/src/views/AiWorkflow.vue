@@ -84,6 +84,7 @@ import '@vue-flow/controls/dist/style.css'
 import '@vue-flow/minimap/dist/style.css'
 import WorkflowNode from '../components/workflow/WorkflowNode.vue'
 import { useMessage } from 'naive-ui'
+import userSettings from '../utils/userSettings'
 
 const message = useMessage()
 
@@ -155,7 +156,7 @@ const edges = ref([])
 
 // 预置工作流模板（v3 七节点）：主题输入 → 主题分析 + 文章生成（岔路）→ 图片编排 → 图文装配 → 预览 → 导出
 // ===== 工作流模式：推文制作 / 模板学习 / 模板套用（三个独立工作流，顶部按钮切换） =====
-const flowMode = ref(localStorage.getItem('awf-mode') || 'publish') // publish | learn | apply
+const flowMode = ref(userSettings.getSync('awf-mode', 'publish') || 'publish') // publish | learn | apply
 const flowKey = () => flowMode.value === 'learn' ? 'awf-flow-learn' : (flowMode.value === 'apply' ? 'awf-flow-apply' : 'awf-flow')
 const vf = useVueFlow()
 
@@ -232,7 +233,7 @@ function migrateFlow(f) {
 function loadApplyFlow() {
   const f = APPLY_FLOW()
   let old = null
-  try { old = localStorage.getItem('awf-flow-apply') ? JSON.parse(localStorage.getItem('awf-flow-apply')) : null } catch {}
+  try { old = userSettings.getSync('awf-flow-apply', null) } catch {}
   if (old && Array.isArray(old.nodes)) {
     const merge = (kind, targetId) => {
       const src = old.nodes.find(n => n.data && n.data.kind === kind)
@@ -254,7 +255,7 @@ onMounted(() => {
     nodes.value = f.nodes
     edges.value = f.edges
   } else {
-    const saved = localStorage.getItem(flowKey())
+    const saved = userSettings.getSync(flowKey(), null)
     if (saved) {
       try {
         const f = migrateFlow(JSON.parse(saved))
@@ -280,7 +281,7 @@ onMounted(() => {
 function switchFlowMode(mode) {
   if (mode === flowMode.value) return
   flowMode.value = mode
-  localStorage.setItem('awf-mode', mode)
+  userSettings.set('awf-mode', mode)
   if (mode === 'apply') {
     // 套用工作流：标准结构 + 迁移用户数据（结构永不残缺，连线不断）
     const f = loadApplyFlow()
@@ -288,10 +289,10 @@ function switchFlowMode(mode) {
     edges.value = f.edges
     return
   }
-  const saved = localStorage.getItem(flowKey())
+  const saved = userSettings.getSync(flowKey(), null)
   if (saved) {
     try {
-      const f = migrateFlow(JSON.parse(saved))
+      const f = migrateFlow(saved)
       nodes.value = f.nodes
       edges.value = f.edges
       return
@@ -302,17 +303,17 @@ function switchFlowMode(mode) {
   edges.value = f.edges
 }
 
-// ===== 自动保存：节点内容/位置/结果变化 → debounce 写 localStorage =====
+// ===== 自动保存：节点内容/位置/结果变化 → debounce 写缓存 + 镜像后端 =====
 let saveTimer = null
 function persistFlow() {
   if (saveTimer) clearTimeout(saveTimer)
   saveTimer = setTimeout(() => {
     try {
-      localStorage.setItem(flowKey(), JSON.stringify({
+      userSettings.set(flowKey(), {
         nodes: nodes.value,
         edges: edges.value,
         savedAt: Date.now(),
-      }))
+      })
       console.log('[awf] 已自动保存', flowMode.value)
     } catch (e) {
       console.warn('[awf] 自动保存失败:', e)
@@ -324,7 +325,7 @@ watch(() => edges.value, persistFlow, { deep: true })
 
 // 手动清除：清空当前模式的工作流
 function clearFlow() {
-  localStorage.removeItem(flowKey())
+  userSettings.remove(flowKey())
   const f = (flowMode.value === 'learn' ? LEARN_FLOW() : (flowMode.value === 'apply' ? APPLY_FLOW() : DEFAULT_FLOW()))
   nodes.value = f.nodes
   edges.value = f.edges
@@ -915,15 +916,14 @@ function openNode(node) {
   configShow.value = true
 }
 function saveFlow() {
-  localStorage.setItem(flowKey(), JSON.stringify({ nodes: nodes.value, edges: edges.value }))
+  userSettings.set(flowKey(), { nodes: nodes.value, edges: edges.value })
   message.success('工作流已保存')
 }
 function loadFlow() {
-  const saved = localStorage.getItem(flowKey())
+  const saved = userSettings.getSync(flowKey(), null)
   if (saved) {
-    const f = JSON.parse(saved)
-    nodes.value = f.nodes
-    edges.value = f.edges
+    nodes.value = saved.nodes
+    edges.value = saved.edges
     message.success('已加载')
   } else {
     message.info('没有保存的工作流')

@@ -5,16 +5,17 @@
  * 装饰性元素（SVG描边、左侧色条、标签底色等）保留为设计特征
  */
 
+// 分类：纯文字标签（不再带 emoji）。9 个分类在右栏按 3×3 网格排，宽度一致才整齐。
 export const componentCategories = [
-  { key: 'layoutPreset', label: '📝 版式', icon: '📝' },
-  { key: 'header', label: '🏷️ 标题', icon: '🏷️' },
-  { key: 'card', label: '📦 卡片', icon: '📦' },
-  { key: 'divider', label: '➖ 分割线', icon: '➖' },
-  { key: 'layout', label: '📐 布局', icon: '📐' },
-  { key: 'quote', label: '💬 引用', icon: '💬' },
-  { key: 'imageText', label: '🖼️ 图文', icon: '🖼️' },
-  { key: 'link', label: '🔗 超链接', icon: '🔗' },
-  { key: 'footer', label: '📱 页脚', icon: '📱' },
+  { key: 'layoutPreset', label: '版式' },
+  { key: 'header', label: '标题' },
+  { key: 'card', label: '卡片' },
+  { key: 'divider', label: '分割线' },
+  { key: 'layout', label: '布局' },
+  { key: 'quote', label: '引用' },
+  { key: 'imageText', label: '图文' },
+  { key: 'link', label: '超链接' },
+  { key: 'footer', label: '页脚' },
 ]
 
 export const layoutComponents = [
@@ -315,14 +316,11 @@ export const layoutComponents = [
     category: 'layout',
     name: '两栏布局',
     preview: '两栏等宽',
+    // v3.1（2026-10-21）：文字直接放进行内，不再套一层 display:block 的内容壳——
+    // 少一层嵌套 = 图层面板少两行、拖拽少一层路径。往栏里拖积木照样是它的 children。
     html: `<section style="margin:12px 0;display:flex;">
-  <section style="flex:1;min-width:0;padding:14px 12px;text-align:center;">
-    <section style="display:block;"><p style="margin:0;font-size:14px;color:#333;line-height:1.8;">左栏</p></section>
-  </section>
-  
-  <section style="flex:1;min-width:0;padding:14px 12px;text-align:center;">
-    <section style="display:block;"><p style="margin:0;font-size:14px;color:#333;line-height:1.8;">右栏</p></section>
-  </section>
+  <section style="flex:1;min-width:0;padding:14px 12px;text-align:center;"><p style="margin:0;font-size:14px;color:#333;line-height:1.8;">左栏</p></section>
+  <section style="flex:1;min-width:0;padding:14px 12px;text-align:center;"><p style="margin:0;font-size:14px;color:#333;line-height:1.8;">右栏</p></section>
 </section>`,
   },
   {
@@ -331,17 +329,9 @@ export const layoutComponents = [
     name: '三栏布局',
     preview: '三栏等宽+分隔线',
     html: `<section style="margin:12px 0;display:flex;">
-  <section style="flex:1;min-width:0;padding:10px 8px;text-align:center;">
-    <section style="display:block;"><p style="margin:0;font-size:13px;color:#333;line-height:1.6;">栏目一</p></section>
-  </section>
-  
-  <section style="flex:1;min-width:0;padding:10px 8px;text-align:center;">
-    <section style="display:block;"><p style="margin:0;font-size:13px;color:#333;line-height:1.6;">栏目二</p></section>
-  </section>
-  
-  <section style="flex:1;min-width:0;padding:10px 8px;text-align:center;">
-    <section style="display:block;"><p style="margin:0;font-size:13px;color:#333;line-height:1.6;">栏目三</p></section>
-  </section>
+  <section style="flex:1;min-width:0;padding:10px 8px;text-align:center;"><p style="margin:0;font-size:13px;color:#333;line-height:1.6;">栏目一</p></section>
+  <section style="flex:1;min-width:0;padding:10px 8px;text-align:center;"><p style="margin:0;font-size:13px;color:#333;line-height:1.6;">栏目二</p></section>
+  <section style="flex:1;min-width:0;padding:10px 8px;text-align:center;"><p style="margin:0;font-size:13px;color:#333;line-height:1.6;">栏目三</p></section>
 </section>`,
   },
   {
@@ -350,13 +340,8 @@ export const layoutComponents = [
     name: '左窄右宽',
     preview: '左侧栏+主区',
     html: `<section style="margin:12px 0;display:flex;">
-  <section style="width:30%;min-width:0;padding:12px;text-align:center;">
-    <section style="display:block;"><p style="margin:0;font-size:13px;color:#666;line-height:1.6;">侧栏</p></section>
-  </section>
-  
-  <section style="flex:1;min-width:0;padding:12px 14px;">
-    <section style="display:block;"><p style="margin:0;font-size:14px;color:#333;line-height:1.8;">主区域内容文字</p></section>
-  </section>
+  <section style="width:30%;min-width:0;padding:12px;text-align:center;"><p style="margin:0;font-size:13px;color:#666;line-height:1.6;">侧栏</p></section>
+  <section style="flex:1;min-width:0;padding:12px 14px;"><p style="margin:0;font-size:14px;color:#333;line-height:1.8;">主区域内容文字</p></section>
 </section>`,
   },
   {
@@ -365,13 +350,9 @@ export const layoutComponents = [
     name: '上下布局',
     preview: '上下分层+分隔线',
     html: `<section style="margin:12px 0;">
-  <section style="padding:12px 14px;text-align:center;">
-    <section style="display:block;"><p style="margin:0;font-size:14px;color:#333;line-height:1.8;">上部分内容</p></section>
-  </section>
+  <section style="padding:12px 14px;text-align:center;"><p style="margin:0;font-size:14px;color:#333;line-height:1.8;">上部分内容</p></section>
   <section style="border-top:1px solid #e0e0e0;margin:0 8px;height:1px;overflow:visible;"></section>
-  <section style="padding:12px 14px;text-align:center;">
-    <section style="display:block;"><p style="margin:0;font-size:14px;color:#333;line-height:1.8;">下部分内容</p></section>
-  </section>
+  <section style="padding:12px 14px;text-align:center;"><p style="margin:0;font-size:14px;color:#333;line-height:1.8;">下部分内容</p></section>
 </section>`,
   },
   {

@@ -220,7 +220,9 @@ import axios from 'axios'
 import { THEMES, GALLERY } from '../data/themeLibrary.js'
 import { TEMPLATES } from '../data/templateLibrary.js'
 import { splitHtmlToBlocks } from '../utils/importHtml.js'
+import { describeApiError } from '../utils/apiError.js'
 import { useMessage } from 'naive-ui'
+import userSettings from '../utils/userSettings'
 
 const router = useRouter()
 const message = useMessage()
@@ -323,15 +325,15 @@ function savePreviewedComponent() {
   showCompPreview.value = false
 }
 
-// 本地存储：我的模板 / 我的组件（localStorage，简单可靠）
+// 本地存储：我的模板 / 我的组件（P4 起经 userSettings 镜像到 data/user_settings.json）
 const MY_TEMPLATES_KEY = 'my_templates'
 const MY_COMPONENTS_KEY = 'my_components'
 
 function loadMy(key) {
-  try { return JSON.parse(localStorage.getItem(key) || '[]') } catch { return [] }
+  return userSettings.getSync(key, []) || []
 }
 function saveMy(key, list) {
-  localStorage.setItem(key, JSON.stringify(list))
+  userSettings.set(key, list)
 }
 
 async function doImport() {
@@ -430,7 +432,7 @@ function newArticleFromTemplate() {
       message.success('已用模板新建文章')
       router.push({ path: '/', query: { open: r.data.id } })
     })
-    .catch(() => message.error('新建失败：后端未运行'))
+    .catch((e) => message.error(describeApiError(e, '新建')))
 }
 
 const themes = THEMES
@@ -439,7 +441,7 @@ const templates = TEMPLATES
 
 const themeGroupsTotal = computed(() => themes.length + gallery.length)
 
-// 我的模板（链接导入，localStorage）
+// 我的模板（链接导入，经 userSettings 镜像 data/user_settings.json）
 const myTemplates = ref([])
 function refreshMyTemplates() {
   myTemplates.value = loadMy(MY_TEMPLATES_KEY)
@@ -506,7 +508,7 @@ function useMyTemplate(t) {
       message.success(`已用模板「${t.name}」新建文章`)
       router.push({ path: '/', query: { open: r.data.id } })
     })
-    .catch(() => message.error('新建失败：后端未运行'))
+    .catch((e) => message.error(describeApiError(e, '新建')))
 }
 
 function deleteMyTemplate(t) {
@@ -618,9 +620,9 @@ function useGallery(t) {
       message.destroyAll()
       message.success(`已创建文章「${galleryName(t)}」（${blocks.length} 个积木）`)
       router.push({ path: '/', query: { open: r.id } })
-    }).catch(() => {
+    }).catch((e) => {
       message.destroyAll()
-      message.error('新建失败：后端未运行')
+      message.error(describeApiError(e, '新建'))
     })
   } catch (e) {
     message.destroyAll()
@@ -643,7 +645,7 @@ async function useTheme(t) {
     router.push({ path: '/', query: { open: r.data.id } })
   } catch (e) {
     message.destroyAll()
-    message.error('新建失败：后端未运行')
+    message.error(describeApiError(e, '新建'))
   }
 }
 
@@ -750,7 +752,7 @@ async function useTemplate(t) {
     router.push({ path: '/', query: { open: r.data.id } })
   } catch (e) {
     message.destroyAll()
-    message.error('新建失败：后端未运行')
+    message.error(describeApiError(e, '新建'))
   }
 }
 </script>

@@ -462,8 +462,14 @@ function exec(fn) {
 function cut() { exec(() => document.execCommand('cut')) }
 function copy() { exec(() => document.execCommand('copy')) }
 async function paste() {
+  // ⚠️ 三级兜底必须各自 try：原来整段共用一个 try/catch，
+  // 而 `navigator.clipboard.read()` 在真实浏览器里常被拒绝
+  // （Chrome 要 clipboard-read 权限、Firefox 干脆没有 read()；2026-10-21 本环境实测抛
+  //  `NotAllowedError: Read permission denied`）→ 一抛就跳到收尾 close()，
+  // **内部剪贴板的兜底永远走不到** → 表现就是"右键复制了，右键粘贴完全没反应"。
+  //
+  // ① 系统剪贴板（外部复制的内容）：是积木（顶层 section）→ 走积木插入；否则当 HTML 插入
   try {
-    // 优先读 text/html：剪贴板里是积木（顶层 section）→ 重建积木；是图片 → 当 HTML 插入
     if (navigator.clipboard && navigator.clipboard.read) {
       const items = await navigator.clipboard.read()
       for (const item of items) {
@@ -487,16 +493,21 @@ async function paste() {
         }
       }
     }
-    // 内部剪贴板兜底（本编辑器剪切/复制的积木，系统剪贴板不可用/被覆盖时仍能粘贴）
+  } catch {}
+  // ② 内部剪贴板：本编辑器自己剪切/复制的积木只写这里（`copyBlock` → `store.copyActiveBlock`），
+  //    系统剪贴板读不到时必须能落到这里
+  try {
     const cb = store.getClipboardBlock()
     if (cb) {
       emit('paste-html', serializeSectionData(cb))
       close()
       return
     }
-    // 兜底：纯文本粘贴
+  } catch {}
+  // ③ 纯文本兜底
+  try {
     const text = await navigator.clipboard.readText()
-    props.editor.chain().focus().insertContent(text).run()
+    if (text) props.editor.chain().focus().insertContent(text).run()
   } catch {}
   close()
 }

@@ -5,32 +5,97 @@
       <!-- 文章模式 -->
       <template v-if="!currentId">
         <div style="padding: 10px;">
-          <n-button block @click="newArticle" style="margin-bottom: 10px;">+ 新建文章</n-button>
-          <div style="font-size: 12px; color: #999; margin-bottom: 6px;">文章列表</div>
-          <div v-for="a in normalArticles" :key="a.id"
-            @click="loadArticle(a.id)"
-            @contextmenu.prevent="showArticleMenu($event, a)"
-            :style="{
-              padding: '6px 10px', margin: '3px 0', borderRadius: '6px', cursor: 'pointer', position: 'relative',
-              background: currentId === a.id ? '#e8f0fe' : 'transparent', fontSize: '13px'
-            }">
-            <div style="font-weight: 500; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;">{{ a.title }}</div>
-            <div style="font-size: 11px; color: #999;">{{ a.updated_at?.slice(0, 10) }}</div>
-            <!-- 右键菜单 -->
-            <div v-if="menuArticle && menuArticle.id === a.id"
-              :style="{ position:'absolute', top:'100%', right:'4px', background:'#fff', border:'1px solid #e0e0e0', borderRadius:'8px', boxShadow:'0 4px 16px rgba(0,0,0,0.12)', zIndex:999, padding:'4px 0', minWidth:'120px' }"
-              @click.stop
-            >
-              <div style="padding:'6px 14px';font-size:13px;cursor:pointer;" @click="deleteArticleById(a.id)"
-                @mouseenter="$event.target.style.background='#fce4ec'"
-                @mouseleave="$event.target.style.background=''">
-                🗑️ 移到废稿
+          <!-- 新建文章 + 新建文件夹（后者是图标按钮，不抢主操作） -->
+          <div class="art-actions">
+            <n-button block @click="newArticle" style="flex:1;"><SgIcon name="plus" :size="13"/> 新建文章</n-button>
+            <button class="art-iconbtn" title="新建文件夹" @click="createFolder(null)">
+              <SgIcon name="folderPlus" :size="15"/>
+            </button>
+          </div>
+          <div class="art-list-head">文章列表<span class="art-count">{{ normalArticles.length }}</span></div>
+
+          <!-- 树：文件夹（可展开）+ 文章（叶子），扁平渲染 -->
+          <div v-for="row in articleRows" :key="row.type + '-' + row.id"
+            class="art-row"
+            :class="{
+              'art-folder': row.type === 'folder',
+              'art-item': row.type === 'article',
+              active: row.type === 'article' && currentId === row.id,
+              'drag-over': row.type === 'folder' && dragOverFolder === row.id,
+            }"
+            :style="{ paddingLeft: (6 + row.depth * 14) + 'px' }"
+            :draggable="row.type === 'article'"
+            @dragstart="row.type === 'article' && onArtDragStart($event, row)"
+            @dragover="row.type === 'folder' && onFolderDragOver($event, row)"
+            @dragleave="row.type === 'folder' && (dragOverFolder = null)"
+            @drop="row.type === 'folder' && onFolderDrop($event, row)"
+            @click="row.type === 'folder' ? toggleFolder(row.id) : loadArticle(row.id)"
+            @contextmenu.prevent="row.type === 'folder' ? showFolderMenu($event, row) : showArticleMenu($event, row)">
+
+            <!-- ── 文件夹行 ── -->
+            <template v-if="row.type === 'folder'">
+              <SgIcon class="art-caret" :name="row.open ? 'caretDown' : 'caretRight'" :size="11" />
+              <SgIcon class="art-folder-ico" name="folder" :size="14" />
+              <input
+                v-if="renamingFolder === row.id"
+                v-model="renameText"
+                class="art-rename"
+                :placeholder="renamingIsNew ? '新建文件夹' : ''"
+                @click.stop
+                @focus="$event.target.select()"
+                @blur="commitRenameFolder"
+                @keydown.enter.prevent="commitRenameFolder"
+                @keydown.esc.prevent="cancelRenameFolder" />
+              <span v-else class="art-folder-name" @dblclick.stop="startRenameFolder(row)">{{ row.name }}</span>
+              <span v-if="row.count" class="art-folder-count">{{ row.count }}</span>
+
+              <!-- 文件夹右键菜单 -->
+              <div v-if="folderMenu && folderMenu.id === row.id" class="art-menu" @click.stop>
+                <div class="art-menu-item" @click="createFolder(row.id)"><SgIcon name="folderPlus" :size="13"/> 新建子文件夹</div>
+                <div class="art-menu-item" @click="startRenameFolder(row)"><SgIcon name="edit" :size="13"/> 重命名</div>
+                <div class="art-menu-item art-menu-danger" @click="deleteFolder(row)"><SgIcon name="trash" :size="13"/> 删除文件夹</div>
               </div>
-            </div>
+            </template>
+
+            <!-- ── 文章行 ── -->
+            <template v-else>
+              <div style="flex:1;min-width:0;">
+                <div class="art-item-title">{{ row.title }}</div>
+                <div class="art-item-date">{{ row.updated_at?.slice(0, 10) }}</div>
+              </div>
+
+              <!-- 文章右键菜单 -->
+              <div v-if="menuArticle && menuArticle.id === row.id" class="art-menu" @click.stop>
+                <div class="art-menu-label">移到文件夹</div>
+                <div class="art-menu-scroll">
+                  <div v-if="row.folder_id != null" class="art-menu-item" @click="moveArticleToFolder(row, null)">
+                    <SgIcon name="folder" :size="13"/> 未归类
+                  </div>
+                  <div v-for="f in folders" :key="'mv-' + f.id" class="art-menu-item"
+                    :class="{ disabled: f.id === row.folder_id }"
+                    :style="{ paddingLeft: (14 + (f.parent_id ? 12 : 0)) + 'px' }"
+                    @click="f.id !== row.folder_id && moveArticleToFolder(row, f.id)">
+                    <SgIcon name="folder" :size="13"/> {{ f.name }}
+                  </div>
+                  <div v-if="!folders.length" class="art-menu-empty">还没有文件夹</div>
+                </div>
+                <div class="art-menu-sep"></div>
+                <div class="art-menu-item art-menu-danger" @click="menuArticle = null; deleteArticleById(row.id)">
+                  <SgIcon name="trash" :size="13" /> 移到废稿
+                </div>
+              </div>
+            </template>
+          </div>
+
+          <!-- 空状态引导（T6）：没有文章时给一句明确的操作指引 -->
+          <div v-if="normalArticles.length === 0" class="art-empty">
+            <SgIcon name="write" :size="28" />
+            <div class="art-empty-t">还没有文章</div>
+            <div class="art-empty-d">点上面「新建文章」开始，或用顶部「AI 生成」起草</div>
           </div>
 
           <!-- 废稿入口提示（独立页面在顶部导航「🗑️ 废稿区」） -->
-          <div style="font-size: 11px; color: #bbb; margin-top: 14px; text-align: center;">删除的文章进废稿区，顶部「🗑️ 废稿区」可恢复</div>
+          <div class="art-foot">删除的文章进废稿区，顶部「废稿区」可恢复</div>
         </div>
       </template>
       <!-- 图层模式 -->
@@ -48,30 +113,36 @@
     <!-- 中间：编辑器 -->
     <div style="flex: 1; display: flex; flex-direction: column; padding: 12px; overflow: hidden;">
       <!-- 顶部工具栏 -->
-      <!-- 文章元信息 -->
-      <div style="display: flex; gap: 6px; margin-bottom: 8px; align-items: center; flex-wrap: wrap;">
-        <n-input v-model:value="articleTitle" placeholder="文章标题" size="large" style="min-width: 180px; flex: 1;" />
-        <n-input v-model:value="articleSubtitle" placeholder="副标题（选填）" size="small" style="width: 180px;" />
-        <n-input v-model:value="articleAuthor" placeholder="作者" size="small" style="width: 120px;" />
-        <n-select v-model:value="selectedTemplate" :options="templateOptions" style="width: 100px;" placeholder="模板" size="small" />
+      <!-- ① 标题行：标题（主） + 保存（最高频，必须在常驻可见处） + 状态 + 图库入口 -->
+      <div class="cs-meta-main">
+        <n-input v-model:value="articleTitle" placeholder="文章标题" size="large" class="cs-meta-title" />
         <n-tag v-if="articleStatus === 'published'" type="success" size="small">已发布</n-tag>
         <n-tag v-else type="info" size="small">草稿</n-tag>
+        <n-button @click="saveArticle" type="primary" size="small"><SgIcon name="save"/> 保存</n-button>
+        <n-button size="tiny" :type="rightTab === 'gallery' ? 'primary' : 'default'" @click="openGalleryTab" secondary><SgIcon name="gallery" :size="12"/> 图库</n-button>
       </div>
-      <!-- 封面图 -->
-      <div style="display: flex; gap: 8px; margin-bottom: 10px; align-items: center; flex-wrap: wrap;">
-        <div style="font-size: 12px; color: #999; white-space: nowrap;">封面图:</div>
+      <!-- ② 次要元信息：副标题/作者/模板/封面，默认折叠（T2 元信息收拢） -->
+      <button type="button" class="cs-meta-toggle" @click="metaCollapsed = !metaCollapsed" :title="metaCollapsed ? '展开文章信息' : '收起文章信息'">
+        <SgIcon :name="metaCollapsed ? 'caretRight' : 'caretDown'" :size="12" />
+        <span>文章信息</span>
+      </button>
+      <div v-show="!metaCollapsed" class="cs-meta-sub">
+        <n-input v-model:value="articleSubtitle" placeholder="副标题（选填）" size="small" style="width: 170px;" />
+        <n-input v-model:value="articleAuthor" placeholder="作者" size="small" style="width: 100px;" />
+        <n-select v-model:value="selectedTemplate" :options="templateOptions" style="width: 110px;" placeholder="模板" size="small" />
+        <span class="cs-meta-divider"></span>
         <div
           v-if="articleCoverUrl"
-          style="width:100px;height:56px;border-radius:6px;overflow:hidden;border:1px solid #e0e0e0;flex-shrink:0;cursor:pointer;position:relative;"
+          style="width:72px;height:40px;border-radius:5px;overflow:hidden;border:1px solid #e0e0e0;flex-shrink:0;cursor:pointer;position:relative;"
           @click="selectCoverImage"
           title="点击更换封面"
         >
           <img :src="articleCoverUrl" style="width:100%;height:100%;object-fit:cover;display:block;" />
-          <div style="position:absolute;top:0;right:0;background:rgba(0,0,0,0.4);color:#fff;font-size:10px;padding:1px 4px;border-radius:0 0 0 4px;">换</div>
+          <div style="position:absolute;top:0;right:0;background:rgba(0,0,0,0.4);color:#fff;font-size:10px;padding:1px 3px;border-radius:0 0 0 4px;">换</div>
         </div>
-        <n-button v-else size="tiny" @click="selectCoverImage" secondary>选择封面图</n-button>
-        <n-button size="tiny" :type="rightTab === 'gallery' ? 'primary' : 'default'" @click="openGalleryTab">📷 图库</n-button>
+        <n-button v-else size="tiny" @click="selectCoverImage" secondary><SgIcon name="gallery" :size="12"/> 封面</n-button>
       </div>
+
 
       <!-- Tiptap 格式工具栏（与白板同宽居中） -->
       <div v-if="editor" style="display: flex; gap: 2px; padding: 6px 8px; margin: 0 auto 8px; width: 640px; max-width: 100%; border: 1px solid #e0e0e0; border-radius: 8px; background: #fafafa; flex-wrap: wrap;">
@@ -105,60 +176,45 @@
           <n-button @click="editor.chain().focus().setTextAlign('center').run()" :type="editor.isActive({ textAlign: 'center' }) ? 'primary' : 'default'">中</n-button>
           <n-button @click="editor.chain().focus().setTextAlign('right').run()" :type="editor.isActive({ textAlign: 'right' }) ? 'primary' : 'default'">右</n-button>
         </n-button-group>
+
+        <n-divider vertical style="height: 24px;" />
+
+        <!-- 图层增强 D4：撤销/重做（鼠标党也能用）；D5：复制/剪切/粘贴积木 -->
+        <n-button-group size="tiny">
+          <n-button @click="editorStore.undo()" title="撤销 (Ctrl+Z)"><SgIcon name="undo" :size="13" /></n-button>
+          <n-button @click="editorStore.redo()" title="重做 (Ctrl+Y)"><SgIcon name="redo" :size="13" /></n-button>
+        </n-button-group>
+        <n-button-group size="tiny">
+          <n-button @click="copyBlock" title="复制选中积木 (Ctrl+C)"><SgIcon name="copy" :size="13" /></n-button>
+          <n-button @click="cutBlock" title="剪切选中积木 (Ctrl+X)"><SgIcon name="cut" :size="13" /></n-button>
+          <n-button @click="pasteBlock" title="粘贴积木 (Ctrl+V)"><SgIcon name="paste" :size="13" /></n-button>
+        </n-button-group>
+
+        <ContextToolbar />
       </div>
 
       <!-- 公众号白板画布：固定宽度白板 + 外阴影（周围保持白色，靠阴影区分），长图文纵向滚动 -->
       <div :class="{'show-frames': showFrames}" style="flex: 1; overflow-y: auto; background: #fff; border-radius: 8px; padding: 8px 0 16px;">
-        <div :style="articleBg ? { background: articleBg } : { background: '#fff' }" style="width: 640px; max-width: 100%; margin: 0 auto; box-shadow: 0 4px 20px rgba(0,0,0,0.12); border-radius: 2px; padding: 24px 18px 80px;">
+        <!-- position:relative：自由定位积木（第 21 批）的定位父级 = 这块 640px 白板；
+             坐标相对白板左上角，滚动/缩放文章都不跑偏 -->
+        <div :style="articleBg ? { background: articleBg } : { background: '#fff' }" style="position: relative; width: 640px; max-width: 100%; margin: 0 auto; box-shadow: 0 4px 20px rgba(0,0,0,0.12); border-radius: 2px; padding: 24px 18px 80px;">
           <editor-content :editor="editor" style="min-height: 70vh;" />
         </div>
       </div>
 
-        <!-- 底部工具栏 -->
-      <div style="display: flex; gap: 6px; margin-top: 8px; flex-wrap: wrap; align-items: center;">
-        <n-button @click="saveArticle" type="primary" size="small">💾 保存</n-button>
-        <span v-if="autosavedAt" style="font-size:11px;color:#999;white-space:nowrap;" title="每 30 秒自动保存一次">⏱ {{ autosavedAt }}</span>
-        <n-button @click="showAiWrite = true" size="small">🤖 AI 写文章</n-button>
-        <n-button @click="showLinkImport = true" size="small">📥 链接导入</n-button>
-        <n-button @click="showBgPicker = true" size="small" :type="articleBg ? 'primary' : 'default'">🎨 背景</n-button>
-        <n-button @click="showFormatPanel = true" type="primary" size="small">📝 编辑</n-button>
-        <n-button @click="showFindReplace = true" size="small">🔍 查找</n-button>
-        <n-button @click="showSpecialChars = true" size="small">🔣 符号</n-button>
-        <n-button @click="insertTable" size="small">📊 表格</n-button>
-        <n-button @click="insertTaskList" size="small">☑ 待办</n-button>
-        <n-popover trigger="click" placement="top">
-          <template #trigger><n-button size="small">Aa 大小写</n-button></template>
-          <n-button size="tiny" @click="convertCase('upper')" style="display:block;margin:2px 0;">大写</n-button>
-          <n-button size="tiny" @click="convertCase('lower')" style="display:block;margin:2px 0;">小写</n-button>
-          <n-button size="tiny" @click="convertCase('title')" style="display:block;margin:2px 0;">首字母大写</n-button>
-        </n-popover>
-        <n-button
-          size="small"
-          :type="formatPainterActive ? 'warning' : 'default'"
-          @click="formatPainterActive ? (pasteFormat(),0) : copyFormat()"
-          :title="formatPainterActive ? '点击目标文字粘贴格式' : '复制选中文字的格式'">
-          🖌️ {{ formatPainterActive ? '粘贴格式' : '格式刷' }}
-        </n-button>
-        <n-button @click="previewHtml" size="small">👁️ 预览</n-button>
-        <n-button @click="copyHtml" size="small">📋 复制 HTML</n-button>
-        <n-button @click="exportHtml" secondary size="small">⬇️ 导出</n-button>
-        <n-popconfirm @positive-click="deleteArticle">
-          <template #trigger><n-button type="error" secondary size="small">🗑️ 删除</n-button></template>
-          确定删除这篇文章？
-        </n-popconfirm>
-        <div style="flex:1;"></div>
-        <n-button size="tiny" @click="exportOpLog" :title="`操作日志（${opLogCount} 条），导出 txt 文件`">📋 日志</n-button>
-        <n-button
-          size="tiny"
-          :type="showFrames ? 'primary' : 'default'"
-          @click="showFrames = !showFrames"
-          :title="showFrames ? '隐藏组件框架' : '显示组件框架'">
-          {{ showFrames ? '🔲 隐藏框架' : '🔲 显示框架' }}
-        </n-button>
-        <n-button size="tiny" @click="showWechatModal = true" type="warning">
-          📩 导入公众号
-        </n-button>
-        <span style="font-size:11px;color:#999;white-space:nowrap;">{{ charCount }} 字</span>
+      <!-- ══════════════════════════════════════════════════════════
+           底部状态栏：只剩「字数 · 保存状态」两样（第 16 批）
+           用户原话："把最底下那个工具，就是之前你把它收起来的那一堆，给它放到右边，
+           右边新添一栏……然后给它取一个合适的名字，我觉得工具有点不太对劲。"
+           → 功能全部搬到右栏新增的「文章」面板；这里只留状态，一句话不多。
+           ══════════════════════════════════════════════════════════ -->
+      <div class="cs-statusbar">
+        <span class="cs-status-item">{{ charCount }} 字</span>
+        <span class="cs-status-dot">·</span>
+        <span class="cs-status-item" title="每 30 秒自动保存一次">
+          <SgIcon name="logs" :size="12"/>
+          {{ autosavedAt ? `已保存 ${autosavedAt}` : '未保存' }}
+        </span>
       </div>
     </div>
 
@@ -185,13 +241,7 @@
           <BlockToolbar @insert="onInsertBlock" />
         </div>
         <div v-else-if="rightTab === 'components'" style="flex:1;overflow-y:auto;">
-          <LayoutPanel
-            :tags="articleTags"
-            :status="articleStatus"
-            :template-name="templateLabel"
-            @insert="onInsertComponent"
-            @update:tags="articleTags = $event"
-          />
+          <LayoutPanel @insert="onInsertComponent" />
         </div>
         <div v-else-if="rightTab === 'gallery'" style="flex:1;overflow-y:auto;padding:8px;">
           <GalleryPicker @insert="onGalleryInsert" @select="onGallerySelect" :columns="2" />
@@ -199,27 +249,162 @@
         <div v-else-if="rightTab === 'compLib'" style="flex:1;overflow-y:auto;">
           <ComponentLibraryPanel @insert="onInsertLibraryComp" />
         </div>
+        <!-- ══════════════════════════════════════════════════════════
+             「文章」面板（第 16 批）：原底部「工具」那一堆全搬到这里
+             用户："工具有点不太对劲" → 这里装的确实不是"工具"，
+             而是**对整篇文章做的事**：交付（复制/导出）、引入（AI/导入）、
+             插入元素、以及预览排版。所以叫「文章」。
+             放在「属性」之前，props 仍作 v-else 兜底。
+             ══════════════════════════════════════════════════════════ -->
+        <div v-else-if="rightTab === 'article'" class="ar-panel">
+          <!-- 标签（原「信息」tab 里唯一不冗余的一项，第 18 批搬到这里） -->
+          <div class="ar-group">
+            <div class="ar-label">标签</div>
+            <n-dynamic-tags :value="articleTags" @update:value="articleTags = $event" size="small" />
+          </div>
+
+          <!-- 交付 -->
+          <div class="ar-group">
+            <div class="ar-label">交付</div>
+            <div class="ar-grid">
+              <n-button @click="copyHtml" size="small"><SgIcon name="copy"/> 复制 HTML</n-button>
+              <n-button @click="exportHtml" size="small"><SgIcon name="export"/> 导出</n-button>
+              <n-button @click="previewHtml" size="small"><SgIcon name="preview"/> 预览</n-button>
+              <n-button @click="exportOpLog" size="small" :title="`操作日志（${opLogCount} 条）`"><SgIcon name="logs"/> 日志</n-button>
+            </div>
+          </div>
+
+          <!-- 引入 -->
+          <div class="ar-group">
+            <div class="ar-label">引入</div>
+            <div class="ar-grid">
+              <n-button @click="showAiWrite = true" size="small"><SgIcon name="ai"/> AI 写文章</n-button>
+              <n-button @click="showLinkImport = true" size="small"><SgIcon name="import"/> 链接导入</n-button>
+              <n-button @click="showWechatModal = true" size="small"><SgIcon name="importWechat"/> 导入公众号</n-button>
+            </div>
+          </div>
+
+          <!-- 插入 -->
+          <div class="ar-group">
+            <div class="ar-label">插入</div>
+            <div class="ar-grid">
+              <n-button @click="insertTable" size="small"><SgIcon name="table"/> 表格</n-button>
+              <n-button @click="insertTaskList" size="small"><SgIcon name="todo"/> 待办</n-button>
+              <n-button @click="showSpecialChars = true" size="small"><SgIcon name="symbol"/> 符号</n-button>
+            </div>
+          </div>
+
+          <!-- 排版 -->
+          <div class="ar-group">
+            <div class="ar-label">排版</div>
+            <div class="ar-grid">
+              <n-button @click="showFormatPanel = true" size="small"><SgIcon name="edit"/> 编辑</n-button>
+              <n-button @click="showBgPicker = true" size="small" :type="articleBg ? 'primary' : 'default'"><SgIcon name="bg"/> 背景</n-button>
+              <n-button @click="showFindReplace = true" size="small"><SgIcon name="find"/> 查找</n-button>
+              <n-button
+                size="small"
+                :type="formatPainterActive ? 'warning' : 'default'"
+                @click="formatPainterActive ? (pasteFormat(),0) : copyFormat()"
+                :title="formatPainterActive ? '点击目标文字粘贴格式' : '复制选中文字的格式'">
+                <SgIcon name="brush"/> {{ formatPainterActive ? '粘贴格式' : '格式刷' }}
+              </n-button>
+              <n-button
+                size="small"
+                :type="showFrames ? 'primary' : 'default'"
+                @click="showFrames = !showFrames"
+                :title="showFrames ? '隐藏组件框架' : '显示组件框架'">
+                <SgIcon name="frames"/> {{ showFrames ? '隐藏框架' : '显示框架' }}
+              </n-button>
+              <n-popover trigger="click" placement="left">
+                <template #trigger><n-button size="small">Aa 大小写</n-button></template>
+                <n-button size="tiny" @click="convertCase('upper')" style="display:block;margin:2px 0;">大写</n-button>
+                <n-button size="tiny" @click="convertCase('lower')" style="display:block;margin:2px 0;">小写</n-button>
+                <n-button size="tiny" @click="convertCase('title')" style="display:block;margin:2px 0;">首字母大写</n-button>
+              </n-popover>
+            </div>
+          </div>
+
+          <!-- 危险区：单独放最后，和上面隔开 -->
+          <div class="ar-group ar-danger-zone">
+            <n-popconfirm @positive-click="deleteArticle">
+              <template #trigger><n-button size="small" class="cs-danger ar-del"><SgIcon name="delete"/> 删除这篇文章</n-button></template>
+              确定删除这篇文章？
+            </n-popconfirm>
+          </div>
+        </div>
+
         <div v-else class="rp-right" style="flex:1;overflow-y:auto;">
-          <ColorPanel />
-          <SizePanel />
-          <!-- 文字格式（内嵌）：选中文字即可调字体/字号/颜色/对齐等 -->
-          <FormatPanel :editor="editor" inline />
+          <!-- 属性面板按选中对象分组（v3.1 C1）：none=文章级 / text=字符段落 / image=图片 / block=容器 -->
+          <!-- 文章级：未选中任何积木 -->
+          <template v-if="propsContext === 'none'">
+            <div class="rp-group">
+              <div class="rp-group-h"><SgIcon name="doc" :size="13" /><span>文章</span></div>
+              <div class="rp-art">
+                <n-button size="small" @click="showBgPicker = true"><SgIcon name="bg" :size="12" /> 文章背景</n-button>
+                <p class="rp-hint">未选中任何积木。在这里设置文章级样式；选中积木后这里会自动切换成对应属性。</p>
+              </div>
+            </div>
+          </template>
+
+          <!-- 文字：正在编辑/选中文本 -->
+          <template v-else-if="propsContext === 'text'">
+            <div class="rp-group">
+              <div class="rp-group-h"><SgIcon name="writing" :size="13" /><span>字符 / 段落</span></div>
+              <FormatPanel :editor="editor" inline />
+            </div>
+          </template>
+
+          <!-- 图片积木 -->
+          <template v-else-if="propsContext === 'image'">
+            <div class="rp-group">
+              <div class="rp-group-h"><SgIcon name="imageEdit" :size="13" /><span>图片</span></div>
+              <div class="rp-art">
+                <n-button size="small" @click="openImageEditor()"><SgIcon name="imageEdit" :size="12" /> 替换图片</n-button>
+                <p class="rp-hint">圆角、阴影等外观在「外观」组；位置角度在「变换」组。</p>
+              </div>
+            </div>
+            <div class="rp-group">
+              <div class="rp-group-h"><SgIcon name="size" :size="13" /><span>尺寸与布局</span></div>
+              <SizePanel />
+            </div>
+            <div class="rp-group">
+              <div class="rp-group-h"><SgIcon name="rotate" :size="13" /><span>变换</span></div>
+              <TransformPanel />
+            </div>
+          </template>
+
+          <!-- 普通积木（容器）-->
+          <template v-else>
+            <div class="rp-group">
+              <div class="rp-group-h"><SgIcon name="size" :size="13" /><span>尺寸与布局</span></div>
+              <SizePanel />
+            </div>
+            <div class="rp-group">
+              <div class="rp-group-h"><SgIcon name="fill" :size="13" /><span>外观</span></div>
+              <ColorPanel />
+            </div>
+            <div class="rp-group">
+              <div class="rp-group-h"><SgIcon name="rotate" :size="13" /><span>变换</span></div>
+              <TransformPanel />
+            </div>
+          </template>
         </div>
       </div>
       <!-- 竖排标签栏（最右） -->
       <div style="width:46px;flex-shrink:0;display:flex;flex-direction:column;border-left:1px solid #eee;background:#fafafa;">
-        <button class="rp-vtab" :class="{ active: rightTab === 'blocks' }" @click="switchRightTab('blocks')" title="积木块">🧱<span>积木</span></button>
-        <button class="rp-vtab" :class="{ active: rightTab === 'components' }" @click="switchRightTab('components')" title="组件">📦<span>组件</span></button>
-        <button class="rp-vtab" :class="{ active: rightTab === 'gallery' }" @click="switchRightTab('gallery')" title="图库">🖼️<span>图库</span></button>
-        <button class="rp-vtab" :class="{ active: rightTab === 'compLib' }" @click="switchRightTab('compLib')" title="主题组件库">🧩<span>组件库</span></button>
-        <button class="rp-vtab" :class="{ active: scratchStudioVisible }" @click="openAnimStudio" title="SVG 动画制作">🎬<span>SVG动画</span></button>
-        <button class="rp-vtab" :class="{ active: rightTab === 'props' }" @click="switchRightTab('props')" title="属性">🎨<span>属性</span></button>
+        <button class="rp-vtab" :class="{ active: rightTab === 'blocks' }" @click="switchRightTab('blocks')" title="积木块"><SgIcon name="blocks"/><span>积木</span></button>
+        <button class="rp-vtab" :class="{ active: rightTab === 'components' }" @click="switchRightTab('components')" title="组件"><SgIcon name="components"/><span>组件</span></button>
+        <button class="rp-vtab" :class="{ active: rightTab === 'gallery' }" @click="switchRightTab('gallery')" title="图库"><SgIcon name="gallery"/><span>图库</span></button>
+        <button class="rp-vtab" :class="{ active: rightTab === 'compLib' }" @click="switchRightTab('compLib')" title="主题组件库"><SgIcon name="compLib"/><span>组件库</span></button>
+        <button class="rp-vtab" :class="{ active: scratchStudioVisible }" @click="openAnimStudio" title="SVG 动画制作"><SgIcon name="anim"/><span>SVG动画</span></button>
+        <button class="rp-vtab" :class="{ active: rightTab === 'props' }" @click="switchRightTab('props')" title="属性"><SgIcon name="props"/><span>属性</span></button>
+        <button class="rp-vtab" :class="{ active: rightTab === 'article' }" @click="switchRightTab('article')" title="文章操作：交付 / 引入 / 插入 / 排版"><SgIcon name="doc"/><span>文章</span></button>
       </div>
     </div>
   </div>
 
   <!-- 文章背景弹窗（文章级背景：纯色/渐变，不增加嵌套层级；导出时注入微信兼容结构） -->
-  <n-modal v-model:show="showBgPicker" title="🎨 文章背景" style="width: 420px;" preset="card">
+  <n-modal v-model:show="showBgPicker" title="文章背景" style="width: 420px;" preset="card">
     <div style="display: flex; flex-wrap: wrap; gap: 10px; margin-bottom: 14px;">
       <div v-for="p in bgPresets" :key="p.value" @click="applyBg(p.value)"
         style="width: 84px; height: 56px; border-radius: 8px; cursor: pointer; border: 2px solid #e0e0e0; display: flex; align-items: center; justify-content: center; font-size: 11px; color: #666; background: #fff; overflow: hidden;"
@@ -241,7 +426,7 @@
   </n-modal>
 
   <!-- 链接导入弹窗（公众号文章链接 → 内容匠解析 → 转积木） -->
-  <n-modal v-model:show="showLinkImport" title="📥 从公众号链接导入" style="width: 540px;" preset="card">
+  <n-modal v-model:show="showLinkImport" title="从公众号链接导入" style="width: 540px;" preset="card">
     <n-form label-placement="top">
       <n-form-item label="公众号文章链接">
         <n-input v-model:value="linkImportUrl" placeholder="https://mp.weixin.qq.com/s/..." @keyup.enter="importFromLink" />
@@ -252,12 +437,12 @@
       </div>
     </n-form>
     <template #footer>
-      <n-button @click="importFromLink" type="primary" :loading="linkImporting" style="width: 100%;">📥 导入</n-button>
+      <n-button @click="importFromLink" type="primary" :loading="linkImporting" style="width: 100%;"><SgIcon name="import" :size="14" /> 导入</n-button>
     </template>
   </n-modal>
 
   <!-- AI 写作弹窗 -->
-  <n-modal v-model:show="showAiWrite" title="🤖 AI 写文章" style="width: 560px;" preset="card">
+  <n-modal v-model:show="showAiWrite" title="AI 写文章" style="width: 560px;" preset="card">
     <n-form>
       <n-form-item label="主题">
         <n-input v-model:value="aiTopic" placeholder="如：校园运动会精彩回顾" />
@@ -278,18 +463,18 @@
     </n-form>
     <template #footer>
       <n-button @click="aiWrite" :loading="aiLoading" type="primary" style="width: 100%;">
-        {{ aiLoading ? '生成中...' : '✨ 生成文章' }}
+        <SgIcon name="ai" :size="14" /> 生成文章
       </n-button>
     </template>
   </n-modal>
 
   <!-- 预览弹窗 -->
-  <n-modal v-model:show="showPreview" title="👁️ 预览" style="width: 420px;" preset="card">
+  <n-modal v-model:show="showPreview" title="预览" style="width: 420px;" preset="card">
     <div v-html="previewContent" style="max-height: 70vh; overflow-y: auto;"></div>
   </n-modal>
 
   <!-- 封面图选择弹窗 -->
-  <n-modal v-model:show="showCoverPicker" title="🖼️ 选择封面图" style="width: 480px;" preset="card">
+  <n-modal v-model:show="showCoverPicker" title="选择封面图" style="width: 480px;" preset="card">
     <GalleryPicker @select="onCoverSelected" />
   </n-modal>
 
@@ -306,7 +491,7 @@
   <PptStudio v-model:visible="pptStudioVisible" @applied="saveArticle" />
 
   <!-- 导入公众号弹窗 -->
-  <n-modal v-model:show="showWechatModal" title="📩 导入公众号草稿箱" style="width: 480px;" preset="card">
+  <n-modal v-model:show="showWechatModal" title="导入公众号草稿箱" style="width: 480px;" preset="card">
     <n-form label-placement="top">
       <n-form-item label="AppID（应用ID）">
         <n-input v-model:value="wxAppid" placeholder="公众号的 AppID" />
@@ -325,7 +510,7 @@
     </n-form>
     <template #footer>
       <n-button @click="importToWechat" :loading="wxLoading" type="warning" style="width:100%;" :disabled="!wxAppid || !wxSecret || !currentId">
-        {{ wxLoading ? '导入中...' : '📩 导入到公众号草稿箱' }}
+        <SgIcon name="importWechat" :size="14" /> 导入到公众号草稿箱
       </n-button>
     </template>
   </n-modal>
@@ -335,6 +520,8 @@
 import { ref, computed, nextTick, onMounted, onBeforeUnmount, watch, onErrorCaptured } from 'vue'
 import { useMessage } from 'naive-ui'
 import axios from 'axios'
+import { describeApiError } from '../utils/apiError.js'
+import userSettings from '../utils/userSettings'
 import { useEditor, EditorContent } from '@tiptap/vue-3'
 import StarterKit from '@tiptap/starter-kit'
 import Underline from '@tiptap/extension-underline'
@@ -347,7 +534,12 @@ import ComponentLibraryPanel from '../components/ComponentLibraryPanel.vue'
 import BlockToolbar from '../components/BlockToolbar.vue'
 import ColorPanel from '../components/ColorPanel.vue'
 import SizePanel from '../components/SizePanel.vue'
+import TransformPanel from '../components/TransformPanel.vue'
 import ScratchStudio from '../components/ScratchStudio.vue'
+import ContextToolbar from '../components/tiptap/ContextToolbar.vue'
+import { startDrag } from '../utils/dragEngine.js'
+import { clampNested } from '../utils/nestedFit.js'
+import { placeOverlay, placeAabb, readTransform, toLocalDelta, frameSize, isBareContent } from '../utils/overlayPlace.js'
 import PptStudio from '../components/PptStudio.vue'
 import LayersPanel from '../components/LayersPanel.vue'
 import GalleryPicker from '../components/GalleryPicker.vue'
@@ -356,6 +548,7 @@ import FormatPanel from '../components/tiptap/FormatPanel.vue'
 import ContextMenu from '../components/tiptap/ContextMenu.vue'
 import FindReplace from '../components/tiptap/FindReplace.vue'
 import SpecialChars from '../components/tiptap/SpecialChars.vue'
+import SgIcon from '../components/SgIcon.vue'
 import { Section } from '../components/tiptap/Section.js'
 import FontFamily from '@tiptap/extension-font-family'
 import { TextStyle } from '@tiptap/extension-text-style'
@@ -382,9 +575,12 @@ import { getClipboardHtml, getExportHtml, formatArticleHtml } from '../utils/for
 const message = useMessage()
 const editorStore = useEditorStore()
 const showFrames = ref(false)
+// 注：第 13 批曾在这里用 toolsOpen/toggleTools 管"底部工具面板"，
+// 第 16 批按用户拍板把那一堆整体搬到右栏「文章」面板了 —— 开关逻辑随之删除。
+// 右栏 tab 状态统一由 rightTab 管理（'article' = 文章面板）。
 
 // ===== 图层面板宽度（可左右拉伸，持久化） =====
-const layersWidth = ref(parseInt(localStorage.getItem('layersWidth') || '220', 10) || 220)
+const layersWidth = ref(userSettings.getSync('layersWidth', 220) || 220)
 let resizeState = null
 function onResizerDown(e) {
   e.preventDefault()
@@ -402,10 +598,10 @@ function onResizerUp() {
   document.body.style.cursor = ''
   document.removeEventListener('mousemove', onResizerMove)
   document.removeEventListener('mouseup', onResizerUp)
-  try { localStorage.setItem('layersWidth', String(layersWidth.value)) } catch {}
+  userSettings.set('layersWidth', layersWidth.value)
 }
 // ===== 右侧面板宽度（可左右拉伸，持久化） =====
-const rightWidth = ref(parseInt(localStorage.getItem('rightWidth') || '300', 10) || 300)
+const rightWidth = ref(userSettings.getSync('rightWidth', 300) || 300)
 let rightResizeState = null
 function onRightResizerDown(e) {
   e.preventDefault()
@@ -424,7 +620,7 @@ function onRightResizerUp() {
   document.body.style.cursor = ''
   document.removeEventListener('mousemove', onRightResizerMove)
   document.removeEventListener('mouseup', onRightResizerUp)
-  try { localStorage.setItem('rightWidth', String(rightWidth.value)) } catch {}
+  userSettings.set('rightWidth', rightWidth.value)
 }
 
 // 顶层错误捕获：Vue 渲染错误不走 window.onerror（会被 Vue 内部吞掉），这里兜底记录，定位面板打不开/闪退
@@ -444,13 +640,15 @@ const pptStudioVisible = ref(false)
 // 动画画板积木：点击"SVG 动画"时新建，动画在这块画板上制作（独立积木，与其他内容分开）
 // 自带 data-anim scene 标记：创建即 scene 积木（工作台能识别、空白时显示提示）
 const ANIM_BOARD_HTML = `<section data-anim="{&quot;type&quot;:&quot;scene&quot;,&quot;layers&quot;:[]}" style="margin:12px 0;padding:48px 20px;background:#f7f9fc;border:2px dashed #1a73e8;border-radius:12px;text-align:center;color:#1a73e8;font-size:15px;min-height:200px;">
-  🎬 动画画板<br>
+  <svg viewBox="0 0 24 24" width="30" height="30" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" style="display:block;margin:0 auto 6px;"><rect x="3" y="8" width="18" height="12" rx="2"/><path d="M3 12h18M8 8l2-4M16 8l-2-4M12 8L10 4"/></svg>
+  动画画板<br>
   <span style="font-size:11px;color:#999;line-height:1.8;">双击此处编辑内容（文字/图片）· 用右侧「SVG 动画」工作台制作动画</span>
 </section>`
 
 // 积木式 SVG 画板积木（Scratch：图层=角色，各自积木脚本；宽度自适应公众号正文，比例由 aspect-ratio 保持）
 const SVG_BOARD_HTML = `<section data-anim="{&quot;type&quot;:&quot;scratchboard&quot;,&quot;layers&quot;:[]}" style="position:relative;width:100%;max-width:640px;aspect-ratio:640/360;overflow:hidden;background:#ffffff;border-radius:8px;border:1px dashed #1a73e8;">
-  🧱 积木动画画板（打开工作台添加角色/搭积木）
+  <svg viewBox="0 0 24 24" width="26" height="26" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" style="display:block;margin:0 auto 6px;"><path d="M4 9h16v11H4z"/><path d="M4 13h16M9 9v4M15 9v4M9 20v-3M15 20v-3"/></svg>
+  积木动画画板（打开工作台添加角色/搭积木）
 </section>`
 
 function openAnimStudio() {
@@ -513,6 +711,24 @@ const rightTab = ref('components')
 watch(() => editorStore.blockEditing, (v) => {
   if (v) rightTab.value = 'props'
 })
+
+// 属性面板按选中对象分组（v3.1 C1）：根据当前选择上下文决定显示哪些属性组
+//   none  → 文章级（无选中对象）
+//   text  → 字符 / 段落（正在编辑/选中文本）
+//   image → 图片（选中的积木里含 <img>）
+//   block → 容器（选中普通积木：尺寸/外观/变换）
+// 优先级：文本选区优先于"积木被选中"，这样在积木里打字时会切到字符面板；
+// 点到积木边框（无文本选区）则落到容器/图片面板。
+const textSelected = ref(false)
+const propsContext = computed(() => {
+  if (textSelected.value) return 'text'
+  const dom = editorStore.activeSectionDom
+  if (dom) {
+    const isImg = dom.querySelector && dom.querySelector('img')
+    return isImg ? 'image' : 'block'
+  }
+  return 'none'
+})
 function switchRightTab(tab) {
   rightTab.value = tab
   if (tab !== 'gallery') {
@@ -528,6 +744,8 @@ const showFindReplace = ref(false)
 const showSpecialChars = ref(false)
 const charCount = ref(0)
 const wordCount = ref(0)
+// T2 元信息收拢：副标题/作者/模板/封面默认折叠，标题与保存常驻
+const metaCollapsed = ref(true)
 
 // 格式刷
 const formatPainterActive = ref(false)
@@ -586,7 +804,7 @@ function copyFormat() {
   const slice = editor.value.state.doc.slice(from, to)
   painterMarks = slice.content.firstChild?.marks || []
   formatPainterActive.value = true
-  message.success('🖌️ 格式已复制，选中目标文字后点击文字即可粘贴格式')
+  message.success('格式已复制，选中目标文字后点击文字即可粘贴格式')
 }
 
 function pasteFormat() {
@@ -600,7 +818,7 @@ function pasteFormat() {
   editor.value.view.dispatch(tr)
   formatPainterActive.value = false
   painterMarks = null
-  message.success('✅ 格式已应用')
+  message.success('格式已应用')
 }
 
 // 大小写转换
@@ -662,6 +880,202 @@ const articles = ref([])
 // 列表分流：正常文章 / 废稿（回收站）
 const normalArticles = computed(() => articles.value.filter(a => a.status !== 'trash'))
 const trashArticles = computed(() => articles.value.filter(a => a.status === 'trash'))
+
+// ============================================================================
+// 文章文件夹树（第 18 批）
+// 用户拍板："文件夹只有一个功能就是分类，然后可以对这个文件夹进行命名……
+//            跟嵌套树差不多，竖着打开，展开之后底下有几篇文章，还可以嵌套文件夹。"
+// 数据层见 backend/routes/folder.py；左栏用「摊平成有序行」渲染（和 LayersPanel 同一套思路）。
+// ============================================================================
+const folders = ref([])
+const expandedFolders = ref(new Set(userSettings.getSync('csFolderOpen', []) || []))
+const renamingFolder = ref(null)       // 正在内联改名的文件夹 id
+const renamingIsNew = ref(false)       // 这次改名是"刚新建"还是"重命名已有"（空名时的处理不同）
+const renameText = ref('')
+const folderMenu = ref(null)           // 右键打开菜单的文件夹
+const dragArticle = ref(null)          // 正在拖的文章
+const dragOverFolder = ref(null)       // 拖到哪个文件夹上（高亮用）
+
+function saveExpanded() {
+  userSettings.set('csFolderOpen', [...expandedFolders.value])
+}
+function toggleFolder(id) {
+  const s = new Set(expandedFolders.value)
+  if (s.has(id)) s.delete(id); else s.add(id)
+  expandedFolders.value = s
+  saveExpanded()
+}
+function expandFolder(id) {
+  if (id == null) return
+  const s = new Set(expandedFolders.value)
+  s.add(id)
+  expandedFolders.value = s
+  saveExpanded()
+}
+
+async function loadFolders() {
+  try {
+    const r = await axios.get('/api/folders')
+    folders.value = r.data
+    // 第一次打开（宿主没记录过）：默认全展开，否则文章会"消失"在折叠的文件夹里，用户会以为丢了
+    if (userSettings.getSync('csFolderOpen', null) === null) {
+      expandedFolders.value = new Set(r.data.map(f => f.id))
+      saveExpanded()
+    }
+  } catch (e) {
+    // 文件夹接口异常不该挡住文章列表 —— 静默降级成"全部文章平铺"
+    folders.value = []
+  }
+}
+
+/**
+ * 树 → 有序行数组。
+ * 每行 { type:'folder'|'article', depth, ... }，模板 v-for 一遍即可。
+ * 文件夹行排在文章行之前（同級）；未归类文章（folder_id=null）挂在根级。
+ */
+const articleRows = computed(() => {
+  const rows = []
+  const kidsOf = {}
+  const artsOf = {}
+  for (const f of folders.value) {
+    const k = f.parent_id == null ? 0 : f.parent_id
+    ;(kidsOf[k] || (kidsOf[k] = [])).push(f)
+  }
+  for (const a of normalArticles.value) {
+    const k = a.folder_id == null ? 0 : a.folder_id
+    ;(artsOf[k] || (artsOf[k] = [])).push(a)
+  }
+  const walk = (key, depth) => {
+    for (const f of kidsOf[key] || []) {
+      const open = expandedFolders.value.has(f.id)
+      rows.push({ type: 'folder', id: f.id, name: f.name, count: f.total_count, depth, open })
+      if (open) walk(f.id, depth + 1)
+    }
+    for (const a of artsOf[key] || []) {
+      rows.push({ type: 'article', ...a, depth })
+    }
+  }
+  walk(0, 0)
+  return rows
+})
+
+async function createFolder(parentId = null) {
+  try {
+    const r = await axios.post('/api/folders', { name: '新建文件夹', parent_id: parentId })
+    await loadFolders()
+    expandFolder(parentId)
+    // 建完直接进改名态。
+    // ⚠️ 输入框**必须留空**（不是预填"新建文件夹"）：
+    // 预填的话，用户点一下输入框就把全选取消了，打字变成**追加** →
+    // 名字变「新建文件夹T8」→ 再改一次「新建文件夹T8T9」。用户看到开头还是默认名，
+    // 会以为"改了又变回去"，而数字还在涨 —— 就是 2026-10-22 报的那个 bug 的真身。
+    renamingFolder.value = r.data.id
+    renamingIsNew.value = true
+    renameText.value = ''
+    nextTick(() => {
+      const el = document.querySelector('.art-rename')
+      if (el) el.focus()   // 全选交给模板的 @focus，这里只负责自动聚焦
+    })
+  } catch (e) {
+    message.error('新建文件夹失败')
+  }
+}
+
+function startRenameFolder(f) {
+  folderMenu.value = null
+  renamingFolder.value = f.id
+  renamingIsNew.value = false
+  renameText.value = f.name
+  nextTick(() => {
+    const el = document.querySelector('.art-rename')
+    if (el) el.focus()   // 全选交给模板的 @focus，这里只负责自动聚焦
+  })
+}
+
+async function commitRenameFolder() {
+  const id = renamingFolder.value
+  if (!id) return
+  const raw = (renameText.value || '').trim()
+  const isNew = renamingIsNew.value
+  renamingFolder.value = null
+  // 空名字：新建时回落默认名；重命名时视为取消（不能把已有文件夹改成空/默认名）
+  const name = raw || (isNew ? '新建文件夹' : '')
+  if (!name) {
+    await loadFolders()
+    return
+  }
+  try {
+    await axios.patch(`/api/folders/${id}`, { name })
+    await loadFolders()
+  } catch (e) {
+    // ⚠️ 失败必须重新拉取：否则 UI 已退出编辑态却显示着没存进去的新名字，看起来像"改了又变回去"
+    message.error('改名失败，已恢复原名')
+    await loadFolders()
+  }
+}
+
+function cancelRenameFolder() {
+  renamingFolder.value = null
+  loadFolders()          // 丢掉输入框里的改动，回到库里的名字
+}
+
+async function deleteFolder(f) {
+  folderMenu.value = null
+  try {
+    const r = await axios.delete(`/api/folders/${f.id}`)
+    const moved = r.data.moved_articles || 0
+    message.success(moved ? `已删除文件夹，${moved} 篇文章移回未归类` : '已删除文件夹')
+    await Promise.all([loadFolders(), loadArticles()])
+  } catch (e) {
+    message.error('删除文件夹失败')
+  }
+}
+
+async function moveArticleToFolder(article, folderId) {
+  try {
+    // 走 move-articles 而不是 PATCH /articles/{id}：
+    // PATCH 会触发 updated_at 的 onupdate，让文章无故跳到"最近编辑"最前面。
+    // 分类不是编辑动作。
+    await axios.post('/api/folders/move-articles', { article_ids: [article.id], folder_id: folderId })
+    await Promise.all([loadFolders(), loadArticles()])
+    expandFolder(folderId)
+    menuArticle.value = null
+  } catch (e) {
+    message.error('移动失败')
+  }
+}
+
+// 拖拽：文章 → 文件夹
+function onArtDragStart(e, row) {
+  dragArticle.value = row
+  try {
+    e.dataTransfer.effectAllowed = 'move'
+    e.dataTransfer.setData('text/plain', String(row.id))   // Firefox 需要 setData 才会启动拖拽
+  } catch {}
+}
+function onFolderDragOver(e, row) {
+  if (!dragArticle.value) return
+  e.preventDefault()
+  try { e.dataTransfer.dropEffect = 'move' } catch {}
+  dragOverFolder.value = row.id
+}
+async function onFolderDrop(e, row) {
+  e.preventDefault()
+  const a = dragArticle.value
+  dragOverFolder.value = null
+  dragArticle.value = null
+  if (a && a.id !== undefined) await moveArticleToFolder(a, row.id)
+}
+
+// 右键文件夹 → 菜单（复用文章菜单那套：挂在行内 absolute + 点外部关闭）
+function showFolderMenu(e, row) {
+  folderMenu.value = { id: row.id, name: row.name, count: row.count }
+  menuArticle.value = null
+  setTimeout(() => {
+    document.addEventListener('click', closeMenu, { once: true })
+  }, 0)
+}
+
 const currentId = ref(null)
 const articleTitle = ref('')
 const articleSubtitle = ref('')
@@ -677,10 +1091,36 @@ const articleTags = ref([])
 
 // 选中蓝框 overlay 生命周期引用（onCreate 创建，onBeforeUnmount 清理，防幽灵选中）
 let overlayEl = null
+let overlayAabbEl = null // 第二套框：占位框（虚线、轴对齐），只在有旋转/镜像时显示
 let overlayHost = null // 蓝框宿主（编辑器滚动容器）
 let overlayTimer = null
 let onWinScroll = null
 let onWinResize = null
+
+/**
+ * L2 撤销体系收尾：结构（积木）操作 dispatch 的事务打 `addToHistory:false`，不进 Tiptap history。
+ *
+ * 背景（2026-10-21 实测）：一次拖拽在 Tiptap history 里是 7 条事件（删源 / insertContentAt /
+ * setNodeMarkup×3 / rebuildSections / cleanupEmptyParagraphs），混在文字编辑之间时，
+ * Ctrl+Z 会撤到这些半步上 —— 表现就是"连按几次都看不出变化"。
+ *
+ * ⚠️ 只打 addToHistory:false 是不够的（文档在 history 之外被改 → 再撤旧文字 step 会抛 TransformError），
+ *    必须配合 store 的 textSteps：结构操作清零，KeyboardShortcuts 只在 textSteps>0 时才用 Tiptap 撤销。
+ * 文字编辑（用户输入）不受影响，照常进 history 逐次撤销。
+ */
+function installHistoryGuard(editor, editorStore) {
+  const view = editor && editor.view
+  if (!view || typeof view.dispatch !== 'function') return
+  const orig = view.dispatch.bind(view)
+  view.dispatch = (tr) => {
+    try {
+      if (editorStore.isStructural() && tr && typeof tr.setMeta === 'function' && tr.getMeta('addToHistory') !== true) {
+        tr.setMeta('addToHistory', false)
+      }
+    } catch {}
+    return orig(tr)
+  }
+}
 
 // Tiptap 编辑器
 const editor = useEditor({
@@ -744,20 +1184,72 @@ const editor = useEditor({
   },
 
   onCreate: ({ editor }) => {
+    if (typeof window !== 'undefined' && location.search.includes('sgdebug')) {
+      window.__sgEditor = editor
+      window.__sgStore = editorStore
+    }
     editorStore.setEditor(editor)
     updateCharCount(editor)
     // 用户文本输入事务 → 标记最近操作=文本（Ctrl+Z 走 Tiptap history；积木操作由 pushUndo 标记 block）
-    editor.on('transaction', () => editorStore.markTextOp())
+    // 只在文档真的变了时才标记为“文本操作”（否则单击/选区变化会把积木撤销路由到 Tiptap，导致 Ctrl+Z 像是无效）
+    // L2：onDocChanged 内部会自己判断"结构操作 / 撤销自身"并维护 textSteps（详见 store 注释）
+    editor.on('transaction', ({ transaction }) => { if (transaction && transaction.docChanged) editorStore.onDocChanged() })
+    installHistoryGuard(editor, editorStore)
     
     // 创建一个覆盖层，用于显示选中的 section
     // 先清理历史残留的幽灵覆盖层（旧版本切页未清理，避免叠加）
-    document.querySelectorAll('#section-overlay').forEach(el => el.remove())
+    document.querySelectorAll('#section-overlay, #section-overlay-aabb').forEach(el => el.remove())
     const overlay = document.createElement('div')
     overlayEl = overlay
     overlay.id = 'section-overlay'
     overlay.style.cssText = 'position:absolute;pointer-events:none;z-index:9996;border:2px solid #1a73e8;border-radius:6px;display:none;'
+    // 第二套框：**占位框（外接矩形 / AABB）**，轴对齐、虚线，只在积木被旋转/镜像时出现。
+    // 为什么要两套（对齐 PS 的做法，见 docs/v3.1-block-layout-model.md §8.7）：
+    //   · 实线框 = 变换框，跟着积木转 —— 它是**操作坐标系**，必须和积木同向，否则手柄方向感就废了
+    //   · 虚线框 = 占位框，永远方正 —— 它回答"这块实际吃了多少地方、会不会压到邻居"
+    // 两者各答一个问题，不共用一套几何，也不随"你在干什么"变形。
+    const overlayAabb = document.createElement('div')
+    overlayAabbEl = overlayAabb
+    overlayAabb.id = 'section-overlay-aabb'
+    overlayAabb.style.cssText = 'position:absolute;pointer-events:none;z-index:9995;border:1px dashed rgba(26,115,232,.45);border-radius:2px;display:none;'
+    /** 两套框一起收 —— 任何"藏蓝框"的地方都必须走这个，否则虚线框会留在原地 */
+    const hideOverlays = () => {
+      overlay.style.display = 'none'
+      overlayAabb.style.display = 'none'
+    }
+
+    /**
+     * 这次选中的框，该不该"贴内容墨迹"（第 20 批，用户：不要一个大长框去转）。
+     *
+     * 三个条件同时满足才贴：
+     *  ① 用户**没手填过宽度** —— 填过就说明他在意那个宽，框就该是那个宽
+     *  ② 这块是**纯文字/纯图片**（无底色/边框/阴影/min-height，且不含子积木）
+     *  ③ 有墨迹可贴（空块退回块框，别画 0×0）
+     *
+     * 为什么必须绑 ①：否则给卡片设了宽之后框会缩到里面的字上，看着像"我把卡片弄小了"。
+     */
+    function isTightFrame(el) {
+      if (!el) return false
+      const b = (editorStore.getActiveSectionBox && editorStore.getActiveSectionBox()) || {}
+      if (b.w != null) return false
+      return isBareContent(el)
+    }
     // 加左侧蓝色竖条 + 右上角标签
-    overlay.innerHTML = '<div style="position:absolute;left:-1px;top:-1px;bottom:-1px;width:3px;background:#1a73e8;border-radius:3px 0 0 3px;"></div><div style="position:absolute;top:-18px;right:4px;font-size:10px;color:#fff;background:#1a73e8;padding:1px 6px;border-radius:4px;line-height:16px;white-space:nowrap;">已选中</div>'
+    overlay.innerHTML = '<div style="position:absolute;left:-1px;top:-1px;bottom:-1px;width:3px;background:#1a73e8;border-radius:3px 0 0 3px;"></div>' +
+      // ⚠️ 「已选中」标签要**反向抵消**蓝框的变换，否则旋转后文字跟着歪/镜像
+      // （placeOverlay 会往 overlay 上写 --sg-rot / --sg-fx / --sg-fy 三个变量）
+      '<div style="position:absolute;top:-18px;right:4px;font-size:10px;color:#fff;background:#1a73e8;padding:1px 6px;border-radius:4px;line-height:16px;white-space:nowrap;' +
+        'transform-origin:center;transform:scale(var(--sg-fx,1),var(--sg-fy,1)) rotate(calc(-1 * var(--sg-rot,0deg)));">已选中</div>' +
+      // 8 向缩放手柄（PPT 式：拖边/角改大小）。宿主 overlay 是 pointer-events:none，所以手柄要 auto
+      ['nw','n','ne','e','se','s','sw','w'].map((d) => {
+        const cur = ({ nw: 'nwse-resize', n: 'ns-resize', ne: 'nesw-resize', e: 'ew-resize', se: 'nwse-resize', s: 'ns-resize', sw: 'nesw-resize', w: 'ew-resize' })[d]
+        const pos = {
+          nw: 'left:-6px;top:-6px;', n: 'left:50%;top:-6px;margin-left:-5px;', ne: 'right:-6px;top:-6px;',
+          e: 'right:-6px;top:50%;margin-top:-5px;', se: 'right:-6px;bottom:-6px;', s: 'left:50%;bottom:-6px;margin-left:-5px;',
+          sw: 'left:-6px;bottom:-6px;', w: 'left:-6px;top:50%;margin-top:-5px;',
+        }[d]
+        return `<div data-h="${d}" style="position:absolute;${pos}width:10px;height:10px;background:#fff;border:1.5px solid #1a73e8;border-radius:2px;pointer-events:auto;cursor:${cur};"></div>`
+      }).join('')
     // 蓝框放进编辑器滚动容器内（absolute 相对容器 → 不穿透工具栏/面板，随内容滚动；长图也不浮在界面上）
     let scrollHost = null
     let hostEl = editor.view.dom
@@ -770,6 +1262,153 @@ const editor = useEditor({
     if (scrollHost !== document.body) scrollHost.style.position = 'relative'
     overlayHost = scrollHost
     scrollHost.appendChild(overlay)
+    // 虚线占位框必须排在实线框**下面**（z-index 已经更小），且同样挂在滚动容器里跟着滚
+    scrollHost.appendChild(overlayAabb)
+
+    // ===== PPT 式拖拽缩放（8 向手柄）=====
+    // 关键：一次拖拽内用"按下时的基线"（尺寸 + margins）算绝对补丁，绝不用"当前矩形"递推 → 不会滚雪球
+    // 保持中心不动（宽变大 delta → 左右外边距各减 delta/2，高同理）；一次拖拽 = 一步撤销
+    if (!window._sgResizeHandled) {
+      window._sgResizeHandled = true
+      document.addEventListener('mousedown', (ev) => {
+        const h = ev.target && ev.target.closest && ev.target.closest('#section-overlay [data-h]')
+        if (!h) return
+        const dir = h.getAttribute('data-h') || ''
+        if (!dir) return
+        ev.preventDefault()
+        ev.stopPropagation()
+        const dom = editorStore.activeSectionDom
+        if (!dom || !document.body.contains(dom)) return
+        const targetEl = dom
+        const targetPath = editorStore.getActivePath ? editorStore.getActivePath() : null
+        const r0 = dom.getBoundingClientRect()
+        // ⚠️ 带旋转/镜像时 rect 是**外接矩形**，不是积木真实宽高（90° 时宽高互换、30° 时四周鼓出）。
+        // 基线一旦错，后面所有补丁都错 —— 必须用不受 transform 影响的 offsetWidth/Height。
+        const tf0 = readTransform(dom)
+        // 基线必须 = **你看到的那个框**的尺寸（第 20 批）：
+        // 贴墨迹的框可能只有 72 宽，若拿块框 604 当基线，拖 +40 会变成 644（一拖就飞）。
+        const base = frameSize(dom, isTightFrame(dom))
+        const bb = { ...(editorStore.getActiveSectionBox && editorStore.getActiveSectionBox() || {}) }
+        // 自由定位积木（第 21 批）：手柄改写 free.w/h，中心不动用 left/top 补
+        // （绝对定位下 margin 不参与定位，流式那套"减外边距保中心"在这不成立）
+        const isFree = bb.mode === 'free'
+        const f0 = { ...(bb.free || {}) }
+        const MINW = 40, MINH = 24
+        let last = null
+        let lastPatch = null
+        // 拖动中只改 DOM（预览）+ 同步蓝框；松手才写文档 → 不再每帧触发 PM 重渲染（治“卡 + 边框抖”）
+        const preview = (patch) => {
+          try {
+            if (patch.w != null) { targetEl.style.width = patch.w + 'px'; if (!isFree) targetEl.style.flex = '0 0 ' + patch.w + 'px' }
+            if (patch.h != null) { targetEl.style.height = patch.h + 'px' }
+            if (isFree) {
+              // 绝对定位：保中心 = 挪 left/top，不是 margin
+              if (patch.x != null) targetEl.style.left = patch.x + 'px'
+              if (patch.y != null) targetEl.style.top = patch.y + 'px'
+            } else {
+              if (patch.ml != null) targetEl.style.marginLeft = patch.ml + 'px'
+              if (patch.mr != null) targetEl.style.marginRight = patch.mr + 'px'
+              if (patch.mt != null) targetEl.style.marginTop = patch.mt + 'px'
+              if (patch.mb != null) targetEl.style.marginBottom = patch.mb + 'px'
+            }
+          } catch {}
+          updateOverlayOnScroll()
+        }
+        const clearPreview = () => {
+          try {
+            targetEl.style.width = ''
+            targetEl.style.height = ''
+            targetEl.style.flex = ''
+            targetEl.style.left = ''
+            targetEl.style.top = ''
+            targetEl.style.marginLeft = ''
+            targetEl.style.marginRight = ''
+            targetEl.style.marginTop = ''
+            targetEl.style.marginBottom = ''
+          } catch {}
+        }
+        overlay.style.display = 'block' // 拖拽期间蓝框（手柄宿主）保持可见（虚线框由 placeAabb 自己管）
+        // 关键：拖动中我们直接改 DOM 做预览，要暂停 ProseMirror 的 DOM 观察器，
+        // 否则 PM 发现“DOM 和它的状态不一致”会把预览改回去（拖久一点就“跳回来”/闪外层）
+        let observerStopped = false
+        try { if (editor.view && editor.view.domObserver) { editor.view.domObserver.stop(); observerStopped = true } } catch {}
+        editorStore.pushUndo()
+        startDrag(ev, {
+          threshold: 1,
+          onMove: (pt) => {
+            // 屏幕位移 → 积木本地位移（第 19 批）。
+            // 积木被旋转后，手柄也跟着转过去了：此时"往右拖"在手柄眼里是沿积木本地 y 轴走。
+            // 不投影的话，在旋转过的积木上拖手柄会"斜着走"或者干脆不动。
+            const d = tf0 ? toLocalDelta(tf0, pt.x, pt.y) : { x: pt.x, y: pt.y }
+            let w = base.w, hh = base.h
+            if (dir.includes('e')) w = base.w + d.x
+            if (dir.includes('w')) w = base.w - d.x
+            if (dir.includes('s')) hh = base.h + d.y
+            if (dir.includes('n')) hh = base.h - d.y
+            w = Math.max(MINW, Math.round(w))
+            hh = Math.max(MINH, Math.round(hh))
+            const patch = {}
+            if (isFree) {
+              // 自由定位（第 21 批）：宽高进 free.w/h；保中心 = 挪 free.x/y
+              // （绝对定位下 margin 不参与定位，流式那套"左右外边距各减半"在这不成立）
+              const f = { ...f0 }
+              if (dir.includes('e') || dir.includes('w')) {
+                const dw = w - Math.round(base.w)
+                f.w = w
+                f.x = Math.round((Number(f0.x) || 0) - dw / 2)
+              }
+              if (dir.includes('s') || dir.includes('n')) {
+                const dh = hh - Math.round(base.h)
+                f.h = hh
+                f.y = Math.round((Number(f0.y) || 0) - dh / 2)
+              }
+              patch.free = f
+              patch.w = w; patch.h = hh; patch.x = f.x; patch.y = f.y
+            } else {
+              if (dir.includes('e') || dir.includes('w')) {
+                const dw = w - Math.round(base.w)
+                patch.w = w
+                patch.ml = Math.round((Number(bb.ml) || 0) - dw / 2)
+                patch.mr = Math.round((Number(bb.mr) || 0) - dw / 2)
+              }
+              if (dir.includes('s') || dir.includes('n')) {
+                const dh = hh - Math.round(base.h)
+                patch.h = hh
+                patch.mt = Math.round((Number(bb.mt) || 0) - dh / 2)
+                patch.mb = Math.round((Number(bb.mb) || 0) - dh / 2)
+              }
+            }
+            const key = JSON.stringify(patch)
+            if (key === last) return
+            last = key
+            lastPatch = patch
+            preview(patch)
+          },
+          onEnd: () => {
+            clearPreview()
+            try { if (observerStopped && editor.view && editor.view.domObserver) editor.view.domObserver.start() } catch {}
+            // 松手才写文档（一次）；自由定位只写 free 字段（第 21 批）
+            if (lastPatch) editorStore.setActiveSectionBox(isFree ? { free: lastPatch.free } : lastPatch, { noUndo: true })
+            // ⚠️ 这次写入离"拖拽开始时压的快照"已经几百毫秒了，早出了 pushUndo 的抑制窗口
+            // → 它引发的 docChanged 会被记成文字步 → Ctrl+Z 被路由到 Tiptap → 撤了个寂寞（第 7 批实测）。
+            if (editorStore.markBlockOp) editorStore.markBlockOp()
+            // 1) 重渲染（rebuildSections）后把选中重新锚到新 DOM：否则蓝框/手柄/“已选中”全消失
+            if (editorStore.reanchorSelection) editorStore.reanchorSelection()
+            // 2) 嵌套自适应：内层超界 → 外层长大 / 外层变小 → 内层缩小（用拖拽开始时捕获的目标）
+            // ⚠️ 必须等下一帧再量（第 7 批实测）：这里刚 clearPreview() 把预览的内联样式抹了，
+            // 而新尺寸要等 Vue 重渲染才落到 DOM → 同步量到的还是"改之前"的矩形 → 溢出恒为 0 → 传导从不触发。
+            requestAnimationFrame(() => {
+              const n = clampNested(editorStore, log, { path: targetPath, el: targetEl })
+              if (n > 0 && editorStore.reanchorSelection) editorStore.reanchorSelection()
+            })
+            if (editorStore.reanchorSelection) editorStore.reanchorSelection()
+            const b = editorStore.getActiveSectionBox && editorStore.getActiveSectionBox()
+            log('BLOCK_RESIZE_DRAG', { dir, w: b && b.w, h: b && b.h })
+            updateOverlayOnScroll()
+          },
+        })
+      }, true)
+    }
     
     // 找到 section 并选中（使用 fixed 定位，相对于视口）
     function selectSection(sectionEl) {
@@ -779,15 +1418,9 @@ const editor = useEditor({
       
       // 一次设置所有样式，避免被其他 CSS 覆盖
       // z-index 9996：低于右键菜单(9997/9998)，菜单打开时蓝框保持可见但被菜单盖住（不穿透）
-      overlay.setAttribute('style',
-        'position:fixed;pointer-events:none;z-index:9996;' +
-        'border:2px solid #1a73e8;border-radius:6px;' +
-        'display:block;' +
-        'top:' + (rect.top - 2) + 'px;' +
-        'left:' + (rect.left - 2) + 'px;' +
-        'width:' + (rect.width + 4) + 'px;' +
-        'height:' + (rect.height + 4) + 'px;'
-      )
+      // fixed 定位 → 用视口坐标（host 传 null）；旋转/镜像由 placeOverlay 跟随
+      placeOverlay(overlay, sectionEl, null, 'fixed', isTightFrame(sectionEl))
+      placeAabb(overlayAabb, sectionEl, null, 'fixed')
       
       // 同步选中态：以蓝框元素为准反推路径（嵌套 data-sg-path + 顶层 pos，双兑底），
       // 蓝框=路径=删除对象三者一致（否则嵌套积木（如左栏）会被解析成顶层 pos → 快捷键删整个布局）
@@ -842,30 +1475,35 @@ const editor = useEditor({
     let overlayRAF = null
     function updateOverlayOnScroll() {
       // 弹窗打开时保持隐藏（滚动事件可能由弹窗内的滚动冒泡触发，会把蓝框重新画出来）
-      if (anyModalOpen.value) { overlay.style.display = 'none'; return }
-      const domEl = editorStore.activeSectionDom
-      if (!domEl || !document.body.contains(domEl)) { overlay.style.display = 'none'; return }
+      if (anyModalOpen.value) { hideOverlays(); return }
+      // 锚点三级兜底：activeSectionDom → 按 data-sg-path 反查 → 按 pos 取 nodeDOM
+      // （activeSectionDom 为空/已脱离时，蓝框和手柄会整块消失）
+      let domEl = editorStore.activeSectionDom
+      if (!domEl || !document.body.contains(domEl)) {
+        const p = editorStore.activeSectionPath
+        if (p && p.length) {
+          const d = document.querySelector('.ProseMirror [data-sg-path="' + p.join('.') + '"]')
+          if (d) domEl = d.closest('section') || d
+        }
+      }
+      if ((!domEl || !document.body.contains(domEl)) && editorStore.activeSectionPos !== null && editorStore.activeSectionPos !== undefined) {
+        try {
+          const d = editor.view.nodeDOM(editorStore.activeSectionPos)
+          domEl = d ? (d.tagName === 'SECTION' ? d : (d.closest && d.closest('section'))) : null
+        } catch {}
+      }
+      if (!domEl || !document.body.contains(domEl)) { hideOverlays(); return }
+      // 尺寸工具打开时显示 8 个缩放手柄（手柄显隐由 CSS class 控制）
+      overlay.classList.toggle('sg-resize-on', !!editorStore.resizeMode)
+      const host = overlayHost && overlayHost !== document.body ? overlayHost : null
       if (overlayRAF) cancelAnimationFrame(overlayRAF)
       overlayRAF = requestAnimationFrame(() => {
         overlayRAF = null
-        const rect = domEl.getBoundingClientRect()
-        const host = overlayHost && overlayHost !== document.body ? overlayHost : null
-        let left = rect.left - 2
-        let top = rect.top - 2
-        if (host) {
-          const crect = host.getBoundingClientRect()
-          left = rect.left - crect.left + host.scrollLeft - 2
-          top = rect.top - crect.top + host.scrollTop - 2
-        }
-        overlay.setAttribute('style',
-          'position:absolute;pointer-events:none;z-index:9996;' +
-          'border:2px solid #1a73e8;border-radius:6px;' +
-          'display:block;' +
-          'top:' + top + 'px;' +
-          'left:' + left + 'px;' +
-          'width:' + (rect.width + 4) + 'px;' +
-          'height:' + (rect.height + 4) + 'px;'
-        )
+        // 蓝框跟随手柄一起转（第 19 批）：placeOverlay 会读积木的 transform，
+        // 按"未变换尺寸 + 同一份 transform + origin:center"摆框 → 框与积木像素级重合。
+        // 原来直接拿 getBoundingClientRect() 当 left/top/w/h：旋转后那是外接矩形 → 框比积木大且永远是正的。
+        placeOverlay(overlay, domEl, host, 'absolute', isTightFrame(domEl))
+        placeAabb(overlayAabb, domEl, host, 'absolute')
       })
     }
     
@@ -875,15 +1513,28 @@ const editor = useEditor({
     window.addEventListener('resize', onWinResize)
     // mouseup + click 双响应
     let lastClickTime = 0
+    // 选中锚点：记录"按下时"命中的积木。首次点击聚焦编辑器会带出上方上下文工具条 →
+    // 画布整体下移 32px → mouseup/click 的坐标落到相邻积木上，若不锚定就会被选成邻块
+    // （实测 2026-10-21：打开文章点第 2 个积木，蓝框/面板/Ctrl+X 全作用在第 1 个上）
+    let downSectionEl = null
+    let downSectionAt = 0
     function onSectionPointer(e) {
       const now = Date.now()
       if (now - lastClickTime < 50) return  // 防重复
       lastClickTime = now
+      // 刚结束一次拖拽（缩放手柄/拖动层）后的这一下 mouseup/click 不算“点选”
+      // 否则拖得远时光标不在手柄上 → 松手那一瞬会改选中到光标下的层，再自己跳回来（用户 2026-09-13 报）
+      if (window.__sgDragJustEndedAt && Date.now() - window.__sgDragJustEndedAt < 300) return
+      // 点在蓝框 / 缩放手柄 / 工具条 / 浮动尺寸面板上 → 都不算“点空白”，不要清选中
+      const t = e.target
+      if (t && t.closest && (t.closest('#section-overlay') || t.closest('.size-float') || t.closest('.ctx-bar'))) return
 
       // 积木内部编辑态（黑盒 .sg-edit）：点击可以切换选中对象，但必须精确命中嵌套层
       // （编辑框内容带 data-sg-path，domToSectionPath 可解析）；命中顶层 wrapper/空白时不重选
       // （防止编辑态点空白把选中兑底成顶层 → 之后调尺寸作用顶层 → 整个布局缩小）
-      const section = findSectionFromEvent(e)
+      const section = (downSectionEl && Date.now() - downSectionAt < 800 && document.body.contains(downSectionEl))
+        ? downSectionEl
+        : findSectionFromEvent(e)
       if (section) {
         if (isBlockEditing()) {
           const rel = section.getAttribute && section.getAttribute('data-sg-path')
@@ -891,13 +1542,19 @@ const editor = useEditor({
         }
         selectSection(section)
       } else {
-        overlay.style.display = 'none'
+        // 尺寸工具开着的时候不因“点空白”丢选中（用户 2026-09-13：只有关闭尺寸面板才结束调整）
+        if (editorStore.resizeMode) { updateOverlayOnScroll(); return }
+        hideOverlays()
         editorStore.activeSectionDom = null
         editorStore.activeSectionPos = null
         editorStore.activeSectionPath = null  // 点击空白也清除嵌套选中
       }
     }
     
+    editor.view.dom.addEventListener('mousedown', (e) => {
+      downSectionEl = findSectionFromEvent(e)
+      downSectionAt = Date.now()
+    }, true)
     editor.view.dom.addEventListener('mouseup', onSectionPointer, true)
     editor.view.dom.addEventListener('click', onSectionPointer, true)
     // 图片占位图/图片：双击 → 跳图库选图替换（capture 先于 NodeView 的 dblclick 编辑模式）
@@ -909,11 +1566,13 @@ const editor = useEditor({
     overlayTimer = setInterval(() => {
       syncFitHide()
       // 弹窗打开时保持蓝框隐藏（否则定时器会把它重新显示出来盖住弹窗）
-      if (anyModalOpen.value) { overlay.style.display = 'none'; return }
+      if (anyModalOpen.value) { hideOverlays(); return }
       // 编辑态：编辑框内容带 data-sg-path（enterEdit 用 serializeSectionDataWithPath），
       // 蓝框按嵌套路径直接定位（框左栏就一直是左栏，不跳变）；onSectionPointer 已跳过编辑态点击重选
       const domEl = editorStore.activeSectionDom
-      if (!domEl) { overlay.style.display = 'none'; return }
+      // 尺寸工具开着：嵌套块重渲染期间不因“找不到元素”把选中清掉（用户要求：只有关闭面板才结束调整）
+      if (!domEl && editorStore.resizeMode) return
+      if (!domEl) { hideOverlays(); return }
       
       if (!document.body.contains(domEl)) {
         const pos = editorStore.activeSectionPos
@@ -933,6 +1592,9 @@ const editor = useEditor({
                 return
               }
             } catch {}
+            // 嵌套块重渲染的那一两帧：找不到就“本 tick 不处理”，
+            // 绝不能退化成整个顶层（否则蓝框会闪到最外层再跳回 —— 用户 2026-09-13 报“一跳一跳”）
+            return
           }
           // 兜底：按顶层 pos 找回
           try {
@@ -945,34 +1607,21 @@ const editor = useEditor({
         }
         editorStore.activeSectionDom = null
         editorStore.activeSectionPos = null
-        overlay.style.display = 'none'
+        hideOverlays()
         return
       }
       updateOverlay(domEl)
     }, 200)
     
     function updateOverlay(sectionEl) {
-      if (!sectionEl) { overlay.style.display = 'none'; return }
+      if (!sectionEl) { hideOverlays(); return }
       const rect = sectionEl.getBoundingClientRect()
       if (rect.width === 0 || rect.height === 0) return
       // 蓝框在滚动容器内（absolute）：坐标 = 元素视口位置 - 容器视口位置 + 滚动偏移
+      // 旋转/镜像由 placeOverlay 统一处理（读积木的 transform，框跟着一起转）
       const host = overlayHost && overlayHost !== document.body ? overlayHost : null
-      let left = rect.left - 2
-      let top = rect.top - 2
-      if (host) {
-        const crect = host.getBoundingClientRect()
-        left = rect.left - crect.left + host.scrollLeft - 2
-        top = rect.top - crect.top + host.scrollTop - 2
-      }
-      overlay.setAttribute('style',
-        'position:absolute;pointer-events:none;z-index:9996;' +
-        'border:2px solid #1a73e8;border-radius:6px;' +
-        'display:block;' +
-        'top:' + top + 'px;' +
-        'left:' + left + 'px;' +
-        'width:' + (rect.width + 4) + 'px;' +
-        'height:' + (rect.height + 4) + 'px;'
-      )
+      placeOverlay(overlay, sectionEl, host, 'absolute', isTightFrame(sectionEl))
+      placeAabb(overlayAabb, sectionEl, host, 'absolute')
     }
     
     // 监听 scroll/resize（由 onWinScroll/onWinResize 统一处理并清理；这里不再重复注册匿名监听）
@@ -981,10 +1630,32 @@ const editor = useEditor({
     updateCharCount(editor)
     syncFitHide()
   },
+  onSelectionUpdate: ({ editor }) => {
+    // 文本上下文 = 存在文本选区（拖选/光标落在文字里）；
+    // 但若整块被选中的 NodeSelection（选中整个 section 节点）不当作"文字编辑"，仍算积木选中
+    const sel = editor.state.selection
+    const nodeSelOnSection = !!(sel.node && sel.node.type && sel.node.type.name === 'section')
+    textSelected.value = !sel.empty && !nodeSelOnSection
+  },
 })
 
 // 组件插入
 // 积木工具栏插入（组件统一作为原子积木节点插入，内部 HTML 不经过 PM 解析）
+// 图层增强 D5：复制 / 剪切 / 粘贴积木（按钮版，等价于 Ctrl+C/X/V，走内部剪贴板兜底）
+async function copyBlock() {
+  const ok = await editorStore.copyActiveBlock()
+  if (!ok) message.warning('请先选中一个积木')
+}
+function cutBlock() {
+  const ok = editorStore.cutActiveBlock()
+  if (!ok) message.warning('请先选中一个积木')
+}
+function pasteBlock() {
+  const cb = editorStore.getClipboardBlock()
+  if (!cb) { message.warning('剪贴板里没有可粘贴的积木'); return }
+  insertSectionNode(serializeSectionData(cb), 'Paste')
+}
+
 function insertSectionNode(html, srcLabel = '') {
   const ed = editor.value
   if (!ed) return null
@@ -1556,8 +2227,9 @@ const anyModalOpen = computed(() =>
 watch(anyModalOpen, (open) => {
   if (open && overlayEl) overlayEl.style.display = 'none'
 })
-const wxAppid = ref(localStorage.getItem('wx_appid') || '')
-const wxSecret = ref(localStorage.getItem('wx_secret') || '')
+// P4：公众号凭证走 userSettings 镜像（data/user_settings.json，secret 后端混淆落盘；换电脑不丢）
+const wxAppid = ref(userSettings.getSync('wx_appid', '') || '')
+const wxSecret = ref(userSettings.getSync('wx_secret', '') || '')
 const wxDigest = ref('')
 const wxOpenComment = ref(false)
 const wxFansOnly = ref(false)
@@ -1572,7 +2244,7 @@ function refreshOpLogCount() {
 
 function exportOpLog() {
   downloadLog()
-  message.success('📋 日志已导出（txt 文件）')
+  message.success('日志已导出（txt 文件）')
 }
 
 onMounted(() => {
@@ -1633,6 +2305,7 @@ async function loadArticles() {
   try {
     const r = await axios.get('/api/articles')
     articles.value = r.data
+    loadFolders()          // 文件夹和文章一起刷（不 await：文件夹接口挂了也不该卡住文章列表）
     // 支持 ?open=<id>：模板库新建文章后跳回编辑器直接打开
     const q = new URLSearchParams(location.search).get('open')
     if (q && /^\d+$/.test(q)) {
@@ -1641,7 +2314,7 @@ async function loadArticles() {
       history.replaceState(null, '', '/')
     }
   } catch (e) {
-    message.warning('⚠️ 无法连接后端，请确认后端已启动（uvicorn main:app --reload --port 8000）')
+    message.warning('无法连接后端，请确认后端已启动（uvicorn main:app --reload --port 8000）')
   }
 }
 
@@ -1664,8 +2337,14 @@ async function newArticle() {
     refreshOpLogCount()
     log('ARTICLE_NEW', { id: r.data.id })
     message.success('新建成功')
+    // 自动聚焦标题框并全选 —— 新建出来的都叫「未命名」，不马上改名就会堆一堆分不清的。
+    // （和文件夹改名同一个道理：全选后直接打字是替换，不是追加）
+    nextTick(() => {
+      const el = document.querySelector('.cs-meta-title input')
+      if (el) { el.focus(); el.select() }
+    })
   } catch (e) {
-    message.error('新建失败：后端未运行')
+    message.error(describeApiError(e, '新建'))
   }
 }
 
@@ -1673,6 +2352,7 @@ const menuArticle = ref(null)
 
 function showArticleMenu(e, a) {
   menuArticle.value = a
+  folderMenu.value = null
   // 点击其他地方关闭菜单
   setTimeout(() => {
     document.addEventListener('click', closeMenu, { once: true })
@@ -1681,6 +2361,7 @@ function showArticleMenu(e, a) {
 
 function closeMenu() {
   menuArticle.value = null
+  folderMenu.value = null
 }
 
 async function deleteArticleById(id) {
@@ -1773,8 +2454,11 @@ async function saveArticle() {
     cleanupTrailingEmptyParagraphs()
     // 兜底：清理所有空段落（<p></p>），无论来自 PM 节点还是积木内部 html
     const html = getHtml().replace(/<p>\s*<\/p>/g, '')
+    // 标题兜底：清空标题保存会让列表里出现一行空白，认不出是哪篇
+    const titleToSave = (articleTitle.value || '').trim() || '未命名'
+    if (titleToSave !== articleTitle.value) articleTitle.value = titleToSave
     await axios.put(`/api/articles/${currentId.value}`, {
-      title: articleTitle.value,
+      title: titleToSave,
       subtitle: articleSubtitle.value,
       content: html,
       author: articleAuthor.value,
@@ -1788,7 +2472,7 @@ async function saveArticle() {
     autosavedAt.value = new Date().toLocaleTimeString('zh-CN', { hour: '2-digit', minute: '2-digit', second: '2-digit' })
     log('ARTICLE_SAVE', { id: currentId.value, len: html.length })
   } catch (e) {
-    message.error('保存失败：后端未运行')
+    message.error(describeApiError(e, '保存'))
   }
 }
 
@@ -1860,7 +2544,7 @@ async function aiWrite() {
     showAiWrite.value = false
     message.success('文章生成完成')
   } catch (e) {
-    message.error('AI 生成失败：请检查后端是否运行')
+    message.error(describeApiError(e, 'AI 生成'))
   } finally {
     aiLoading.value = false
   }
@@ -1876,7 +2560,7 @@ async function copyHtml() {
     const formatted = await getClipboardHtml(getHtml(), articleTitle.value)
     await navigator.clipboard.writeText(formatted)
     log('COPY_HTML', { len: formatted.length })
-    message.success('✅ 已复制格式化 HTML 到剪贴板')
+    message.success('已复制格式化 HTML 到剪贴板')
   } catch {
     // 回退：直接复制原始 HTML
     try {
@@ -1939,12 +2623,12 @@ async function importToWechat() {
       only_fans_can_comment: (wxOpenComment.value && wxFansOnly.value) ? 1 : 0,
     })
 
-    // 保存凭证到本地
-    localStorage.setItem('wx_appid', wxAppid.value)
-    localStorage.setItem('wx_secret', wxSecret.value)
+    // 保存凭证到本地（userSettings 镜像到 data/user_settings.json）
+    userSettings.set('wx_appid', wxAppid.value)
+    userSettings.set('wx_secret', wxSecret.value)
 
     log('IMPORT_WECHAT', { title: articleTitle.value, media_id: resp.data.media_id })
-    message.success(`✅ 导入成功！media_id: ${resp.data.media_id}`)
+    message.success(`导入成功！media_id: ${resp.data.media_id}`)
     showWechatModal.value = false
   } catch (e) {
     const detail = e.response?.data?.detail || e.message
@@ -1956,6 +2640,235 @@ async function importToWechat() {
 </script>
 
 <style>
+/* ============================================================
+   左栏文章列表（T4：从 inline style 统一到 class）
+   原来每项都是 inline style，和 LayersPanel 是两套视觉语言：
+   无 hover 反馈、选中态只有一个淡蓝底、标题与日期挤在一起。
+   ============================================================ */
+.art-list-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-size: 11px;
+  color: #999;
+  letter-spacing: .3px;
+  padding: 0 2px 6px;
+}
+.art-count {
+  font-size: 10px;
+  color: #bbb;
+  background: #f0f1f2;
+  border-radius: 8px;
+  padding: 1px 6px;
+  min-width: 16px;
+  text-align: center;
+}
+/* 新建文章 + 新建文件夹：主操作占满，次操作收成图标按钮 */
+.art-actions {
+  display: flex;
+  gap: 6px;
+  align-items: center;
+  margin-bottom: 10px;
+}
+.art-iconbtn {
+  width: 30px;
+  height: 30px;
+  flex-shrink: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: #fff;
+  border: 1px solid #dcdcdc;
+  border-radius: 6px;
+  cursor: pointer;
+  color: #666;
+  padding: 0;
+  transition: border-color .12s, color .12s, background .12s;
+}
+.art-iconbtn:hover {
+  border-color: #1a73e8;
+  color: #1a73e8;
+  background: #f5f9ff;
+}
+
+/* 树行通用（文件夹行 / 文章行共用；左内边距由 :style 按 depth 注入） */
+.art-row {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  padding: 6px 8px;
+  margin: 1px 0;
+  border-radius: 5px;
+  cursor: pointer;
+  position: relative;
+  transition: background .12s;
+}
+.art-row:hover {
+  background: #f5f6f7;
+}
+/* 拖文章悬在文件夹上时的落点高亮 */
+.art-row.drag-over {
+  background: #e8f0fe;
+  box-shadow: inset 0 0 0 1.5px #1a73e8;
+}
+
+/* 文件夹行 */
+.art-caret {
+  color: #b8b8b8;
+  flex-shrink: 0;
+}
+.art-folder-ico {
+  color: #8fa8c8;
+  flex-shrink: 0;
+}
+.art-folder-name {
+  flex: 1;
+  min-width: 0;
+  font-size: 12.5px;
+  color: #444;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.art-folder-count {
+  font-size: 10px;
+  color: #b0b0b0;
+  background: #f0f1f2;
+  border-radius: 8px;
+  padding: 0 5px;
+  flex-shrink: 0;
+}
+/* 内联改名 */
+.art-rename {
+  flex: 1;
+  min-width: 0;
+  font-size: 12.5px;
+  font-family: inherit;
+  padding: 2px 5px;
+  border: 1px solid #1a73e8;
+  border-radius: 4px;
+  outline: none;
+  color: #333;
+}
+
+/* 右键菜单（文件夹 / 文章共用） */
+.art-menu {
+  position: absolute;
+  top: 100%;
+  right: 4px;
+  background: #fff;
+  border: 1px solid #e0e0e0;
+  border-radius: 8px;
+  box-shadow: 0 4px 16px rgba(0, 0, 0, .12);
+  z-index: 999;
+  padding: 4px 0;
+  min-width: 140px;
+  max-width: 220px;
+}
+.art-menu-label {
+  font-size: 11px;
+  color: #aaa;
+  padding: 4px 14px 2px;
+}
+.art-menu-scroll {
+  max-height: 200px;
+  overflow-y: auto;
+}
+.art-menu-item {
+  padding: 6px 14px;
+  font-size: 13px;
+  cursor: pointer;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  color: #333;
+}
+.art-menu-item:hover {
+  background: #f5f6f7;
+}
+.art-menu-item.disabled {
+  color: #c8c8c8;
+  cursor: default;
+}
+.art-menu-item.disabled:hover {
+  background: transparent;
+}
+.art-menu-danger:hover {
+  background: #fce4ec;
+  color: #d32f2f;
+}
+.art-menu-sep {
+  height: 1px;
+  background: #f0f0f0;
+  margin: 4px 0;
+}
+.art-menu-empty {
+  font-size: 12px;
+  color: #bbb;
+  padding: 6px 14px;
+}
+
+.art-item {
+  cursor: pointer;
+}
+.art-item.active {
+  background: #e8f0fe;
+}
+/* 选中态左侧竖条：比"只有淡蓝底"更明确 */
+.art-item.active::before {
+  content: '';
+  position: absolute;
+  left: 0;
+  top: 6px;
+  bottom: 6px;
+  width: 3px;
+  border-radius: 0 2px 2px 0;
+  background: #1a73e8;
+}
+.art-item-title {
+  font-size: 13px;
+  font-weight: 500;
+  color: #333;
+  line-height: 1.45;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.art-item.active .art-item-title {
+  color: #1558c0;
+}
+.art-item-date {
+  font-size: 11px;
+  color: #a0a0a0;
+  margin-top: 1px;
+}
+/* 空状态（T6）：图标 + 一句操作指引，不留白板 */
+.art-empty {
+  text-align: center;
+  padding: 28px 12px 20px;
+  color: #c0c0c0;
+}
+.art-empty-t {
+  font-size: 13px;
+  color: #888;
+  margin-top: 8px;
+}
+.art-empty-d {
+  font-size: 11px;
+  color: #aaa;
+  margin-top: 4px;
+  line-height: 1.6;
+}
+.art-foot {
+  font-size: 11px;
+  color: #c0c0c0;
+  margin-top: 16px;
+  padding-top: 10px;
+  border-top: 1px solid #f0f0f0;
+  text-align: center;
+  line-height: 1.6;
+}
+
 /* 右侧面板竖排分类标签 */
 .rp-vtab {
   display: flex;
@@ -2059,7 +2972,7 @@ async function importToWechat() {
   outline-offset: 1px;
 }
 .show-frames .ProseMirror section::before {
-  content: "📐 section";
+  content: "section";
   position: absolute;
   top: -16px;
   left: 4px;

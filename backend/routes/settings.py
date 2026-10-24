@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-"""设置接口：运行时配置（存 backend/settings.json）
+"""设置接口：运行时配置（P1 起存 data/settings.json，升级永不触碰）
 - 密钥类字段（deepseek_key / siliconflow_key / models[].api_key）落盘前简单混淆，
   读取时解密（非绝对安全，防直接肉眼可见；分发版不携带任何真实 Key）
 - 结构：
@@ -13,9 +13,13 @@ from pathlib import Path
 from fastapi import APIRouter
 from pydantic import BaseModel
 
+from config import DATA_DIR
+
 router = APIRouter(prefix="/api/settings", tags=["设置"])
 
-SETTINGS_FILE = Path(__file__).parent.parent / "settings.json"
+# P1 数据分家：settings.json 是用户数据（含 Key），迁至 data/（升级永不触碰）；
+# 旧位置 backend/settings.json 由 migrate_data.py 首次启动自动搬迁。
+SETTINGS_FILE = DATA_DIR / "settings.json"
 
 DEFAULT_SETTINGS = {
     "deepseek_key": "",

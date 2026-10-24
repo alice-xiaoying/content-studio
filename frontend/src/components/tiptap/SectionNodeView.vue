@@ -2,7 +2,7 @@
   <node-view-wrapper
     as="section"
     class="sg-block"
-    :class="{ 'sg-block-editing': editing, 'sg-block-selected': isStoreSelected, 'sg-dragging': dragging }"
+    :class="{ 'sg-block-editing': editing, 'sg-block-selected': isStoreSelected, 'sg-dragging': dragging, 'sg-block-hidden': blockMeta.hidden, 'sg-block-locked': blockMeta.locked }"
     :style="nodeStyle"
     :data-box="dataBoxAttr"
     @mousedown.prevent.stop="onMouseDown"
@@ -10,8 +10,12 @@
     @click="onClickAnim"
     @mouseenter="onAnimEnter"
     @mouseleave="onAnimLeave"
-    @dblclick.stop="enterEdit"
+    @dblclick.stop="enterEdit($event)"
   >
+    <!-- 图层增强徽标：锁定 / 隐藏（隐藏时整个块 display:none，这里仅给锁定的块一个可见提示） -->
+    <div v-if="blockMeta.locked && !blockMeta.hidden" class="sg-block-badge" title="已锁定（不可选中/拖动）">
+      <SgIcon name="lock" :size="12" />
+    </div>
     <!-- 编辑模式：就地 contenteditable（atom 黑盒，PM 不会同步内部 DOM） -->
     <div
       v-if="editing"
@@ -30,7 +34,7 @@
       @copy.stop
       @drop.prevent.stop
       @dragstart.prevent.stop
-      @input.stop
+      @input.stop="onEditInput"
       @beforeinput.stop
     ></div>
     <!-- 显示模式：原样渲染内部 HTML + 嵌套子积木 -->
@@ -41,11 +45,13 @@
 <script setup>
 import { ref, computed, nextTick, watch, onBeforeUnmount } from 'vue'
 import { NodeViewWrapper } from '@tiptap/vue-3'
-import { parseSectionFragment, serializeSectionData, serializeSectionDataWithPath, collectSectionTree, mergeBoxStyle, parseChildrenAttr, parseBox, parseAnimAttr } from './sectionTree.js'
-import { animToCss, animToStyleBlock, sceneToHtml, svgboardToHtml, scratchToSvg, pptboardToHtml } from '../animPresets.js'
+import { parseSectionFragment, serializeSectionData, serializeSectionDataWithPath, collectSectionTree, parseChildrenAttr, parseBox, parseAnimAttr, parseMetaAttr, blockStyleString } from './sectionTree.js'
+import { animToStyleBlock, sceneToHtml, svgboardToHtml, scratchToSvg, pptboardToHtml } from '../animPresets.js'
 import { useEditorStore } from '../../stores/editor'
 import { log } from '../../utils/opLog.js'
+import { feel, feelNum, FEEL_DEFAULTS } from '../../utils/feel.js'
 import { setBlockEditing } from '../../utils/inlineEdit.js'
+import SgIcon from '../SgIcon.vue'
 
 defineOptions({ inheritAttrs: false })
 
@@ -58,6 +64,14 @@ const props = defineProps({
 
 const store = useEditorStore()
 const editing = ref(false)
+// 正在编辑的积木路径（null = 当前顶层积木本身）。双击落在嵌套积木上时，
+// 只编辑**那个**积木——否则事件冒泡到顶层 NodeView，会把整个两栏容器一起塞进编辑框，
+// 光标再 collapse 到末尾就落进了右栏（用户报"想编左栏却退回另外一个框里"）。
+const editPath = ref(null)
+// 进入编辑态后的"抢焦保护窗口"：浏览器双击会执行"选词"默认行为，把焦点拉回编辑器本体
+// （实测 58ms focusin → 60ms focusout → 61ms 焦点回到 .ProseMirror），
+// 窗口内的 blur 一律不当真（不退出编辑态），并补焦一次。
+let editingFocusUntil = 0
 const editEl = ref(null)
 const isStoreSelected = ref(false)
 
@@ -100,24 +114,14 @@ const viewHtml = computed(() => {
 // 外层 section 的 style（含 display:flex 等布局关键样式 + 尺寸锁定 box），必须渲染到 DOM 上
 // 传 children 供 box 自动垂直居中安全判定（布局容器不居中）
 // 动画：auto/loop/delay 直接注入内联 animation（独立属性，微信兼容）
-// ⚠️ attrs.box 是 JSON 字符串，必须先 parseBox 再 merge（漏了会导致 box 尺寸/边距不渲染）
+// ⚠️ 合成口径统一走 blockStyleString（store 的 DOM 兜底同步也用它，两边绝不漂移）
 const nodeStyle = computed(() => {
-  const base = mergeBoxStyle(props.node.attrs.style, parseBox(props.node.attrs.box), {
+  const out = blockStyleString({
+    style: props.node.attrs.style,
+    box: props.node.attrs.box,
     children: parseChildrenAttr(props.node.attrs.children),
-  }) || ''
-  const anim = parseAnimAttr(props.node.attrs.anim)
-  const animCss = anim ? animToCss(anim) : null
-  let out = base
-  if (animCss) {
-    // auto/loop/delay：内联 animation（独立属性，微信兼容）；click/hover 由 class 规则驱动
-    if (anim.trigger !== 'click' && anim.trigger !== 'hover' && animCss.animCss) {
-      out = out ? `${out};${animCss.animCss}` : animCss.animCss
-    }
-    // 预设附加样式（打字效果的 overflow/white-space）始终内联
-    if (animCss.extraCss) {
-      out = out ? `${out};${animCss.extraCss}` : animCss.extraCss
-    }
-  }
+    anim: props.node.attrs.anim,
+  })
   return out || undefined
 })
 
@@ -126,6 +130,9 @@ const dataBoxAttr = computed(() => {
   const b = parseBox(props.node.attrs.box)
   return b ? JSON.stringify(b) : undefined
 })
+
+// 图层元数据（v3.1 D1/D2/D3）：hidden/locked/name
+const blockMeta = computed(() => parseMetaAttr(props.node.attrs.meta) || {})
 
 function myPos() {
   try {
@@ -136,9 +143,31 @@ function myPos() {
   }
 }
 
+/**
+ * 点击时按 DOM 反查顶层积木的 PM 位置。
+ * 背景（2026-10-21 实测）：刚打开文章后的**第一次点击**会把选中落在"上一个积木"上——
+ * 点第 2 个 → 蓝框、图层面板、Ctrl+X/Delete 全部作用在第 1 个上（诊断探针 D6/D8/D9）。
+ * 根因是 props.getPos() 在首帧返回的位置滞后；以"点到的 DOM"为准就不受它影响，
+ * 且与蓝框/快捷键既有口径（domToSectionPath：框什么就操作什么）一致。
+ * 取不到（异常情况）时返回 null，调用方回退 myPos()。
+ */
+function clickTopPos(e) {
+  try {
+    const ed = props.editor
+    const el = e && (e.currentTarget || e.target)
+    if (!ed || !ed.view || !el || !el.tagName) return null
+    const p = ed.view.posAtDOM(el, 0)
+    if (typeof p !== 'number') return null
+    const node = ed.state.doc.nodeAt(p)
+    return node && node.type.name === 'section' ? p : null
+  } catch {
+    return null
+  }
+}
+
 // 当前积木在文档顶层的索引（供嵌套路径拼接）
-function myTopIndex() {
-  const pos = myPos()
+function myTopIndex(posOverride) {
+  const pos = posOverride !== undefined && posOverride !== null ? posOverride : myPos()
   if (pos === null) return 0
   try {
     const tree = collectSectionTree(props.editor)
@@ -175,24 +204,57 @@ function onAnimLeave(e) {
 }
 
 function onMouseDown(e) {
-  // 长按拖拽计时（350ms）——单击/双击不受影响
+  // 锁定（D2）：不响应点击选中 / 不进入拖拽，避免拖拽误伤
+  if (blockMeta.value.locked) {
+    e.preventDefault()
+    e.stopPropagation()
+    return
+  }
+  // 拖拽激活：手感沙盒可调（/feel）——「移动即拖」（默认，过阈值就拖）或「长按后拖」
   dragStartX = e.clientX
   dragStartY = e.clientY
   clearTimeout(dragTimer)
+  clearPreMove()
   document.removeEventListener('mouseup', onGlobalMouseUp)
   document.addEventListener('mouseup', onGlobalMouseUp) // 全局兜底：任何位置松开都取消计时
   window.removeEventListener('blur', onWindowBlur)
   window.addEventListener('blur', onWindowBlur)
-  dragTimer = setTimeout(() => {
+  const activate = () => {
+    // 尺寸工具（顶栏 📐 尺寸）开着时：不做“拖动移动/嵌套拖拽”
+    // 否则在积木边框附近按住稍一移动就变成拖积木 → 闪一下嵌套目标再跳回（用户 2026-09-13 报）
+    if (store.resizeMode) return
     const path = getActivePathForDrag()
     if (!path) return
-    dragState = { sourcePath: path, startX: e.clientX, startY: e.clientY, moved: false }
+    // 自由定位积木（第 21 批）：拖动 = 直接改 box.free.x/y，不走流式重排。
+    // 拖拽开始时把 free 参数抓下来当基线（松手时的写入以它为基准 + 位移）。
+    let freeBox = null
+    try {
+      const b = store.getBoxByPath ? store.getBoxByPath(path) : null
+      if (b && b.mode === 'free') freeBox = b.free || null
+    } catch {}
+    dragState = { sourcePath: path, startX: e.clientX, startY: e.clientY, moved: false, free: freeBox, obsStopped: false }
     dragging.value = true
     window._editorDragTarget = null
     document.addEventListener('mousemove', onDragMove)
     document.addEventListener('mouseup', onDragUp)
-    log('EDITOR_DRAG_START', { from: path.join('.') })
-  }, 350)
+    log('EDITOR_DRAG_START', { from: path.join('.'), mode: feel.dragMode })
+  }
+  if (store.resizeMode) {
+    // 尺寸工具开着：不装拖动监听（下面的点击选中逻辑照旧生效）
+    dragTimer = null
+  } else if (feel.dragMode === 'longpress') {
+    dragTimer = setTimeout(activate, feelNum('longPressMs', FEEL_DEFAULTS.longPressMs))
+  } else {
+    // 移动即拖：位移超过阈值立即激活（不用等长按；单击/双击仍不受影响）
+    const th = feelNum('dragThresholdPx', FEEL_DEFAULTS.dragThresholdPx)
+    dragTimer = null
+    preMoveHandler = (ev) => {
+      if (Math.hypot(ev.clientX - dragStartX, ev.clientY - dragStartY) < th) return
+      clearPreMove()
+      activate()
+    }
+    document.addEventListener('mousemove', preMoveHandler)
+  }
 
   // 1) 点击到嵌套积木（v-html 里的 section 带 data-sg-path）→ 精确选中嵌套积木（所见即所得：点到哪层选哪层）
   let el = e.target
@@ -201,9 +263,10 @@ function onMouseDown(e) {
       const p = el.getAttribute && el.getAttribute('data-sg-path')
       if (p) {
         const rel = p.split('.').map(Number)
-        const fullPath = [myTopIndex(), ...rel]
+        const topPos = clickTopPos(e) ?? myPos()
+        const fullPath = [myTopIndex(topPos), ...rel]
         store.activeSectionPath = fullPath
-        store.activeSectionPos = myPos()
+        store.activeSectionPos = topPos
         log('BLOCK_CLICK', { path: fullPath.join('.'), nested: true })
         focusEditor()
         return
@@ -213,7 +276,7 @@ function onMouseDown(e) {
     el = el.parentElement
   }
   // 2) 顶层积木
-  const pos = myPos()
+  const pos = clickTopPos(e) ?? myPos()
   if (pos !== null) {
     store.activeSectionPos = pos
     store.activeSectionPath = null
@@ -235,17 +298,28 @@ let dragTimer = null
 let dragState = null
 let dragStartX = 0
 let dragStartY = 0
+// 「移动即拖」模式下的前置监听（位移过阈值才真正进入拖拽）
+let preMoveHandler = null
+function clearPreMove() {
+  if (preMoveHandler) {
+    document.removeEventListener('mousemove', preMoveHandler)
+    preMoveHandler = null
+  }
+}
 
 // 全局 mouseup 兜底：无论在哪松开都取消长按计时（防止 mousedown 在积木上、mouseup 在别处/丢失 →
 // 350ms 计时器残留 → 之后随便动鼠标就触发拖拽的“粘连”）
 function onGlobalMouseUp() {
   clearTimeout(dragTimer)
+  clearPreMove()
   document.removeEventListener('mouseup', onGlobalMouseUp)
 }
 // window blur 兜底：窗口失焦时彻底取消拖拽（清监听，防粘连）
 function onWindowBlur() {
   clearTimeout(dragTimer)
+  clearPreMove()
   if (dragState) {
+    clearFreePreview(dragState)
     dragState = null
     window._editorDragTarget = null
     hideDragLine()
@@ -253,6 +327,23 @@ function onWindowBlur() {
     document.removeEventListener('mouseup', onDragUp)
     dragging.value = false
   }
+}
+
+// 自由定位拖拽的预览清理（第 21 批）：抹掉内联 left/top + 恢复 PM 的 DOM 观察器。
+// 预览是直接改 DOM 的，不清掉的话重渲染后旧的 left/top 会盖住新写的值（Vue 只清自己设过的属性）。
+function clearFreePreview(ds) {
+  if (!ds || !ds.free) return
+  try {
+    const el = store.resolveSectionDomByPath ? store.resolveSectionDomByPath(ds.sourcePath) : null
+    if (el) { el.style.left = ''; el.style.top = '' }
+  } catch {}
+  try {
+    if (ds.obsStopped && props.editor && !props.editor.isDestroyed
+        && props.editor.view && props.editor.view.domObserver) {
+      props.editor.view.domObserver.start()
+    }
+  } catch {}
+  ds.obsStopped = false
 }
 // Esc：取消进行中的拖拽（含长按计时阶段）→ 回到起点、不提交、不留撤销步
 function onDragCancelKey(e) {
@@ -265,6 +356,7 @@ function onDragCancelKey(e) {
   document.removeEventListener('mousemove', onDragMove)
   document.removeEventListener('mouseup', onDragUp)
   window.removeEventListener('blur', onWindowBlur)
+  clearFreePreview(dragState)
   dragState = null
   window._editorDragTarget = null
   hideDragLine()
@@ -400,11 +492,36 @@ function onDragMove(e) {
   if (!dragState) return
   // 位移阈值：长按激活后需移动 > 6px 才算真正拖动（防“按住没动、之后微动”误拖/粘连）
   if (!dragState.moved) {
-    if (Math.abs(e.clientX - dragState.startX) < 6 && Math.abs(e.clientY - dragState.startY) < 6) {
+    const th = Math.max(2, feelNum('dragThresholdPx', FEEL_DEFAULTS.dragThresholdPx))
+    if (Math.abs(e.clientX - dragState.startX) < th && Math.abs(e.clientY - dragState.startY) < th) {
       hideDragLine()
       return
     }
     dragState.moved = true
+  }
+  // ── 自由定位拖拽（第 21 批）：只改 left/top 预览，不找流式落点、不显示插入线 ──
+  if (dragState.free) {
+    const dx = e.clientX - dragState.startX
+    const dy = e.clientY - dragState.startY
+    const el = store.resolveSectionDomByPath ? store.resolveSectionDomByPath(dragState.sourcePath) : null
+    if (el) {
+      // 直接改 DOM 做预览要停掉 PM 的 DOM 观察器，否则 PM 发现"DOM 和它的状态不一致"
+      // 会把预览改回去（与画布缩放手柄同一套，见 Editor.vue _sgResizeHandled）
+      if (!dragState.obsStopped) {
+        try {
+          if (props.editor && !props.editor.isDestroyed && props.editor.view && props.editor.view.domObserver) {
+            props.editor.view.domObserver.stop()
+            dragState.obsStopped = true
+          }
+        } catch {}
+      }
+      const f = dragState.free
+      el.style.left = Math.round((Number(f.x) || 0) + dx) + 'px'
+      el.style.top = Math.round((Number(f.y) || 0) + dy) + 'px'
+    }
+    window._editorDragTarget = null
+    hideDragLine()
+    return
   }
   const t = findDragTarget(e)
   window._editorDragTarget = t
@@ -414,21 +531,47 @@ function onDragMove(e) {
 
 function onDragUp(e) {
   clearTimeout(dragTimer)
+  clearPreMove()
   document.removeEventListener('mouseup', onGlobalMouseUp)
   window.removeEventListener('blur', onWindowBlur)
   if (dragState) {
     const t = window._editorDragTarget
     let ok = false
-    if (t && t.path && t.path.join('.') !== dragState.sourcePath.join('.')) {
-      ok = store.moveBlockByPath(dragState.sourcePath, t.path, { asChild: !!t.asChild, before: t.before })
+    if (dragState.free) {
+      // ── 自由定位：松手把预览位移写回 box.free（一次写入 = 一步撤销）──
+      const f0 = dragState.free || {}
+      const cx = e && e.clientX != null ? e.clientX : dragState.startX
+      const cy = e && e.clientY != null ? e.clientY : dragState.startY
+      const dx = cx - dragState.startX
+      const dy = cy - dragState.startY
+      // 先抹预览内联样式再写文档：重渲染会带上正确值；不清的话旧 left/top 会闪一下
+      clearFreePreview(dragState)
+      if (dx !== 0 || dy !== 0) {
+        const next = {
+          ...f0,
+          x: Math.round((Number(f0.x) || 0) + dx),
+          y: Math.round((Number(f0.y) || 0) + dy),
+        }
+        ok = store.setBoxByPath(dragState.sourcePath, { free: next })
+        if (store.markBlockOp) store.markBlockOp()
+        if (store.reanchorSelection) store.reanchorSelection()
+      }
+      log('EDITOR_DRAG_END', {
+        from: dragState.sourcePath.join('.'),
+        free: true, dx, dy, ok,
+      })
+    } else {
+      if (t && t.path && t.path.join('.') !== dragState.sourcePath.join('.')) {
+        ok = store.moveBlockByPath(dragState.sourcePath, t.path, { asChild: !!t.asChild, before: t.before })
+      }
+      log('EDITOR_DRAG_END', {
+        from: dragState.sourcePath.join('.'),
+        to: t && t.path ? t.path.join('.') : null,
+        before: t ? t.before : null,
+        asChild: t ? !!t.asChild : null,
+        ok,
+      })
     }
-    log('EDITOR_DRAG_END', {
-      from: dragState.sourcePath.join('.'),
-      to: t && t.path ? t.path.join('.') : null,
-      before: t ? t.before : null,
-      asChild: t ? !!t.asChild : null,
-      ok,
-    })
     dragState = null
     window._editorDragTarget = null
     hideDragLine()
@@ -460,12 +603,15 @@ function onMouseUp(e) {
   }
 }
 
-function enterEdit() {
+function enterEdit(e) {
   if (editing.value) return
   editing.value = true
   setBlockEditing(true)
   store.setBlockEditingUi(true)
   log('EDIT_ENTER', { pos: myPos() })
+  // 记下双击的屏幕坐标：光标要落在双击处，而不是整块的末尾
+  const px = e && typeof e.clientX === 'number' ? e.clientX : null
+  const py = e && typeof e.clientY === 'number' ? e.clientY : null
   nextTick(() => {
     const el = editEl.value
     if (!el) return
@@ -477,15 +623,49 @@ function enterEdit() {
       if (!Array.isArray(children)) children = []
     } catch {}
     el.innerHTML = html + children.map((c, i) => serializeSectionDataWithPath(c, [i])).join('')
-    // preventScroll：黑盒聚焦不滚动（否则文章底部内容一点编辑框就往上跳）
-    el.focus({ preventScroll: true })
-    const range = document.createRange()
-    range.selectNodeContents(el)
-    range.collapse(false)
-    const sel = window.getSelection()
-    sel.removeAllRanges()
-    sel.addRange(range)
+    focusEditBox(el, px, py)
   })
+}
+
+/**
+ * 编辑框聚焦（双击进入编辑态后调用）
+ * ⚠️ 两个坑：① 原来一律 `collapse(false)` 到整块末尾 → 双击左栏，光标却落进右栏；
+ *   ② 浏览器双击默认"选词"会把焦点拉回编辑器本体 → 刚打开的编辑框立刻 blur 关闭。
+ * 对策：光标按双击坐标定位（取不到退回末尾）；进入编辑态开 300ms 抢焦窗口，
+ *   窗口内的 blur 不当真（保留编辑态），并补焦一次。
+ */
+function focusEditBox(el, px, py) {
+  const placeCaret = () => {
+    try {
+      let range = null
+      if (px !== null && document.caretRangeFromPoint) range = document.caretRangeFromPoint(px, py)
+      if (!range && px !== null && document.caretPositionFromPoint) {
+        const p = document.caretPositionFromPoint(px, py)
+        if (p) {
+          range = document.createRange()
+          range.setStart(p.offsetNode, p.offset)
+          range.collapse(true)
+        }
+      }
+      if (!range || !el.contains(range.startContainer)) {
+        range = document.createRange()
+        range.selectNodeContents(el)
+        range.collapse(false) // 取不到才退回"末尾"（原行为）
+      }
+      const sel = window.getSelection()
+      sel.removeAllRanges()
+      sel.addRange(range)
+    } catch {}
+  }
+  el.focus({ preventScroll: true })
+  placeCaret()
+  editingFocusUntil = Date.now() + 300
+  setTimeout(() => {
+    if (editing.value && document.activeElement !== el) {
+      el.focus({ preventScroll: true })
+      placeCaret()
+    }
+  }, 90)
 }
 
 function onEditKey(e) {
@@ -534,6 +714,11 @@ function onEditKey(e) {
   }
 }
 
+// 积木内部打字：标记为文本操作（供 Ctrl+Z 路由判断；黑盒 contenteditable 不产生 PM transaction）
+function onEditInput() {
+  if (store.markInnerTextOp) store.markInnerTextOp()
+}
+
 function saveEdit() {
   if (!editing.value) return
   // 点击格式面板/工具栏等编辑辅助区域 → 不退出编辑（mousedown capture 时已标记；
@@ -542,6 +727,16 @@ function saveEdit() {
   // 焦点由 restoreBlockSelection 在每次格式操作前按需恢复
   if (window._sgKeepEdit) {
     window._sgKeepEdit = false
+    return
+  }
+  // 刚进入编辑态的一瞬间会被浏览器"双击选词"的默认行为抢走焦点
+  // （实测：58ms focusin .sg-edit → 60ms focusout → 61ms 焦点回到 .ProseMirror）。
+  // 这不是用户意图 → 窗口内不退出编辑态，并补焦回去，否则编辑框一闪就关、打的字全丢。
+  if (Date.now() < editingFocusUntil) {
+    nextTick(() => {
+      const box = editEl.value
+      if (box && document.activeElement !== box) box.focus({ preventScroll: true })
+    })
     return
   }
   const el = editEl.value
@@ -608,6 +803,29 @@ onBeforeUnmount(() => {
 }
 .sg-view {
   display: contents;
+}
+/* 图层增强 D1：隐藏 → 整块从画布移除（仍可在图层面板管理/恢复） */
+.sg-block-hidden {
+  display: none !important;
+}
+/* 图层增强 D2：锁定 → 不响应画布上的点击/拖拽（解锁在图层面板操作） */
+.sg-block-locked {
+  pointer-events: none;
+}
+.sg-block-badge {
+  position: absolute;
+  top: 4px;
+  right: 4px;
+  z-index: 5;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 18px;
+  height: 18px;
+  border-radius: 4px;
+  background: rgba(26, 115, 232, 0.92);
+  color: #fff;
+  pointer-events: none;
 }
 .sg-fit-hide > * {
   display: none !important;

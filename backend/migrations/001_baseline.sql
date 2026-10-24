@@ -1,0 +1,10 @@
+-- 001 · 基线
+--
+-- 这个文件**故意什么都不做**。
+-- 它代表"本项目改用迁移链之前的状态"：7 张表由 SQLAlchemy 的 Base.metadata.create_all() 负责创建
+-- （articles / images / tags / templates / article_tags / image_tags / ai_generation_history）。
+--
+-- 它的存在只是为了给 schema_version 一个起点（当前版本 = 1），
+-- 这样以后 002、003… 的版本号能对得上，不用猜"这个库到底补过哪些列"。
+--
+-- ⚠️ 不要在 001 里补建表语句：全新库走 create_all，老库本来就有表，两边都会撞。

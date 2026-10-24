@@ -24,12 +24,25 @@ class ArticleUpdate(BaseModel):
     cover_image_id: int | None = None
     cover_media_id: str | None = None
     background: str | None = None
+    folder_id: int | None = None
     tags: list[str] | None = None
 
 
 @router.get("")
-def list_articles(db: Session = Depends(get_db)):
-    articles = db.query(Article).order_by(Article.updated_at.desc()).all()
+def list_articles(folder_id: int | None = None, include_all: bool = True, db: Session = Depends(get_db)):
+    """
+    文章列表。
+    - 默认 `include_all=True`：**忽略 folder_id，返回全部**（兼容所有老调用方和探针）。
+    - `include_all=false&folder_id=3`：只返回该文件夹下的文章。
+    - `include_all=false&folder_id=-1`：只返回未归类（folder_id IS NULL）的文章。
+    """
+    q = db.query(Article)
+    if not include_all:
+        if folder_id == -1:
+            q = q.filter(Article.folder_id.is_(None))
+        elif folder_id is not None:
+            q = q.filter(Article.folder_id == folder_id)
+    articles = q.order_by(Article.updated_at.desc()).all()
     return [
         {
             "id": a.id,
@@ -41,6 +54,7 @@ def list_articles(db: Session = Depends(get_db)):
             "author": a.author or "",
             "cover_image_id": a.cover_image_id,
             "cover_media_id": a.cover_media_id or "",
+            "folder_id": a.folder_id,
             "tags": [t.name for t in a.tags],
             "updated_at": a.updated_at.isoformat(),
             "created_at": a.created_at.isoformat(),
@@ -73,6 +87,7 @@ def get_article(article_id: int, db: Session = Depends(get_db)):
         "cover_url": ("/" + cover_url) if cover_url and not cover_url.startswith("/") else cover_url,
         "cover_media_id": article.cover_media_id or "",
         "background": article.background or "",
+        "folder_id": article.folder_id,
         "tags": [t.name for t in article.tags],
         "updated_at": article.updated_at.isoformat(),
         "created_at": article.created_at.isoformat(),
@@ -114,6 +129,14 @@ def update_article(article_id: int, data: ArticleUpdate, db: Session = Depends(g
         article.cover_media_id = data.cover_media_id
     if data.background is not None:
         article.background = data.background
+    # ⚠️ folder_id 不能用 `is not None` 判断：传 null 是"移回根级"这个合法意图。
+    # 用 model_fields_set 区分"没传"和"明确传了 null"。
+    if "folder_id" in data.model_fields_set:
+        if data.folder_id is not None:
+            from models import Folder
+            if not db.query(Folder).filter(Folder.id == data.folder_id).first():
+                raise HTTPException(404, "目标文件夹不存在")
+        article.folder_id = data.folder_id
     if data.template_id is not None:
         article.template_id = data.template_id
     if data.tags is not None:
@@ -131,11 +154,21 @@ def update_article(article_id: int, data: ArticleUpdate, db: Session = Depends(g
 
 
 @router.delete("/{article_id}")
-def delete_article(article_id: int, db: Session = Depends(get_db)):
-    """软删除：文章移入废稿区（回收站），可恢复"""
+def delete_article(article_id: int, hard: bool = False, db: Session = Depends(get_db)):
+    """
+    默认软删除：文章移入废稿区（回收站），可恢复。
+
+    `?hard=true` 是**真删**，只给自动化清理用（探针造完数据要彻底删掉，
+    否则每跑一次废稿区就多一篇「未命名」）。UI 永远不带这个参数，
+    用户的操作路径只能软删 —— 这是红线，别在界面上暴露硬删。
+    """
     article = db.query(Article).filter(Article.id == article_id).first()
     if not article:
         raise HTTPException(404, "文章不存在")
+    if hard:
+        db.delete(article)
+        db.commit()
+        return {"message": "已彻底删除"}
     article.status = "trash"
     article.updated_at = datetime.now(timezone.utc)
     db.commit()

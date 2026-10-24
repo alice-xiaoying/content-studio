@@ -69,12 +69,163 @@
           </n-space>
         </n-card>
       </n-tab-pane>
+      <n-tab-pane name="update" tab="📦 更新">
+        <n-card title="版本与更新" size="small" style="margin-bottom: 14px;">
+          <div style="display:flex; align-items:center; gap:12px; flex-wrap:wrap;">
+            <div>
+              当前版本：<b>{{ currentVersion || '—' }}</b>
+              <span v-if="updateInfo.channel" style="color:#999; margin-left:6px;">（{{ updateInfo.channel }} 渠道）</span>
+            </div>
+            <n-button size="small" type="primary" :loading="checking" @click="checkUpdate">检查更新</n-button>
+            <n-tag v-if="updateInfo.source === 'none'" type="default" size="small">未配置更新源</n-tag>
+            <n-tag v-else-if="!updateInfo.has_update" type="success" size="small">已是最新</n-tag>
+            <n-tag v-else type="warning" size="small">有新版本</n-tag>
+          </div>
+
+          <n-alert v-if="updateError" type="error" :show-icon="false" style="margin-top:12px; font-size:12px;">
+            {{ updateError }}
+          </n-alert>
+
+          <n-alert v-else-if="updateInfo.has_update" type="warning" :show-icon="false" style="margin-top:12px;">
+            <div style="font-weight:bold; margin-bottom:6px;">
+              发现新版本 {{ updateInfo.latest }}（当前 {{ updateInfo.current }}）
+            </div>
+            <ul style="margin:0; padding-left:18px; line-height:1.7;">
+              <li v-for="(n, i) in updateInfo.notes" :key="i">{{ n }}</li>
+            </ul>
+            <div v-if="updateInfo.published_at" style="margin-top:6px; color:#888;">发布于 {{ updateInfo.published_at }}</div>
+            <div style="margin-top:10px; display:flex; gap:10px; flex-wrap:wrap;">
+              <n-button v-if="updateInfo.download_url" type="primary" size="small"
+                        :loading="downloading" :disabled="updateStatus.state === 'downloaded'"
+                        @click="downloadUpdate">
+                {{ updateStatus.state === 'downloaded' ? '升级包已就绪' : '下载升级包' }}
+              </n-button>
+              <n-button v-if="updateStatus.state === 'downloaded'" type="error" size="small"
+                        :loading="applying" @click="applyUpdate">立即升级（自动备份，可回滚）</n-button>
+              <n-button v-if="updateInfo.homepage" size="small" @click="openUrl(updateInfo.homepage)">查看详情</n-button>
+            </div>
+            <div style="margin-top:8px; color:#999; font-size:12px;">
+              升级流程：下载并校验 sha256 → 杀旧进程 → 备份程序文件 → 原子替换 → 原样重启；任一步失败自动回滚。数据目录（文章 / 图片 / 设置）不参与升级，绝不丢失。
+            </div>
+          </n-alert>
+
+          <n-alert v-else-if="checked && updateInfo.source !== 'none'" type="success" :show-icon="false" style="margin-top:12px; font-size:12px;">
+            已是最新版本（{{ updateInfo.current }}）。
+          </n-alert>
+
+          <div v-if="updateStatus.state !== 'idle'" style="margin-top:12px; display:flex; align-items:center; gap:8px; font-size:12px;">
+            <n-tag size="small" :type="updateStatus.state === 'error' ? 'error' : (updateStatus.state === 'applied' || updateStatus.state === 'downloaded' || updateStatus.state === 'rolled_back' ? 'success' : 'warning')">
+              {{ { idle: '空闲', downloading: '下载中', verifying: '校验中', downloaded: '待升级', applying: '升级中', applied: '已升级', rolling_back: '回滚中', rolled_back: '已回滚', error: '失败' }[updateStatus.state] || updateStatus.state }}
+            </n-tag>
+            <span style="color:#666;">{{ updateStatus.message }}</span>
+            <n-button v-if="updateStatus.state === 'applied'" size="tiny" :loading="rollingBack" @click="rollbackUpdate">回滚到升级前</n-button>
+          </div>
+        </n-card>
+
+        <n-card title="内置 ComfyUI 更新（内核 / 受管插件）" size="small">
+          <div style="display:flex; align-items:center; gap:12px; flex-wrap:wrap;">
+            <div>
+              当前内核：<b>{{ comfyUpdateInfo.current || '—' }}</b>
+              <span style="color:#999; margin-left:6px;">清单收录插件 {{ comfyUpdateInfo.plugins.length }} 个</span>
+            </div>
+            <n-button size="small" :loading="checkingComfy" @click="checkComfyUpdate">检查 ComfyUI 更新</n-button>
+            <n-tag v-if="comfyUpdateInfo.source === 'none'" type="default" size="small">未配置 ComfyUI 更新源</n-tag>
+            <n-tag v-else-if="!comfyUpdateInfo.has_update" type="success" size="small">已是最新</n-tag>
+            <n-tag v-else type="warning" size="small">有新版本</n-tag>
+          </div>
+
+          <n-alert v-if="comfyUpdateInfo.has_update" type="warning" :show-icon="false" style="margin-top:12px;">
+            <div style="font-weight:bold; margin-bottom:6px;">
+              内核可升级 {{ comfyUpdateInfo.current }} → {{ comfyUpdateInfo.latest }}
+            </div>
+            <ul style="margin:0; padding-left:18px; line-height:1.7;">
+              <li v-for="(n, i) in comfyUpdateInfo.notes" :key="i">{{ n }}</li>
+            </ul>
+            <div v-if="comfyUpdateInfo.git_ref" style="margin-top:6px; color:#888; font-size:12px;">
+              锁定 ref：{{ comfyUpdateInfo.git_ref }}（经联测；来源 {{ comfyUpdateInfo.git_remote }}）
+            </div>
+
+            <div v-for="item in comfyPackEntries()" :key="item.pack"
+                 style="margin-top:10px; padding-top:10px; border-top:1px dashed #e8e8e8; display:flex; align-items:center; gap:10px; flex-wrap:wrap;">
+              <n-tag size="small" :bordered="false">{{ item.pack }}</n-tag>
+              <span style="font-size:12px; color:#666;">
+                {{ item.pack === 'comfy-core' ? `${comfyUpdateInfo.current} → ${item.version}` : `受管插件集 v${item.version}` }}
+              </span>
+              <n-button size="tiny" type="primary"
+                        :loading="comfyDownloading === item.pack"
+                        :disabled="comfyUpStatus.state === 'downloaded' && comfyUpStatus.pack === item.pack"
+                        @click="downloadComfyPack(item)">
+                {{ comfyUpStatus.state === 'downloaded' && comfyUpStatus.pack === item.pack ? '已就绪' : '下载' }}
+              </n-button>
+              <n-button v-if="comfyUpStatus.state === 'downloaded' && comfyUpStatus.pack === item.pack"
+                        size="tiny" type="error"
+                        :loading="comfyApplying === item.pack"
+                        @click="applyComfyPack(item.pack)">立即升级</n-button>
+            </div>
+
+            <div style="margin-top:10px; display:flex; gap:10px; flex-wrap:wrap; align-items:center;">
+              <n-button v-if="comfyUpdateInfo.requirements_changed" size="small"
+                        :loading="comfyReinstalling" @click="reinstallComfyReqs">重装 Python 依赖</n-button>
+              <span style="color:#999; font-size:12px;">
+                升级会重启 ComfyUI（生图暂停约 1 分钟）；只替换受管条目，output / input / user / 模型路由 / 用户自装插件绝不碰，失败自动回滚。
+              </span>
+            </div>
+          </n-alert>
+
+          <div v-if="comfyUpStatus.state !== 'idle'" style="margin-top:12px; display:flex; align-items:center; gap:8px; font-size:12px;">
+            <n-tag size="small" :type="comfyUpStatus.state === 'error' ? 'error' : (comfyUpStatus.state === 'applied' || comfyUpStatus.state === 'downloaded' || comfyUpStatus.state === 'rolled_back' ? 'success' : 'warning')">
+              {{ { idle: '空闲', downloading: '下载中', verifying: '校验中', downloaded: '待升级', applying: '升级中', installing: '重装依赖中', applied: '已升级', rolling_back: '回滚中', rolled_back: '已回滚', error: '失败' }[comfyUpStatus.state] || comfyUpStatus.state }}
+            </n-tag>
+            <span style="color:#666;">{{ comfyUpStatus.message }}</span>
+            <n-button v-if="comfyUpStatus.state === 'applied'" size="tiny" :loading="comfyRollingBack" @click="rollbackComfy">回滚到升级前</n-button>
+          </div>
+
+          <n-alert v-else-if="comfyChecked && comfyUpdateInfo.source !== 'none'" type="success" :show-icon="false" style="margin-top:12px; font-size:12px;">
+            内置 ComfyUI 已是最新（{{ comfyUpdateInfo.current }}）。
+          </n-alert>
+        </n-card>
+
+        <n-card title="数据备份与恢复（换电脑 / 重装不丢数据）" size="small" style="margin-top:14px;">
+          <div style="display:flex; gap:10px; flex-wrap:wrap; align-items:center;">
+            <n-checkbox v-model:checked="backupWithUploads">包含图片（uploads，可能很大）</n-checkbox>
+            <n-button size="small" type="primary" :loading="backingUp" @click="createBackup">创建备份</n-button>
+            <n-button size="small" :loading="loadingBackups" @click="loadBackupList">刷新列表</n-button>
+          </div>
+          <n-text depth="3" style="font-size:12px; display:block; margin-top:6px;">
+            备份内容：文章数据库 + 界面偏好 / 组件库 / AI 工作流 / 公众号凭证（user_settings.json）+ AI 学习库，可选带上图片。
+            备份文件存在本机 <code>data/backups/</code>，也可下载到别处保管；升级流程两个域都不碰 data/。
+          </n-text>
+
+          <div v-if="backupFiles.length" style="margin-top:10px;">
+            <div v-for="f in backupFiles" :key="f.name"
+                 style="display:flex; align-items:center; gap:10px; padding:5px 0; font-size:12px; border-bottom:1px dashed #f0f0f0;">
+              <span style="flex:1; word-break:break-all;">{{ f.name }}</span>
+              <span style="color:#999; white-space:nowrap;">{{ (f.size / 1024 / 1024).toFixed(1) }} MB</span>
+              <span style="color:#999; white-space:nowrap;">{{ f.mtime }}</span>
+              <n-button size="tiny" @click="downloadBackup(f.name)">下载</n-button>
+            </div>
+          </div>
+
+          <div style="margin-top:14px; padding-top:10px; border-top:1px solid #f0f0f0;">
+            <div style="font-size:13px; font-weight:bold; margin-bottom:6px;">从备份恢复</div>
+            <div style="display:flex; gap:10px; align-items:center; flex-wrap:wrap;">
+              <input type="file" accept=".zip" @change="onRestoreFile" style="font-size:12px; max-width:340px;" />
+              <n-button size="small" type="error" :loading="restoring" :disabled="!restoreFile" @click="doRestore">恢复</n-button>
+            </div>
+            <n-text depth="3" style="font-size:12px; display:block; margin-top:6px;">
+              恢复前会先把当前数据打成安全备份（备份包含图片时，安全备份也含图片——这是唯一的后悔药）；
+              随后数据库与设置被备份内容替换，建议重启应用。备份不含图片时不会动你现有的图片。
+            </n-text>
+          </div>
+        </n-card>
+      </n-tab-pane>
+
     </n-tabs>
 
     <n-card title="ℹ️ 关于" size="small" style="margin-top: 16px;">
       <div style="color:#666; line-height:1.8;">
         <div>Content Studio 公众号内容生产系统</div>
-        <div>AI 模型与 Key 配置存于 <code>backend/settings.json</code>（混淆存储，仅本机可见）</div>
+        <div>AI 模型与 Key 配置存于 <code>data/settings.json</code>（混淆存储，仅本机可见；界面偏好与组件库等在 <code>data/user_settings.json</code>，可一键备份）</div>
         <div>图片编辑/放大/重绘/去水印 = 本地 ComfyUI；写作与云端生图 = 你配置的模型</div>
       </div>
     </n-card>
@@ -86,7 +237,7 @@ import { ref, onMounted } from 'vue'
 import { useMessage } from 'naive-ui'
 import {
   NCard, NSpace, NAlert, NTabs, NTabPane, NSwitch, NSelect,
-  NButton, NText
+  NButton, NText, NTag, NCheckbox
 } from 'naive-ui'
 import GlobalModelManager from '../components/settings/GlobalModelManager.vue'
 import WritingConfigPanel from '../components/settings/WritingConfigPanel.vue'
@@ -109,6 +260,330 @@ const defaultCkpt = ref('')
 const ckptOptions = ref([])
 const loadingComfy = ref(false)
 const savingCkpt = ref(false)
+
+// 更新检测（② 应用自身升级链路 第一步：检测 + 通知，不做下载/替换）
+const currentVersion = ref('')
+const checking = ref(false)
+const checked = ref(false)
+const updateInfo = ref({ source: 'none', current: '', latest: '', has_update: false, notes: [], channel: '' })
+const updateError = ref('')
+
+async function checkUpdate() {
+  checking.value = true
+  updateError.value = ''
+  try {
+    const [vr, ur] = await Promise.all([
+      fetch('/api/version'),
+      fetch('/api/check_update')
+    ])
+    const vd = await vr.json()
+    currentVersion.value = vd.version || ''
+    const ud = await ur.json()
+    updateInfo.value = {
+      source: 'none', current: '', latest: '', has_update: false, notes: [], channel: '', ...ud
+    }
+    checked.value = true
+  } catch (e) {
+    updateError.value = '检查更新失败：' + (e && e.message ? e.message : '网络错误')
+  } finally {
+    checking.value = false
+  }
+}
+
+function openUrl(u) {
+  if (u) window.open(u, '_blank', 'noopener')
+}
+
+// 内置 ComfyUI 更新检测（② 域 B，移植绘世「频道清单 + 锁定 git ref」模型）
+const comfyUpdateInfo = ref({ source: 'none', current: '', latest: '', has_update: false, notes: [], channel: '', git_remote: '', git_ref: '', plugins: [] })
+const checkingComfy = ref(false)
+const comfyChecked = ref(false)
+
+async function checkComfyUpdate() {
+  checkingComfy.value = true
+  try {
+    const r = await fetch('/api/check_comfy_update')
+    const cd = await r.json()
+    comfyUpdateInfo.value = {
+      source: 'none', current: '', latest: '', has_update: false, notes: [], channel: '',
+      git_remote: '', git_ref: '', plugins: [], ...cd
+    }
+    comfyChecked.value = true
+  } catch (e) {
+    comfyUpdateInfo.value = { ...comfyUpdateInfo.value, source: 'none' }
+  } finally {
+    checkingComfy.value = false
+  }
+}
+
+// ===== P2 应用升级执行链（下载 → 升级 → 回滚；后端 app_updater.py）=====
+// 状态机：idle → downloading → verifying → downloaded → applying → applied
+//         applying → rolled_back（失败自动回滚）/ rolling_back → rolled_back（手动回滚）
+const updateStatus = ref({ state: 'idle', message: '' })
+const downloading = ref(false)
+const applying = ref(false)
+const rollingBack = ref(false)
+
+async function pollUpdateStatus() {
+  try {
+    const r = await fetch('/api/update/status')
+    if (r.ok) updateStatus.value = { state: 'idle', message: '', ...(await r.json()) }
+  } catch (e) { /* 后端重启中，忽略 */ }
+}
+
+async function downloadUpdate() {
+  downloading.value = true
+  try {
+    const r = await fetch('/api/update/download', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        url: updateInfo.value.download_url || '',
+        sha256: updateInfo.value.sha256 || '',
+      }),
+    })
+    const d = await r.json()
+    if (d.ok) {
+      updateStatus.value = { state: 'downloaded', message: '发布包已就绪并校验通过，可以执行升级' }
+      message.success('升级包已就绪')
+    } else {
+      message.error(d.error || '下载失败')
+    }
+  } catch (e) {
+    message.error('下载失败：' + (e && e.message ? e.message : '网络错误'))
+  } finally {
+    downloading.value = false
+  }
+}
+
+// apply / rollback 后本后端会自退 → 轮询 /api/version 等它回来 → 刷新页面
+function waitForRestart() {
+  let tries = 0
+  const timer = setInterval(async () => {
+    tries += 1
+    try {
+      const r = await fetch('/api/version')
+      if (r.ok) {
+        clearInterval(timer)
+        message.success('应用已重启')
+        setTimeout(() => location.reload(), 800)
+        return
+      }
+    } catch (e) { /* 还没起来，继续等 */ }
+    if (tries >= 60) {
+      clearInterval(timer)
+      applying.value = false
+      rollingBack.value = false
+      message.error('等待重启超时（2 分钟），请手动刷新页面；若仍异常可回滚')
+    }
+  }, 2000)
+}
+
+async function applyUpdate() {
+  applying.value = true
+  try {
+    const r = await fetch('/api/update/apply', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ to_version: updateInfo.value.latest || '' }),
+    })
+    const d = await r.json()
+    if (d.ok) {
+      message.warning('升级已启动，应用即将重启，页面会自动刷新')
+      waitForRestart()
+    } else {
+      applying.value = false
+      message.error(d.error || '升级启动失败')
+    }
+  } catch (e) {
+    // 连接被打断 = 后端已按计划自退，属正常路径
+    waitForRestart()
+  }
+}
+
+async function rollbackUpdate() {
+  rollingBack.value = true
+  try {
+    const r = await fetch('/api/update/rollback', { method: 'POST' })
+    const d = await r.json()
+    if (d.ok) {
+      message.warning('回滚已启动，应用即将重启，页面会自动刷新')
+      waitForRestart()
+    } else {
+      rollingBack.value = false
+      message.error(d.error || '回滚失败')
+    }
+  } catch (e) {
+    waitForRestart()
+  }
+}
+
+// ===== P3 域 B（内置 ComfyUI）升级执行链（后端 comfy_updater.py）=====
+// 与域 A 差异：同步执行（后端不重启），但会重启 ComfyUI（生图暂停约 1 分钟）。
+const comfyUpStatus = ref({ state: 'idle', message: '', pack: '' })
+const comfyDownloading = ref('')
+const comfyApplying = ref('')
+const comfyRollingBack = ref(false)
+const comfyReinstalling = ref(false)
+
+async function pollComfyUpStatus() {
+  try {
+    const r = await fetch('/api/comfy_update/status')
+    if (r.ok) comfyUpStatus.value = { state: 'idle', message: '', pack: '', ...(await r.json()) }
+  } catch (e) { /* 忽略 */ }
+}
+
+function comfyPackEntries() {
+  // manifest.packs → [{pack, version, url, sha256}]
+  return Object.entries(comfyUpdateInfo.value.packs || {}).map(([pack, v]) => ({
+    pack, version: (v && v.version) || '', url: (v && v.url) || '', sha256: (v && v.sha256) || '',
+  }))
+}
+
+async function downloadComfyPack(item) {
+  comfyDownloading.value = item.pack
+  try {
+    const r = await fetch('/api/comfy_update/download', {
+      method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ pack: item.pack, url: item.url, sha256: item.sha256 }),
+    })
+    const d = await r.json()
+    if (d.ok) {
+      message.success(`${item.pack} 升级包已就绪`)
+      comfyUpStatus.value = { state: 'downloaded', message: `${item.pack} 已就绪并校验通过`, pack: item.pack }
+    } else {
+      message.error(d.error || '下载失败')
+    }
+  } catch (e) {
+    message.error('下载失败：' + (e && e.message ? e.message : '网络错误'))
+  } finally {
+    comfyDownloading.value = ''
+  }
+}
+
+async function applyComfyPack(pack) {
+  comfyApplying.value = pack
+  try {
+    const r = await fetch('/api/comfy_update/apply', {
+      method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ pack }),
+    })
+    const d = await r.json()
+    if (d.ok) {
+      message.success(d.status && d.status.message ? d.status.message : '升级完成')
+      comfyUpStatus.value = { state: 'applied', message: (d.status && d.status.message) || '', pack }
+    } else {
+      message.error(d.error || '升级失败')
+    }
+  } catch (e) {
+    message.error('升级失败：' + (e && e.message ? e.message : '网络错误'))
+  } finally {
+    comfyApplying.value = ''
+    pollComfyUpStatus()
+  }
+}
+
+async function rollbackComfy() {
+  comfyRollingBack.value = true
+  try {
+    const r = await fetch('/api/comfy_update/rollback', { method: 'POST' })
+    const d = await r.json()
+    if (d.ok) message.success('已回滚到升级前')
+    else message.error(d.error || '回滚失败')
+  } catch (e) {
+    message.error('回滚失败：' + (e && e.message ? e.message : '网络错误'))
+  } finally {
+    comfyRollingBack.value = false
+    pollComfyUpStatus()
+  }
+}
+
+async function reinstallComfyReqs() {
+  comfyReinstalling.value = true
+  try {
+    const r = await fetch('/api/comfy_update/requirements', { method: 'POST' })
+    const d = await r.json()
+    if (d.ok) message.info('已开始重装依赖，进度见上方状态行')
+    else message.error(d.error || '启动重装失败')
+  } catch (e) {
+    message.error('启动重装失败：' + (e && e.message ? e.message : '网络错误'))
+  } finally {
+    comfyReinstalling.value = false
+  }
+}
+
+// ===== P4 数据备份 / 恢复（backend/routes/backup.py；策略 §9 P4）=====
+const backupWithUploads = ref(true)
+const backingUp = ref(false)
+const loadingBackups = ref(false)
+const backupFiles = ref([])
+const restoreFile = ref(null)
+const restoring = ref(false)
+
+async function loadBackupList() {
+  loadingBackups.value = true
+  try {
+    const r = await fetch('/api/backup/list')
+    const d = await r.json()
+    if (d.ok) backupFiles.value = d.files || []
+  } catch (e) { /* 后端未就绪时静默 */ } finally {
+    loadingBackups.value = false
+  }
+}
+
+async function createBackup() {
+  backingUp.value = true
+  try {
+    const fd = new FormData()
+    fd.append('include_uploads', String(backupWithUploads.value))
+    const r = await fetch('/api/backup/create', { method: 'POST', body: fd })
+    const d = await r.json()
+    if (d.ok) {
+      message.success(d.message || '备份完成')
+      loadBackupList()
+    } else {
+      message.error(d.detail || '备份失败')
+    }
+  } catch (e) {
+    message.error('备份失败：' + (e && e.message ? e.message : '网络错误'))
+  } finally {
+    backingUp.value = false
+  }
+}
+
+function downloadBackup(name) {
+  window.location.href = '/api/backup/download?name=' + encodeURIComponent(name)
+}
+
+function onRestoreFile(e) {
+  restoreFile.value = (e.target.files && e.target.files[0]) || null
+}
+
+async function doRestore() {
+  if (!restoreFile.value) return
+  const fname = restoreFile.value.name
+  if (!window.confirm(
+    `确定用「${fname}」恢复数据吗？\n\n` +
+    '当前数据会先被打成安全备份（data/backups/pre-restore-*.zip），随后被备份内容替换。\n' +
+    '恢复完成后建议重启应用。')) return
+  restoring.value = true
+  try {
+    const fd = new FormData()
+    fd.append('file', restoreFile.value)
+    const r = await fetch('/api/backup/restore', { method: 'POST', body: fd })
+    const d = await r.json()
+    if (d.ok) {
+      message.success(d.message || '已恢复')
+      loadBackupList()
+    } else {
+      message.error(d.detail || '恢复失败')
+    }
+  } catch (e) {
+    message.error('恢复失败：' + (e && e.message ? e.message : '网络错误'))
+  } finally {
+    restoring.value = false
+  }
+}
 
 async function saveSfEnabled(v) {
   switching.value = true
@@ -176,5 +651,10 @@ onMounted(async () => {
     if (d && typeof d.siliconflow_enabled === 'boolean') sfEnabled.value = d.siliconflow_enabled
   } catch (e) { /* 忽略 */ }
   await loadComfy()
+  await checkUpdate()
+  await pollUpdateStatus()
+  await checkComfyUpdate()
+  await pollComfyUpStatus()
+  await loadBackupList()
 })
 </script>

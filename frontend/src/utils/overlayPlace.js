@@ -1,0 +1,344 @@
+/**
+ * ============================================================
+ *  选中框族的统一几何（第 19 批 / 第 20 批，2026-10-22-23）
+ *
+ *  这个文件负责回答一个问题：**「选中框到底框住什么」**。
+ *
+ *  两种框、各答一个问题
+ *  ------------------------------------------------------------
+ *  · 实线框（placeOverlay）= **变换框 / 内容框** —— 你要旋转、要对齐的是"看得见的那块"
+ *  · 虚线框（placeAabb）  = **占位框** —— 排版上实际占了多少地方（邻居让位看的是它）
+ *
+ *  内容框取哪一种，取决于积木"长什么样"
+ *  ------------------------------------------------------------
+ *  | 积木状态                        | 取框依据                       |
+ *  |---------------------------------|--------------------------------|
+ *  | 自适应宽 + 纯文字/纯图片（无装饰） | **内容墨迹**（Range 并集 / img） |
+ *  | 有底色 / 边框 / 阴影 / min-height | **块框**（它有真实"块感"）       |
+ *  | 用户手填过 w（box.w != null）     | **块框**（他关心的是他设的那个宽） |
+ *
+ *  为什么纯文字要贴墨迹：块级元素自适应宽 = 撑满容器。实测一个 72px 宽的「标题文字」，
+ *  块框是 604×27 —— 转起来就是一个 604px 的长框带着 72px 的字转（用户 2026-10-22 报）。
+ *
+ *  数学依据
+ *  ------------------------------------------------------------
+ *  · `transform` 不改变布局占位 → `offsetWidth/Height` = 变换**前**的边框盒，
+ *    `getBoundingClientRect()` = 变换**后**的外接矩形。问"多宽多高"用前者，问"画在哪"用后者。
+ *  · 我们写的是 `rotate(θ) scale(sx,sy)` 且 `origin:center` → **中心点不动**，
+ *    所以可以"先按未变换尺寸把框摆好，再套同一份 transform"，像素级重合。
+ *  · 墨迹矩形是**屏幕坐标**（已经带着旋转），要拿"局部墨迹框"必须逆变换：
+ *    `p_local = S·R(-θ)·(p_screen - center) + (offsetW/2, offsetH/2)`
+ * ============================================================ */
+
+const RE_ROTATE = /rotate\(\s*(-?[\d.]+)deg\s*\)/
+const RE_SCALE = /scale\(\s*(-?[\d.]+)\s*,\s*(-?[\d.]+)\s*\)/
+
+/**
+ * 读出积木上的旋转/镜像。
+ * @returns {{deg:number, sx:number, sy:number}|null} 没有实质变换时返回 null
+ */
+export function readTransform(el) {
+  if (!el || !el.style) return null
+  const t = el.style.transform || ''
+  if (!t) return null
+  const mr = RE_ROTATE.exec(t)
+  const ms = RE_SCALE.exec(t)
+  const deg = mr ? Number(mr[1]) : 0
+  const sx = ms ? Number(ms[1]) : 1
+  const sy = ms ? Number(ms[2]) : 1
+  // 恒等变换当没有 —— 免得白加一层 transform 影响子像素对齐
+  if (!deg && sx === 1 && sy === 1) return null
+  return { deg, sx, sy }
+}
+
+/**
+ * 这块积木"能不能贴墨迹"—— 只有纯文字 / 纯图片才贴。
+ *
+ * 判据（任一成立就**不**贴，退回块框）：
+ *  · 有底色 / 边框 / 阴影 / min-height → 它有视觉体积，墨迹会骗人（卡片只框住里面的字）
+ *  · 内含子 section → 它是布局容器，墨迹是子块的并集，框它没意义
+ *  · 既没文字也没图片 → 没有墨迹可言
+ */
+export function isBareContent(el) {
+  if (!el || !el.getBoundingClientRect) return false
+  // ⚠️ 嵌套块（两栏里的某一栏、容器里的子积木）**不算**"独立一段文字"：
+  // 它的宽度是**布局格子**，框就该是格子。否则拖栏宽时基线会变成"栏里那几个字的宽度"，
+  // 拖 -100 只会得到 110px（实测第 20 批 D1 回归就是这么炸的）。
+  if (el.getAttribute && el.getAttribute('data-sg-path')) return false
+  let cs
+  try { cs = window.getComputedStyle(el) } catch { return false }
+  const bg = cs.backgroundColor || ''
+  const hasBg = bg && bg !== 'transparent' && !/rgba?\(\s*0\s*,\s*0\s*,\s*0\s*,\s*0\s*\)/.test(bg)
+  const hasBorder = ['borderTopWidth', 'borderRightWidth', 'borderBottomWidth', 'borderLeftWidth']
+    .some((k) => (parseFloat(cs[k]) || 0) > 0)
+  const hasShadow = cs.boxShadow && cs.boxShadow !== 'none'
+  if (hasBg || hasBorder || hasShadow) return false
+  if ((parseFloat(cs.minHeight) || 0) > 0) return false
+  if (el.querySelector('section')) return false
+  const hasImg = !!el.querySelector('img, svg, video, canvas')
+  const hasText = !!(el.textContent || '').trim()
+  return hasImg || hasText
+}
+
+/** 收集这块内容在**屏幕坐标**下的墨迹矩形（文字按行、图片按自身盒） */
+function screenInkRects(el) {
+  const out = []
+  try {
+    const rng = document.createRange()
+    rng.selectNodeContents(el)
+    for (const r of rng.getClientRects()) {
+      if (r.width > 0.5 && r.height > 0.5) out.push(r)
+    }
+  } catch { /* Range 失败就不加文字部分 */ }
+  const media = el.querySelectorAll('img, svg, video, canvas')
+  for (const m of media) {
+    const r = m.getBoundingClientRect()
+    if (r.width > 0.5 && r.height > 0.5) out.push(r)
+  }
+  return out
+}
+
+/**
+ * 未旋转时的**局部墨迹框**（相对元素边框盒左上角）+ 缓存。
+ *
+ * ⚠️ 为什么必须缓存：`getClientRects()` 给的是**轴对齐**的 client rect。
+ * 元素一转，每一行文字的 client rect 已经是"旋转后那行的外接框"，比字本身宽得多。
+ * 把它的角点逆变换回来，得到的局部框会**偏大**（实测 30° 时 78 → 92）。
+ *
+ * 而局部墨迹其实**和旋转无关**（转不转，字在积木里的位置都一样）。
+ * 所以策略是：**没旋转时量一次、存起来；旋转后直接用缓存**。
+ * 冷启动（打开文章时这块就已经是转的）没有缓存 → 退化用逆变换近似值，仍然比块框紧得多。
+ */
+const inkCache = new WeakMap()
+
+function inkCacheKey(el) {
+  // 宽高变了 / 文字长度变了 → 墨迹必然变，缓存作废
+  return el.offsetWidth + 'x' + el.offsetHeight + ':' + ((el.textContent || '').length) + ':' + el.querySelectorAll('img,svg,video,canvas').length
+}
+
+/** 无变换时的精确局部墨迹框；返回 {x0,y0,x1,y1} 或 null */
+function localInkBox(el) {
+  const rects = screenInkRects(el)
+  if (!rects.length) return null
+  const base = el.getBoundingClientRect()
+  let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity
+  for (const q of rects) {
+    if (q.left - base.left < x0) x0 = q.left - base.left
+    if (q.top - base.top < y0) y0 = q.top - base.top
+    if (q.right - base.left > x1) x1 = q.right - base.left
+    if (q.bottom - base.top > y1) y1 = q.bottom - base.top
+  }
+  if (!(x1 > x0) || !(y1 > y0)) return null
+  return { x0, y0, x1, y1 }
+}
+
+/**
+ * 算「内容框」：返回框的未变换尺寸 + **框中心在屏幕上的坐标**。
+ *
+ * @param {Element} el 积木 DOM
+ * @param {boolean} tight 是否贴墨迹（调用方按 box.w 是否为空 + isBareContent 决定）
+ * @returns {{w:number,h:number,cx:number,cy:number,tf:object|null}}
+ *          cx/cy 是框中心（视口坐标）；把 w×h 的框以它为中心摆好、套上 tf 就是最终位置
+ */
+export function frameOf(el, tight = false) {
+  const tf = readTransform(el)
+  const r = el.getBoundingClientRect()
+  // 元素中心 = 框的旋转/缩放中心（origin:center），这个点不随 transform 移动
+  const ecx = r.left + r.width / 2
+  const ecy = r.top + r.height / 2
+
+  if (!tight) {
+    // 没变换时用 rect 的浮点值（offsetWidth 是整数，白板里会差半像素）
+    const w = tf ? el.offsetWidth : r.width
+    const h = tf ? el.offsetHeight : r.height
+    return { w, h, cx: ecx, cy: ecy, tf }
+  }
+
+  const lcx = el.offsetWidth / 2
+  const lcy = el.offsetHeight / 2
+  const key = inkCacheKey(el)
+
+  let box = null
+  if (!tf) {
+    // 没旋转：直接量，顺便存进缓存（只算一次）
+    box = localInkBox(el)
+    if (box) inkCache.set(el, { key, box })
+  } else {
+    const hit = inkCache.get(el)
+    if (hit && hit.key === key) box = hit.box
+  }
+
+  if (!box) {
+    // 冷启动 / 没有缓存：把屏幕矩形逆变换回局部，取并集。
+    // 这是**近似值**（旋转过之后每行 client rect 已被撑成外接框），所以不入缓存。
+    const rects = screenInkRects(el)
+    const deg0 = tf ? tf.deg : 0
+    const sx0 = tf ? tf.sx : 1
+    const sy0 = tf ? tf.sy : 1
+    const rad = (-deg0 * Math.PI) / 180
+    const cos = Math.cos(rad)
+    const sin = Math.sin(rad)
+    let ax0 = Infinity, ay0 = Infinity, ax1 = -Infinity, ay1 = -Infinity
+    for (const q of rects) {
+      for (const [px, py] of [[q.left, q.top], [q.right, q.top], [q.right, q.bottom], [q.left, q.bottom]]) {
+        const dx = px - ecx
+        const dy = py - ecy
+        const lx = (dx * cos - dy * sin) * sx0 + lcx
+        const ly = (dx * sin + dy * cos) * sy0 + lcy
+        if (lx < ax0) ax0 = lx
+        if (lx > ax1) ax1 = lx
+        if (ly < ay0) ay0 = ly
+        if (ly > ay1) ay1 = ly
+      }
+    }
+    if (ax1 > ax0 && ay1 > ay0) box = { x0: ax0, y0: ay0, x1: ax1, y1: ay1 }
+  }
+
+  if (!box) {
+    // 没有墨迹（空块）→ 退回块框，别画一个 0×0 的框
+    return { w: el.offsetWidth, h: el.offsetHeight, cx: ecx, cy: ecy, tf }
+  }
+
+  const { x0, y0, x1, y1 } = box
+  const w = x1 - x0
+  const h = y1 - y0
+  const deg = tf ? tf.deg : 0
+  const sx = tf ? tf.sx : 1
+  const sy = tf ? tf.sy : 1
+
+  // 局部框中心 → 屏幕：先 S，再 R(θ)（= 屏幕变换 R·S）
+  const mLx = (x0 + x1) / 2
+  const mLy = (y0 + y1) / 2
+  const sdx = (mLx - lcx) * sx
+  const sdy = (mLy - lcy) * sy
+  const rad2 = (deg * Math.PI) / 180
+  const c2 = Math.cos(rad2)
+  const s2 = Math.sin(rad2)
+  const cx = sdx * c2 - sdy * s2 + ecx
+  const cy = sdx * s2 + sdy * c2 + ecy
+
+  return { w, h, cx, cy, tf }
+}
+
+/**
+ * 框的未变换尺寸（给拖拽基线用）。
+ * ⚠️ 手柄基线必须和"你看到的框"一致：贴墨迹的框是 72 宽，拖 +40 就该是 112，
+ *    不能拿块框 604 当基线（那是第 19 批"一拖就跳"的同款错误）。
+ */
+export function frameSize(el, tight = false) {
+  const f = frameOf(el, tight)
+  return { w: f.w, h: f.h }
+}
+
+/**
+ * 算框该摆在哪（不做 DOM 写入，方便单测/探针直接取数）。
+ *
+ * @param {Element} el 积木 DOM
+ * @param {Element|null} host 框宿主（编辑器滚动容器）；不传 = 视口坐标
+ * @param {boolean} tight 是否贴内容墨迹
+ */
+export function overlayGeometry(el, host, tight = false) {
+  const f = frameOf(el, tight)
+  // 各向外扩 2px（2px 边框要画在框外面）
+  let left = f.cx - f.w / 2 - 2
+  let top = f.cy - f.h / 2 - 2
+
+  if (host && host !== document.body) {
+    const c = host.getBoundingClientRect()
+    left = left - c.left + host.scrollLeft
+    top = top - c.top + host.scrollTop
+  }
+
+  return { left, top, width: f.w + 4, height: f.h + 4, tf: f.tf }
+}
+
+/**
+ * 把框摆到积木上（含旋转跟随）。
+ *
+ * @param {HTMLElement} overlay 框元素
+ * @param {Element} el 积木 DOM
+ * @param {Element|null} host 滚动容器；`mode='fixed'` 时必须传 null
+ * @param {'absolute'|'fixed'} mode
+ * @param {boolean} tight 是否贴内容墨迹
+ */
+export function placeOverlay(overlay, el, host, mode = 'absolute', tight = false) {
+  const g = overlayGeometry(el, host, tight)
+  let css =
+    'position:' + mode + ';pointer-events:none;z-index:9996;' +
+    'border:2px solid #1a73e8;border-radius:6px;display:block;' +
+    'top:' + g.top + 'px;' +
+    'left:' + g.left + 'px;' +
+    'width:' + g.width + 'px;' +
+    'height:' + g.height + 'px;'
+
+  if (g.tf) {
+    const parts = []
+    if (g.tf.deg) parts.push('rotate(' + g.tf.deg + 'deg)')
+    if (g.tf.sx !== 1 || g.tf.sy !== 1) parts.push('scale(' + g.tf.sx + ',' + g.tf.sy + ')')
+    // 顺序必须和 boxToCss 一致（rotate 先、scale 后），origin 必须也是 center
+    css += 'transform:' + parts.join(' ') + ';transform-origin:center;'
+    // 给框内文字（「已选中」标签）反向抵消用。⚠️ 不能用 inline 覆盖，
+    // 因为 placeOverlay 每次都整段重写 style，只能靠变量带下去。
+    css += '--sg-rot:' + (g.tf.deg || 0) + 'deg;--sg-fx:' + g.tf.sx + ';--sg-fy:' + g.tf.sy + ';'
+  } else {
+    css += 'transform:none;--sg-rot:0deg;--sg-fx:1;--sg-fy:1;'
+  }
+
+  overlay.setAttribute('style', css)
+  return g
+}
+
+/**
+ * 第二套框：**占位框（外接矩形 / AABB）**，轴对齐、虚线。
+ *
+ * 它框的是**块框**（不是墨迹框）—— 因为"排版上占多少地方"由盒模型决定，
+ * 和里面字写多长无关。所以你会看到：虚线 604 宽、实线 72 宽，
+ * 一个回答"占了多大"，一个回答"内容有多大"，正是两个问题。
+ *
+ * 没有旋转/镜像时两者在视觉上没必要分家 → 不画虚线。
+ */
+export function placeAabb(box, el, host, mode = 'absolute') {
+  if (!box) return false
+  if (!readTransform(el)) { box.style.display = 'none'; return false }
+  const r = el.getBoundingClientRect()
+  let left = r.left
+  let top = r.top
+  if (host && host !== document.body) {
+    const c = host.getBoundingClientRect()
+    left = r.left - c.left + host.scrollLeft
+    top = r.top - c.top + host.scrollTop
+  }
+  box.setAttribute('style',
+    'position:' + mode + ';pointer-events:none;z-index:9995;' +
+    'border:1px dashed rgba(26,115,232,.45);border-radius:2px;' +
+    'display:block;' +
+    'top:' + top + 'px;' +
+    'left:' + left + 'px;' +
+    'width:' + r.width + 'px;' +
+    'height:' + r.height + 'px;'
+  )
+  return true
+}
+
+/**
+ * 屏幕位移 → 积木本地位移（给缩放手柄用）。
+ *
+ * 积木的屏幕变换是 `R(θ)·S`（boxToCss 里 rotate 在前、scale 在后，矩阵左乘），
+ * 所以逆变换是 `S·R(-θ)`。S 是 ±1 的对角阵（镜像），它自己是自己的逆。
+ *
+ * @param {{deg:number,sx:number,sy:number}|null} tf
+ * @param {number} dx 屏幕 x 位移
+ * @param {number} dy 屏幕 y 位移
+ * @returns {{x:number, y:number}}
+ */
+export function toLocalDelta(tf, dx, dy) {
+  if (!tf) return { x: dx, y: dy }
+  const rad = (-tf.deg * Math.PI) / 180
+  const c = Math.cos(rad)
+  const s = Math.sin(rad)
+  // R(-θ)·v
+  const lx = dx * c - dy * s
+  const ly = dx * s + dy * c
+  // 再 S·（镜像轴翻转）
+  return { x: lx * tf.sx, y: ly * tf.sy }
+}

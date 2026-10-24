@@ -12,9 +12,14 @@ from pydantic import BaseModel
 from routes.contentcraft import fetch_wechat_raw
 from services.ai_service import AiService
 
+from config import DATA_DIR
+
 router = APIRouter(prefix="/api/templates", tags=["templates"])
 
-_DATA = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "data", "learned_templates.json")
+# P1 数据分家：学习库是用户数据（AI 学习模板），迁至 data/（升级永不触碰）；
+# 旧位置 backend/data/learned_templates.json 由 migrate_data.py 首次启动自动搬迁。
+# 注意：本文件后续大量使用 `_DATA + ".bak"` 字符串拼接，故此处保持 str 类型。
+_DATA = str(DATA_DIR / "learned_templates.json")
 
 
 # ===== 学习库数据防护（防清零/防损坏） =====

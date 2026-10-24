@@ -69,3 +69,671 @@
 - **改前**：读透原实现（包括注释里的历史原因）→ 查本清单 → 想清影响面（谁调用、还有几处同样写法）。
 - **改中**：边改边搜（竞品教程 / 同行实现 / 官方文档）借鉴或找灵感。
 - **改后**：自测 + 回归（同一 bug 的其它副本也要一起修）+ **把新坑写回本文件**。
+## 2026-09-13 · 尺寸调整 / 嵌套自适应（Editor + 上下文工具条）
+
+1. **占位符进代码**：文件里留了 `for (let pass = ***; ...)` → rollup 解析失败、构建直接挂。教训：构建后必看尾部输出；全库 grep `***` 复核。
+2. **每帧写文档 = 卡 + 边框抖**：拖动中每帧 `setActiveSectionBox` → 每帧触发 PM 重渲染（嵌套还 rebuildSections 重建整棵树）。改成"拖动中只改 DOM 预览 + 松手提交一次"。
+3. **PM DOM 观察器会回滚预览**：直接改 DOM 预览时 PM 发现与状态不一致，过一会儿把预览改回去（拖越久越明显）。修：拖拽开始 `view.domObserver.stop()`、结束 `start()`。
+4. **200ms 蓝框定时器的退化路径**：嵌套块重渲染换节点后，"按 pos 找回"会退化成整个顶层 → 蓝框闪到最外层再跳回。修：有嵌套路径时本 tick 不处理，绝不退化。
+5. **松手那一下按光标下元素改选中**：拖得远时 10px 手柄不在光标下 → 被当成"点选了外层"。修：拖拽结束打 300ms 抑制标记，忽略紧随的 mouseup/click。
+6. **面板预填 0 → 数值算飞**：拿不到块矩形时预填 0，拖手柄就从 0 开始算。修：三级兜底（选中 DOM → data-sg-path → pos）取真实矩形。
+7. **自定义浮动元素在用户环境可能完全看不见**：自造 fixed 浮动条用户端始终不渲染；同组件放文档流里就正常。结论：常驻控件一律放文档流。
+8. **多子层 / 多栏**：外层显式尺寸时同级取"最大溢出"当触发者；多栏按同比例缩（最小 40）。
+
+
+
+## 2026-09-18 · torch 安装保险（防“半截损坏”）
+- 之前下载了一半中断的 torch：`reuse_probe` 的 import 测试失败会跳过，但若 import 能过而 torchvision 缺失/文件损坏，会静默进入“已装好”分支 → 装完假成功。
+- 保险三层：① `:do_reinstall` 先 `pip cache purge`（清掉没下完的坏 wheel）；② 每个安装块 mirror→官方 失败后加第二轮 RETRY2（mirror 再试 + 官方再试）；③ `:ai_torch_done` 装完必须 `import torch,torchvision` 双通过才算成功，否则 ai_torch_fail。
+
+## 2026-10-21 · 图层面板去缩进（v3.1 第 1 批）
+
+1. **去缩进 ≠ 只删一行内联样式**：drop-line 的宽度也是按缩进深度算的（`lineWidth = panelW - 12 - targetDepth*14`），
+   只删 `paddingLeft` 会让蓝条突然通栏、和行宽对不上。改法：`lineWidth = panelW - 12`、`dropX = 6 - list.scrollLeft`，
+   **`scrollLeft` 补偿项一定要保留**（横向滚动时落点线会偏）。
+2. **清落点提示要先取 `window._dropTarget` 再清**：`clearDropHint()` 里会把 `window._dropTarget` 置 null，
+   若在 `onDrop` 里先清再取，落点直接丢失 → 拖拽变成空操作。顺序错了这种 bug 还不报错，只是"拖了没反应"。
+3. **隐藏子数不要放在行尾**：行尾有绝对定位的 ✕（right:4px）和 hover 才出现的 ＋上/＋下（right:22px），
+   徽标放行尾会被按钮盖住/把按钮挤走。放进行内（`.lp-name` 里当 inline-block）最稳，还自然参与 max-content 宽度计算。
+4. **统计隐藏子数别在每个父行各算一遍**：`countVisibleDescendants` 若写在 `flatten` 里对每个有子节点的行调用一次，
+   整棵树是 O(n²)——链接导入的真实文章有 125–181 层，会明显卡。改成一次后序遍历算完整棵树存 Map，`flatten` 查表。
+5. **`isDecor` 过滤逻辑被复制了两份**：原来只在 `flatten` 里内联一份，加统计功能时很容易写出口径不一致的第二份
+   （比如徽标数出来的和实际显示的行数不一样）。抽成 `isDecorNode(node, depth)` 两边共用。
+6. **ComfyUI 的 `CheckpointLoaderSimple` 输出顺序是 `[MODEL, CLIP, VAE]`**：
+   CLIP 是索引 **1** 不是 0。写 API 工作流时把 `clip` 接成 `["1", 0]` 会报
+   `return_type_mismatch: clip, received_type(MODEL) mismatch input_type(CLIP)`，且报错信息在 `node_errors` 里，
+   不看响应体根本不知道哪错。
+7. **去白底转透明别用全局容差键控**：品牌图背景是均匀浅灰，但图里有接近白色的立方体亮面，
+   全局"离背景色 <tol 就透明"会把亮面打穿（出现蓝色破洞）。要用**从边框连通的漫水填充**
+   （只去能一路连到图像边缘的背景像素），内部亮面才能保住。
+8. **puppeteer 探针的第一个 `page.evaluate` 必须先 `page.goto`**：在 `about:blank` 上跑 `fetch('/api/...')` 会抛
+   `Failed to parse URL`（相对地址没有 base）。既有探针都是先 goto 再 evaluate，新写的别漏。
+9. **正文结构是 `section.sg-block > div.sg-view > p`**：探针里取积木文字不要写 `.ProseMirror > section > p`
+   （`p` 外面还包了一层 `.sg-view`），会静默取到空数组，然后误判成"拖拽没生效"。
+
+## 2026-10-21 · 两个影响面很大的环境/工具坑（不是代码 bug，但会让改动白做）
+
+10. **`_sync_dist.py` 的同步目标过期 → 正式包一直没同步**：脚本 TGTS 里写的是 09-18 改名前的
+    `output\ContentStudio-v2.0-便携版-用户版-20260908`（目录已不存在），脚本只打印一句 `no dist:` 就跳过，
+    **不报错**。结果 `output\ContentStudio-v2.1.1\frontend\dist` 从 09-13 起就没更新过——
+    也就是说 09-13 之后所有前端改动都没进过分发包。改完 dist **必须核对三份的 index.html mtime/md5**，
+    不能只看脚本退出码是 0。现已把目标改成 `ContentStudio-v2.1.1` 并补同步（复制 18 / 删 14）。
+11. **开发仓 `.venv` 的 `pyvenv.cfg` home 指向已删除的便携包 runtime**：
+    `home = D:\content-studio-v2\output\ContentStudio-v2.0-便携版-用户版-20260908<CR>untime`
+    ——不但目录没了，**路径中间还嵌了一个回车符**（CRLF 被当 LF 解析的典型症状），
+    表现是 venv python 一启动就 `No Python at '...'`，连 `python -V` 都跑不了。
+    start.bat 的 pyvenv.cfg 自愈只覆盖打包场景，开发仓自己踩了没人管。修法：`home` 指到本机
+    `C:\Users\21794\AppData\Local\Python\Python312`（大版本对齐即可，3.12.9 vs venv 的 3.12.11 没问题）。
+    **教训：venv 是从别的机器/包复制来的，第一件事是验证 `python -V` 能跑，再谈 import。**
+
+## 2026-10-21 · 图层面板 debug 批（用户报障：拖出嵌套后容器从面板消失）
+
+12. **`isDecor` 过滤把"空容器"当装饰藏掉 → 用户直接卡死**：旧口径 `depth>0 && 无文字 && 无图片 && 无子积木`
+    会把"刚被拖空/删空的容器"（两栏的栏、卡片盒）从图层面板藏掉——**编辑器里它还在占位，但面板里没有行，
+    用户再也拖不回去、也删不掉它**（用户原话："容器在编辑器上确实是存在的……我没办法再拖拽回去"）。
+    触发路径至少有两条：① 把栏里最后一个积木拖出去；② ✕ 删掉栏里最后一个积木。修法：口径收紧为
+    **"无文字 + 无图片 + 无子积木 + 且 style 为空"** 才算装饰；有盒样式（flex/padding/背景/边框/尺寸）的
+    空盒一律显示。**连带行为变化（是改进不是回归）**：`layout-2row` 里那条嵌套 1px 分隔线以前也被藏着，
+    现在会在面板显示为"分割线"（guessName 认 border-top / height:1~2px）——能选中、能拖、能删，不用去画布点它。
+13. **折叠状态不能按路径字符串存**：拖拽/增删会让同层路径整体漂移，按 `path.join('.')` 存的 `collapsedIds`
+    会把折叠态安到别的行上（实测：折叠右栏 → 往大容器开头拖入一个新块 → 右栏路径 0.1 变 0.2，
+    折叠态留在 0.1 = 左栏头上，**左栏被误折叠、右栏反而展开**）。修法：按**节点指纹**存（`collapsedPrints` Set）。
+    ⚠️ 指纹必须**递归含子积木内容**：两栏布局的左右栏 style 完全雷同、html 都只有空白，只哈希自身属性
+    会让两栏指纹相同（折叠一个 = 折叠一双，第一版就这么挂的）。最终口径：
+    `hash(style + html + 子数 + 各子指纹join)`，FNV-1a 32 位转 base36，一次后序遍历算全树（O(子树总大小)）。
+14. **嵌套行拖拽语义和 tooltip 承诺不符**：`updateIndicator` 旧逻辑只对**顶层行**区分左半(同级)/右半(嵌套)，
+    **嵌套行一律 `asChild=true`**（不分左右都嵌套）。后果：① grip 标题写"左半=同级，右半=嵌套"但嵌套行不兑现；
+    ② 两栏没法互换（拖左栏到右栏左半 = 嵌套进右栏）；③ 想把内容移出所在栏，只能去找顶层行当目标，
+    不能直接放到"所在栏的行"上。修法：**所有行统一** `asChild = relX > r.width * 0.5`。
+    改这条前/后都必须跑 `frontend/_e2e_layers_drag_matrix.mjs`（29 断言全绿才算过）。
+15. **拖进已折叠的父积木 = 块被吞**：`moveBlockByPath` 不感知折叠状态，块确实进了折叠行的 children
+    （编辑器里在），但面板不展开，用户看到的就是"块丢了"。修法：`onDrop` 里 `asChild && 目标行.collapsed`
+    → 自动展开该行（记 `LAYER_AUTO_EXPAND` 日志）。
+16. **探针坑：`data-sg-path` 是相对路径**：嵌套 section 的 `data-sg-path` **不含顶层索引**
+    （顶层块 i 的子栏是 `"0"`/`"1"`，不是 `"i.0"`/`"i.1"`）。写"编辑器地面真相"探针时全路径 =
+    `顶层索引 + '.' + rel`，否则连初始状态都会误报缺节点（本次第一版矩阵探针就这么误判了一批，白排查一轮）。
+17. **探针坑：`yFrac=0.5` 是 before/after 的边界**：`(clientY - r.top) < r.height/2` 在亚像素舍入下会翻转
+    （如行高 24.8px、鼠标坐标取整到 12 → `12 < 12.4` 成立 → 判成上半）。探针拖拽点一律用 0.25/0.75，别用 0.5。
+18. **版式模板去包装层（2026-10-21）**：`layoutComponents.js` 的 4 个版式（两栏/三栏/左窄右宽/上下）原来把文字
+    套在 `<section style="display:block">` 内容壳里 = 3 层嵌套；新模板文字直接进行 = 2 层（面板少两行、
+    拖拽少一层路径）。**老文章结构不变**（面板按实际结构渲染，向后兼容）。往栏里拖积木照样进它的 children。
+19. **撤销栈缺口（2026-10-21，严重）：面板四大操作不入 `pushUndo` → Ctrl+Z 完全无反应**。
+    撤销体系是**自定义快照栈**（`pushUndo` 存 `getHTML()` 全页快照，`store.undo()` 用 `setContent` 整页回退），
+    Ctrl+Z 按"最近一次操作类型"分流：文本 → Tiptap history，积木 → 自定义栈（`KeyboardShortcuts.js`）。
+    `Editor.vue` 把所有 `docChanged` 事务都标记为"文本操作"，所以**没 pushUndo 的积木操作会被路由到 Tiptap**；
+    而拖拽 = 删源 + insertContentAt + setNodeMarkup 重建 + 清理空段落**一串事务**，Tiptap 一次只撤末尾那一个，
+    表现就是"拖完按 Ctrl+Z 毫无反应"（诊断探针 `_e2e_diag_undo.mjs` D1 实测：顺序不变、opLog 无 UNDO）。
+    入栈口径原本只覆盖了 box/anim/插入/编辑提交（`setActiveSectionBox` 用 `noUndo` 惯例），
+    **漏了 `moveBlockByPath` / `deleteBlockByPath` / `insertEmptyBlockByPath` / `cutActiveBlock` / `moveAdjacent`**。
+    修法：五个函数补 `pushUndo()`（已自行入栈的调用方传 `noUndo`，如 `cutBlockByPath`）。
+    **全页快照是唯一能"一步原子回退"的机制**——不管一个操作 dispatch 了几个事务，永远是一步。
+20. **上下文工具条 `v-if` → 首次点击画布下移 32px → 选中错位（2026-10-21）**。
+    `ContextToolbar.vue` 原来是 `<div v-if="selected">`：没选中积木时**整条不渲染**，一选中就冒出来，
+    把顶部格式工具栏从 1 行（38px）撑成 2 行（70px）→ 白板画布整体下移 32px。
+    后果链：mousedown 正常选中 → `focusEditor()` 聚焦 → 工具栏长高 → 内容在指针底下移位 →
+    **同一次点击的 mouseup/click 坐标落到了相邻积木上** → 选中被覆盖成"上面那块"，
+    蓝框/图层面板/Ctrl+X/Delete 全部作用在错误的积木上（诊断 D6/D8/D9/D11 实测：点第 2 个 → 选中第 1 个）。
+    ⚠️ 只在**打开文章后的第一次点击**发生（之后工具栏已就位，不再跳）。
+    修法两条腿：① 工具条改为**始终渲染 + `visibility` 切换**（占位不参与点击）→ 布局不再跳；
+    ② 选中锚定到 mousedown 命中的积木（`Editor.vue` 记 `downSectionEl`，mouseup/click 优先用它）。
+    排查同类问题的方法：`getBoundingClientRect` 在 mousedown 前后各快照一次，比 y 坐标是否变了。
+21. **拖到自己身上会跳进邻行**：`updateIndicator` 命中源行后会走"最近行"兜底吸附到相邻行 →
+    松手后积木反而钻进邻居（猎错探针 H7 实测：右栏拖到自己身上 → 变成左栏的 `0.0.0`）。
+    修法：命中源行时**不走兜底**，直接 `clearDropHint()` 并 `dropW=0`（无落点 = 松手无操作）。
+22. **同一操作两条路径口径要对齐**：`cutBlockByPath`（Ctrl+X）有 `pushUndo`，`cutActiveBlock`（右键菜单剪切）
+    原来没有；`moveAdjacent`（同级上下移）**在整个 src 里没有调用点（死导出）**但同样漏了入栈。
+    这类"一半入栈一半不"的不一致，正是用户"撤销时好时坏"观感的来源——改的时候按功能把两条路径一起补齐。
+    ⚠️ 遗留：`store.undo()` 的 `setContent` 仍会进 Tiptap history、积木操作的事务也没标 `addToHistory:false`，
+    两套栈理论上仍会互相污染（本次未动，属 L2 撤销体系收尾范围）。
+23. **探针坑（2026-10-21 补）**：
+    ① puppeteer 的 `mouse` **没有 `dblclick`**，用 `page.mouse.click(x, y, { count: 2 })` 合成原生 dblclick；
+       两次独立 `click()` 不会被合成成双击（opLog 只会有两条 BLOCK_CLICK）。
+    ② SQLite 在 `purge` 删除最大 id 后会**复用 id**，而 opLog 按 `content_studio_oplog_article_<id>` 存 →
+       **上一轮的日志会串到下一轮的 key 里**（看起来像"新文章里出现了上一轮的操作记录"）。读日志时看末尾。
+    ③ 新版式模板（无内容壳）两栏是 `0/0.0/0.1`，**没有 `0.0.0`/`0.1.0`**，也没有小三角（栏无子积木 → 不可折叠）；
+       老文章/旧模板才有 `0.1.0`。写断言前先确认用的是哪种结构，否则会误判成 bug。
+    ④ 拖拽行到自己身上（`drag(src, src)`）在旧实现里不是 no-op，别拿它当"空操作"基线。
+24. ✅ **双击进编辑态：一闪就关 + 光标落进别的框（2026-10-21 真机确认后已修）**。
+    原判断"合成双击时序不同、待真机确认"是**错的**——用户真机实测两条：① 编辑框一闪就关、打的字全丢；
+    ② 双击左栏想编辑它，光标/编辑范围却落在右栏（"退回到另外一个框里"）。两个根因：
+    ① **焦点被抢**：实测焦点时序 `58ms focusin .sg-edit → 60ms focusout → 61ms focusin .ProseMirror`——
+       浏览器双击的"选词"默认行为把焦点拉回编辑器本体 → `.sg-edit` blur → `saveEdit()` 无条件退出编辑态。
+    ② **编辑的是整个顶层积木**：左右栏存在 `attrs.children`（`v-html` 渲染，没有自己的 NodeView），
+       双击事件冒泡到顶层 NodeView → `enterEdit` 把整个容器塞进 `.sg-edit`，光标再 `collapse(false)` 落到末尾＝右栏。
+    修法：a) 进入编辑态开 300ms **抢焦保护窗口**（`editingFocusUntil`），窗口内 blur 不当真并补焦一次；
+       b) 光标用 `document.caretRangeFromPoint(双击坐标)` 定位，`el.focus({ preventScroll: true })`；
+       c) 90ms 后复查焦点，被抢走就补回来。
+    ⚠️ 别把"合成双击"当免死金牌：**探针能稳定复现的行为，真机通常也存在**；该修就修、修完用探针回归。
+    ⚠️ 修完仍保留"编辑整个容器 + 光标落双击处"的口径（不改成"只编辑命中的子积木"），
+       是为了不动数据模型、`saveEdit` 的解析/提交逻辑完全不变。
+    ⚠️ 探针坑：`navigator.clipboard.read()` 在本环境**一律抛** `NotAllowedError: Read permission denied`
+       （`readText()` 同样）。所以右键菜单的"粘贴"必须做**多级兜底且每一级各自 try**——
+       原来整段共用一个 try/catch，一级抛异常直接跳到收尾 `close()`，
+       **内部剪贴板的兜底永远走不到** → 真机表现就是"复制了，粘贴完全没反应"（第 4 批修）。
+25. **尺寸面板的深监听会"什么都没干"就压撤销快照（2026-10-21，严重）**。
+    `SizePanel.vue`：`reactive box` + `watch(box, → 250ms 防抖 → commit() → setActiveSectionBox()`。
+    外部原因（切选中 / 文档变更 / 编辑态打字改了高度）触发 `loadBox()` 时，`loadingBox` 标志只挡住**同步那一瞬**，
+    挡不住 250ms 后火掉的防抖提交 → 面板把"刚读进来、一模一样的值"再写一遍 →
+    ① 白白 `pushUndo()` 一次（撤销栈多一帧"撤销了但看起来没变化"的快照）；
+    ② **`pushUndo()` 会把最近操作标成积木操作** → Ctrl+Z 被路由到自定义栈，
+       而本该走的 Tiptap 文字撤销走不到 → 打字撤不掉（猎错探针 H4.4 实测：单击/打字时撤销栈凭空长 2–3 帧）。
+    修法（**值层面**，别在时序上打补丁——防抖 + 标志位永远挡不住）：`commit()` 里先跟积木上现存的 box 比，
+    `sameBox` → 直接 return；积木上压根没 box 且补丁也是全空的（`corners: [0,0,0,0]` 这类面板初始值）
+    → 也 return。**回归断言：`_e2e_hunt_matrix.mjs` 的 H4.9**（切选中/打字后撤销栈深度必须不变）。
+26. **L2 撤销残留（实测数据，2026-10-21）：一次拖拽在 Tiptap history 里是 7 条事件**。
+    混合序列（拖拽 → 打字 → Ctrl+Z×9）实测：第 1 步撤掉打字 ✅，接着 **第 2～8 步按下去毫无变化**，
+    第 9 步才突然"积木 C 消失"。原因：`moveBlockByPath` 的 6～7 个事务（删源 / `insertContentAt` /
+    `setNodeMarkup`×3 / `rebuildSections` / `cleanupEmptyParagraphs`）**没标 `addToHistory:false`**，
+    全都进了 Tiptap history；`newGroupDelay`（默认 500ms）没把它们并成一组（Tiptap 命令各自 dispatch），
+    于是 Ctrl+Z 一次撤一个半步，多数半步单独看不出变化。
+    ⚠️ 直接给结构操作打 `addToHistory:false` **不解决问题反而会炸**：文档在 history 之外被改了，
+    之后再撤旧的文字 step 会因位置对不上抛 `TransformError`。
+    ✅ 正确形态（留给 L2 批次，本批刻意没做）：结构事务不进 history **＋** 结构操作发生时让 Tiptap history 失效
+    （store 记 `textSteps`，结构操作清零；`KeyboardShortcuts` 只在 `textSteps > 0` 时才用 Tiptap 撤销，
+    撤完 `textSteps--`）——这样永远不会跨越结构边界去撤文字，也不会丢快照的一步原子性。
+    现状：常见序列（拖拽→Ctrl+Z、删除→Ctrl+Z、剪切→Ctrl+Z、＋上/＋下→Ctrl+Z）都是一步到位 ✅，
+    只有"结构操作 + 文字编辑混着来"才看得到半步。猎错探针 H4.4b 目前是**记录项**，L2 收尾后再改成真断言。
+    ✅ **L2 已于第 4 批收尾**：结构事务 `addToHistory:false` ＋ 结构操作清零 `textSteps`
+    （`KeyboardShortcuts` 只在 `textSteps > 0` 时走 Tiptap 撤销）。H4.4b 已改回真断言。
+
+27. **撤销栈里出现「和当前文档一模一样」的帧 = Ctrl+Z 按下毫无变化（2026-10-21 第 5 批，已修）**。
+    `SizePanel.reset()`（↺ 全部恢复自适应）一次连调 `clearActiveSectionBox()` +
+    `setActiveSectionCorner(null)` 两个写接口 → 压 2～3 帧快照，**最后一帧就是"清空后的当前态"**：
+    `undo()` 弹出它、`setContent(同内容)` → 界面纹丝不动，用户以为撤销坏了（要按两次才有反应）。
+    两层修法（都要）：
+    ① `undo()` / `redo()` **一路往下弹，跳过跟当前文档相同的帧**（通用兜底，治所有同类来源，
+       包括"某个写接口实际没改到东西"）；
+    ② 复合操作按"调用方先 `pushUndo()` 一次、子调用传 `noUndo`"的老约定收口
+       （`clearActiveSectionBox(opts)` / `setActiveSectionCorner(br, corners, opts)` /
+       `updateBlockByPath(path, patch, opts)` 三个接口都加了 `opts.noUndo`）。
+    ⚠️ 新增任何"一次操作里连调多个写接口"的入口时，问一句：**它压了几帧？最后一帧是不是就是当前态？**
+
+28. **`grid-template-columns: 1fr 1fr` 会让两列各撑到 min-content，撑爆窄面板（2026-10-21 第 5 批，已修）**。
+    尺寸面板实测：面板 `clientWidth 253`、内容 `scrollWidth 390` → 横向溢出 137px，
+    右列（高度 / 右内边距 / 右边距 / 下内边距…）被裁掉一大半，只能横向滚着找；
+    探针里"高度输入框"因此根本点不到（`getBoundingClientRect()` 给的 x 已经跑到视口外 → 点空）。
+    `1fr` 的最小尺寸是 `auto`（= min-content），**不会收缩**；改成 `minmax(0, 1fr)` 后
+    轨道最小为 0，两列乖乖缩进面板（scrollWidth 390 → 253，输入框 147 → 73）。
+    ⚠️ 教训：**固定宽侧栏里所有 `1fr` 网格都要写成 `minmax(0, 1fr)`**；
+    排查手法 = 对比容器的 `clientWidth` 与 `scrollWidth`。
+
+29. **探针构造嵌套积木要用「直接嵌套 section」**（与组件库 `layout-2col` 同构），
+    不要自己发明 `data-sg-children="1"` + `div[data-sg-col]` 这种结构——
+    解析不出来时它会变成两个平级积木，断言"折叠后子行隐藏"会误判成 bug（第 5 批踩过）。
+
+30. **尺寸面板手填数值：每敲一个字符就写一次文档 + 压一帧撤销快照（2026-10-21 第 6 批，严重，已修）**。
+    `SizePanel.vue` 的 `watch(box, deep)` + **250ms 防抖**只能合并"打字快"的情况；
+    逐字符慢打实测（每字隔 620ms）：`w` 依次 `0 → 2 → 20 → 200`，**撤销栈涨 4 帧**。
+    后果：填完 200 后按 Ctrl+Z 只回到 20，要按 4 次才撤干净，中间几步看着"毫无变化"
+    ——和"撤销坏了"的观感完全一致。顶层/嵌套都一样（嵌套走 `rebuildSections`、顶层走 `setNodeMarkup`，
+    但提交逻辑是同一份）。
+    修法 = **快照合并**（对应 nestedFit 规则 13「一次用户操作内的所有写入算一步撤销」）：
+    `pushUndo(opts)` 支持 `opts.coalesceKey`，同 key + 1s 内的连续写入**只压第一帧**
+    （其余副作用照做：标记操作类型、清 redo、结构边界）。`SizePanel.commit()/commitBr()` 传
+    `coalesceKey = 'box:' + path`，`setActiveSectionBox/setBoxByPath/updateBlockByPath` 透传。
+    ⚠️ **这里有个反直觉的坑**：`resetCoalesce()` 不能每次 `loadBox()` 都调——
+    写 box 会 `++boxRevision` → 触发 `watch(boxRevision, reload)` → `loadBox()` → 若无条件 reset，
+    **自己刚设的合并键立刻被清掉，合并完全失效**（第 6 批实测踩到，表现是"改了还是 2 帧"）。
+    正确做法：`loadBox()` 里比对当前 path 与 `lastLoadedKey`，**只有换了积木才 reset**。
+
+31. **探针坑 · 清空输入框（2026-10-21 第 6 批）**：
+    ① `page.mouse.click(x, y, { clickCount: 3 })` 合成的"三击"在**空的** `<input type="number">` 上
+       会把值变成 `"0"`（Chrome 的 number spinner 行为，真机不会）→ 写进文档就是
+       **`w: 0` = 宽度 0 = 积木肉眼不可见**的假改动，还会多压一帧快照，把后续断言全带偏。
+    ② `Ctrl+A` 会被编辑器的全局快捷键截走，也不好用。
+    ③ ✅ 用「单击输入框 + 连按 8 次 Backspace」——真机等价，实测稳定。
+32. **`undo()` / `redo()` 会 `clearSelection()`**（第 5/6 批都踩过）：
+    属性面板是 `v-if="hasSelection"`，撤销后面板直接消失 →
+    探针下一步若直接 `document.querySelector('.sp-select')` 会拿到 `undefined`（返回 'no-select'），
+    表现为"改了但没生效、撤销栈没变"。**撤销后要重新选中再开属性页**。
+    另外量面板几何（如横向溢出）也必须在撤销**之前**做。
+
+
+
+
+33. **nestedFit 整套传导曾长期"静默哑火"（2026-10-22 第 7 批，严重，已修）**。
+    两个都是**不报错、不崩溃、就是不干活**的坑，只有拿探针去量 box 值才发现：
+    ① **`domToSectionPath()` 返回的是 `{ path, topPos }` 对象，不是路径数组**。
+       `clampNested` 直接把它当路径喂给 `store.getBoxByPath()` → `getByPath` 一步都走不动、
+       恒返回 `null` → 规则 1/3/10 里"外层/内层有没有显式宽"永远读到 `null` → 三个判断全落空。
+       **其它调用方（Editor.vue / KeyboardShortcuts）都是取 `.path`，只有这里没取。**
+    ② **顶层积木的 DOM 是 `<section class="sg-block"><div class="sg-view">…</div></section>`**
+       （NodeView 外面套了一层 `.sg-view` 装 `v-html`），子积木全在 `.sg-view` 里。
+       `directChildSections()` 直接看 `el.children` → 顶层容器一个 section 都找不到
+       → `kids=0` → 规则 7（最大溢出）/ 规则 10（多栏等比）拿不到数据。
+    → 连带后果：**拖拽缩放结束的传导入口也从来没生效过**（同一个 `clampNested`）。
+    修法：新增 `pathOf()`（统一取 `.path`）+ `directChildSections()` 先钻进 `:scope > .sg-view`。
+    ⚠️ 教训：**凡是"量 DOM → 改数据"的模块，一定要有能读到真实数值的探针**；
+    这套代码光看逻辑、光看日志（无异常）都是"好的"，实测两条规则的产物才暴露出来。
+
+34. **传导必须等 DOM 重渲染完再测量（第 7 批，两个入口都踩了）**。
+    嵌套积木是 `v-html` 重刷的 → DOM 更新在微任务里，**同步连着跑两趟量到的还是旧矩形**：
+    ① 尺寸面板：`commit()` 里写完立刻 `clampNested()` → 量到改之前的尺寸 → 溢出恒为 0 → 从不触发；
+       修法 = 面板侧放进 `requestAnimationFrame`，`clampNested` 内部第二趟也放到下一帧。
+    ② 拖拽缩放：`onEnd` 里 `clearPreview()` 刚把预览的内联样式抹掉，新尺寸还没渲染 → 量到自然宽度；
+       修法 = `clampNested` 调用包一层 `requestAnimationFrame`。
+    ⚠️ 别为了"省一帧"同步跑两趟：第二趟会拿旧值**再写一遍同样的尺寸**，
+    看着像尺寸来回抖，还会多压一帧快照。
+
+35. **面板手填不能把传导挂在"值变了"上（第 7 批）**：
+    原逻辑是 `if (cur && sameBox(cur, patch)) return`（判等就直接返回，传导也一起被挡掉）。
+    但慢慢打字时 250ms 防抖早把最终值写进文档了 → 按 Enter 时 `cur === patch`
+    → **传导永远不跑**（快速打字却会跑，表现时灵时不灵）。
+    修法：`commit(opts)` 里只挡"写"（`changed = !(cur && sameBox(...))`），
+    `if (opts.final) runNestedFit({ noWrite: !changed, coalesceKey: key })` 照跑；
+    没写 box 的那次要在传导**之前**补 `pushUndo()`，否则传导改的外层撤不回来。
+
+36. **`sameBox` 里 "corners 全 0" ≠ "没有 corners"（第 7 批，会吃掉撤销）**。
+    原来只在**两边都缺失**时才算相等，于是「积木上有 `w` 但没有 corners」+「面板状态
+    `corners=[0,0,0,0]`」被判成"值变了" → 拖完手柄/手填完宽度，面板 reload 后会**再提交一次**
+    → 白压一帧几乎和当前文档一样的快照 → Ctrl+Z 按下去"毫无变化"（嵌套拖拽实测撤不掉）。
+    修法：`normCorners()` 把"缺失 / 全 0"归一成 `null` 再比。
+    这是第 30 条那句**"任何自动同步路径都要先做值判等"**的下半场：**判等规则本身也要覆盖
+    「默认值 vs 字段缺失」**。
+
+37. **"晚到的写入"会把 Ctrl+Z 路由带偏（第 7 批）**。
+    拖拽缩放是「按下时 `pushUndo()` 压快照 → 松手才写文档」，中间隔几百毫秒，
+    早已跑出 `pushUndo` 设的 400ms `suppressTextUntil` 窗口 → 松手那次写入引发的 `docChanged`
+    被记成文字步（`textSteps++`）→ Ctrl+Z 被路由到 Tiptap → 撤了个寂寞（顶层拖拽能撤、
+    嵌套拖拽撤不掉）。修法两条腿：
+    ① store 新增 **`markBlockOp()`**（不压快照，只把最近操作标成积木 + 重置 400ms 抑制窗口 +
+       清 `textSteps`），拖拽 `onEnd` 先调一次；`clampNested` 每趟真改了尺寸也调一次
+       （传导也是晚到的写入）。
+    ② `applyBoxAtPath()` 里**写 box 一律 `beginStructural()`** → 事务不进 Tiptap history、
+       引发的 `docChanged` 不计文字步。
+    ⚠️ 记一笔通则：**凡是"压快照"与"真正写文档"之间隔了一段时间的操作**（拖拽 / 防抖 / 动画帧），
+    **写完都要补一次操作类型标记**，否则撤销路由会被后续 DOM flush 带偏。
+
+38. **探针坑 · 📐 尺寸浮动面板会压住右侧缩放手柄（第 7 批，未修，P2 待办）**：
+    `ContextToolbar` 的浮动尺寸面板默认停在积木右上角（`x = rect.right - 280`），
+    正好盖住 `e / ne / se` 三个手柄 → 探针 `mousedown` 命中的是 `SPAN.sz-grip`（面板自己的拖拽把手）
+    而不是手柄，拖出来的是"移动面板 / 改边距"的补丁（`{ml:100}`，不是 `{w:...}`）。
+    探针侧绕开：**只拖左边手柄（w）**；真机侧这条是手感问题，归 P2 美化（面板开口位置/自动让位）。
+
+39. **规则 1 与规则 3 是包含关系，不是并列 —— 加豁免后规则 3 全路径不可达（第 8 批）**：
+    外层手填了 w → 内层一超界，**规则 1 先把它撑大**（`grewOuter = true`）→ 规则 3 被跳过；
+    外层自适应 → 规则 1 不满足 → 轮到规则 3，但 2026-10-22 用户拍板的"自适应外层豁免"正好跳过它。
+    ⇒ 两边都不落地 = **内层永远保持用户拖/填的宽度**。这是想要的手感，但原规则②（外层缩小 → 内层缩小）
+    在代码里已无生效路径。
+    **别去"修活"规则 3**：F2b 实测外层 300 + 内层 900 → 外层涨到 920、内层保持 900，
+    谁要是让内层缩回去，用户手上就是"我拖多宽就是多宽"被推翻。
+    规则 3 保留作**防御性兜底**（将来规则 1 加"不许超出画布"上限时它立刻重新可达），
+    跳过时打 `NESTED_FIT_SKIP_AUTO_OUTER` 留证。
+
+40. **工具栏"分组"不能只靠整条 `flex-wrap` —— 组内必须 nowrap（第 12 批）**：
+    现象：底部工具栏做了 4 组 + 分隔线后，用户仍说"一堆按钮挤到一起"。
+    根因不是间距，是**换行发生在按钮之间而非组之间**：整条 `.cs-toolbar { flex-wrap: wrap }` 时，
+    浏览器按剩余宽度任意断行 → 「视图与工具」整组被拆到第二行、第二行开头看不出是新组。
+    修法：`.cs-tb-group { flex-wrap: nowrap }`（组内绝不拆）+ 外层 wrap（只在组边界换行）。
+    配套三点：① 所有按钮 **统一 `size`**（当时混了 small 28px / tiny 22px，同一行基线有 4 个不同 y）；
+    ② 彩色按钮**只留一个主操作**（当时 4 个彩色：保存蓝/编辑蓝/删除红/导入公众号橙）；
+    ③ 一行物理放不下时用 `.cs-tb-break { flex-basis:100%; height:0 }` **主动钉死换行点**，
+    别指望浏览器断在组边界。
+    ⚠️ 另一个连带坑：`.cs-tb-group:last-of-type` 用来去掉最后一组的分隔线，
+    但若末尾那个 `flex:1` 占位块也用 `<div>`，它就成了最后一个 `div` → `:last-of-type` 不命中组 4
+    → **最后一组右边多一条竖线**。占位块必须用 `<span>`（或改用 `:last-child` + 显式排除）。
+
+41. **9 个以上的同质按钮用 `flex-wrap` 一定参差 —— 用 CSS Grid（第 12 批）**：
+    `LayoutPanel` 的组件分类（版式/标题/卡片/分割线/布局/引用/图文/超链接/页脚）原来是
+    `n-button size="tiny"` + `flex-wrap` + `gap:4px`，挤在 280px 里变 3 行且每行宽度不同、右边缘参差。
+    改成 `grid-template-columns: repeat(3, minmax(0,1fr))` 后 9 个按钮**等宽 70px**，
+    三字标签（分割线/超链接）`scrollWidth 68 ≤ 70` 不溢出。
+    ⚠️ `1fr` 的 min-size 是 `auto` = min-content，长标签会把格子撑开 → **必须 `minmax(0, 1fr)`**（同 pitfall 22）。
+
+42. **去 emoji 会打断靠 emoji 定位的探针 —— 这次真踩了（第 12 批）**：
+    我在 §18.3 / 本文档前后反复写过"换图标/改文案必须同步改探针"，结果第 12 批自己踩：
+    `LayoutPanel` 的组件分类标签从 `📐 布局` 改成纯文字 `布局`，
+    而 `_e2e_hunt_matrix.mjs:239` 和 `_e2e_layers_drag_matrix.mjs:354` 都靠
+    `includes('📐 布局')` 找按钮 → 找不到 → 「UI 插入两栏」全线失败（5 条假红）。
+    **修法不是把 emoji 加回去**，而是让探针不再依赖文案：
+    优先用**类选择器 + 精确文本**（`.lp-cat` 且 `textContent.trim() === '布局'`），
+    并保留一条 `querySelectorAll('button')` 的退路（防将来改回 n-button）。
+    ⚠️ 通则：**凡是"给控件去 emoji / 改文案"的批次，动手前先 `grep -r "includes('<那个 emoji>'" _e2e_*.mjs`**，
+    命中的当批一起改，别等回归红了对着一堆 `[]` 猜。
+
+43. **"布尔标志位等浏览器补 click"不安全 —— 用时间窗（第 14 批）**：
+    可拖动浮球要区分"拖动"和"点击"。第一版写 `fabJustDragged = true`，
+    在 `onFabClick` 里吃掉一次然后置 false ——**前提是松手时鼠标还停在按钮上**。
+    但拖到视口外被钳回来时，鼠标松手位置不在按钮上 → 浏览器**根本不补 click**
+    → 标志位永远卡 `true` → **之后所有真实点击都被吃掉**（探针 F6 四连红）。
+    **正确写法**：`fabDragEndAt = Date.now()`，click 里判 `Date.now() - fabDragEndAt < 250`。
+    通则：**凡是"吞掉某个后续事件"的逻辑，都不要依赖"后续事件一定发生"**，用时间窗或无状态判据。
+
+44. **探针的 `evaluateOnNewDocument` 每次导航都跑 —— 持久化断言会被自己的清理函数毁掉（第 14 批）**：
+    想"每轮从干净状态开始"，在 `evaluateOnNewDocument` 里 `localStorage.removeItem(...)`，
+    结果验"刷新后位置还在"时 reload 又清了一次 → 假红。
+    修法：`sessionStorage` 标记只在首轮清（`if (!sessionStorage.getItem('__x')) { ...; sessionStorage.setItem('__x','1') }`）。
+    通则：**"持久化"类断言，清理只能发生在第一轮**，否则你验的是清理函数有没有工作。
+
+45. **数据面不只是那个 .db —— 还有 1.7GB 图片和一堆 localStorage（第 15 批评估，2026-10-22）**：
+    谈"数据迁移/备份"时最容易只想到 SQLite。实测本项目的数据分三块：
+    ① `backend/content_studio.db`（6.3MB，7 表）② `backend/uploads/`（**1.7GB / 5836 文件**）
+    ③ **浏览器 localStorage**：自建组件库、模板库、AI 工作流、操作日志、微信 appid/secret、手感参数。
+    ⚠️ ③ 不跟升级包走、不跟 db 走，**只跟浏览器走** —— 用户换台电脑，文章和图片能迁，
+    自建组件库与 AI 工作流会**无声消失**。做备份时必须显式带上它（导出 JSON 快照）。
+
+46. **`database.py` 的"轻量迁移"是硬编码补列，加第二列就会失控（第 15 批评估）**：
+    现在是 `PRAGMA table_info(articles)` 里查有没有 `background`，没有就 `ALTER TABLE ADD COLUMN`。
+    加第二个字段就得再抄一遍；没有版本记录、无法回滚、中途失败也无痕迹。
+    正解：`schema_version` 表 + `migrations/NNN_*.sql` 按序执行。
+    ⚠️ 这类"临时补丁"一旦用了两次就会被当成机制，**越早换成迁移链越便宜**。
+
+47. **树上做"累加到父级，跑两遍兜顺序"一定是错的（第 17 批，真踩）**：
+    写文件夹递归文章数时，第一版是"对每个文件夹把直接数累加到父级，循环两遍以兜住任意遍历顺序"。
+    两遍 = **重复加了一次**：A 下 1 篇 + 子文件夹 1 篇 → `total_count` 算出 3（应为 2）。
+    树的聚合只有一种正确解法：**后序遍历**（递归子节点再返回自身，配 memo 缓存 +
+    `visiting` 集合防脏数据成环导致无限递归）。
+    ⚠️ 这类错误不会崩、只会"数字不太对"，最难被发现 —— 所以**树的计数一定要有断言级测试**
+    （本批测了：A 直接 1/递归 3、B 1/2、C 1/1）。
+
+48. **`create_all()` 只建表不改表 —— 加列必须走迁移链（第 17 批）**：
+    `Base.metadata.create_all()` 的行为是"表不存在就建"，**绝不会给已存在的表补列**。
+    所以全新库（分发包不带 db）它能一把建好；而开发期老库的字段变更只能靠 migration。
+    迁移链的执行器要处理两种合法冲突：
+      · 新库 `create_all` 已建过表 → `CREATE TABLE` 撞 `already exists`
+      · 老库可能手工补过列 → `ALTER TABLE` 撞 `duplicate column name`
+    两种都算"已是目标状态"，捕获跳过；**其它错误必须照常抛**，否则真问题会被吞掉。
+
+49. **探针第三次死在"靠样式找元素"上 —— 一律改成类名 + 精确文本（第 18 批）**：
+    第 12 批：分类标签去 emoji → `includes('📐 布局')` 失效（5 条假红）。
+    第 18 批：`LayoutPanel` 的组件卡片从 **inline style** 改成 **scoped class** →
+    探针里"从名字元素向上找 style 含 cursor 的祖先当卡片"的逻辑失效（又 5 条假红）。
+    **规律**：凡是探针靠 样式字符串 / emoji / 文案前缀 定位元素的地方，UI 一重构就断。
+    **正确方向**：只依赖 **稳定类名 + 精确文本**：
+    `document.querySelectorAll('.lp-comp')` 再比 `.lp-comp-name` 的 trim 文本。
+    ⚠️ 动手改 UI 前，先 grep 一遍：`grep -rn "getAttribute('style')\|includes('[emoji]')" _e2e_*.mjs`。
+
+50. **bulk update 会触发 `onupdate` —— "分类"动作却刷新了"最近编辑"（第 18 批）**：
+    把文章移进文件夹用 `db.query(Article).filter(...).update({Article.folder_id: x})`，
+    SQLAlchemy 的 bulk update **会带上模型的 `onupdate`**，于是 `updated_at` 被刷新。
+    而列表按 `updated_at desc` 排 → 用户只是整理分类，文章却跳到最前面。
+    修法：**把 `updated_at` 显式赋给自己**，压掉 onupdate：
+    `{Article.folder_id: x, Article.updated_at: Article.updated_at}`。
+    通则：**凡是"不算编辑"的批量更新（分类/打标/排序），都要显式保住 `updated_at`**。
+
+51. **"改名变回原样 / 名字自己加数字"的真相是输入框**追加**（第 18 批补充，2026-10-22）**：
+    用户报"改了名保存后还是原来的名字，而且从 T8 加到 T9"。第一反应会去查保存链路 ——
+    **但那条链是好的**（PATCH + 重新拉取，单测刷新都在）。
+    真身：新建时输入框**预填**了「新建文件夹」+ 自动全选；用户点一下输入框就把全选取消了，
+    光标落到字中间 → 打字变**追加** → 「新建文件夹T8」→ 再改「新建文件夹T8T9」。
+    用户看到开头仍是默认名 → 判定"没保存"；数字在涨 → 判定"自己加数字"。**一个 bug 两个症状**。
+    **修法是从源头消灭可追加的残留**：新建时输入框**留空** + placeholder，而不是预填再全选。
+    ⚠️ 凡是"给用户一个预填文本让他改"的输入框，都要考虑"他点了光标再打字"这条路径。
+
+52. **探针用 `el.value = x` 测输入框 —— 永远测不出"追加"类 bug（第 18 批补充）**：
+    F7 原来写 `el.value = '改名验证'` + 派发 input，这是**覆盖**，绕过了整条输入链路，
+    所以测了一直绿，用户一上手就炸。
+    **测输入行为必须用真实键盘事件**（`page.keyboard.type()`），否则测的是"我能不能设置一个值"，
+    不是"用户打字会发生什么"。
+    通则：`el.value = x` 只适合"设置已知状态"，不适合验证"用户输入的效果"。
+
+53. **图层行必须用真实鼠标点 —— `element.click()` 触发不了选中（第 19 批）**：
+    `.lp-layer` 的选中走 **mousedown + 5px 阈值手势**（第 1 批修"点一下就跑图层"时加的）。
+    `row.click()` 会返回 true，但 `activeSectionPath` 仍是空 → 右侧面板一直显示"点击积木块进行样式编辑"，
+    看起来像"属性面板坏了"。
+    正确写法：`page.mouse.click(r.x + 60, r.y + r.height/2)` —— **x 要往右偏 60**，
+    点最左边会落在折叠三角上。
+
+54. **`el.value = x` 对受控组件无效 —— 一个月内栽第三次（第 19 批）**：
+    `n-input-number` / `n-input` 是受控组件，直接改 DOM 的 value **不更新 Vue 状态**，
+    输入框看起来变了、实际状态没变、写进去的还是旧值。
+    本批测"角度 15.3"时又用了一次 `inp.value = '15.3'` → `transform` 纹丝不动还是 `rotate(90deg)`。
+    **正确写法**：`el.focus(); el.select()` → `page.keyboard.type('15.3')` → `Enter`。
+    ⚠️ 三连犯（第 18 批文件夹改名、第 19 批角度输入、第 19 批首次尝试），
+    说明这不是"偶尔忘"，是**习惯性图省事**。往后凡表单，一律真实键盘，不做例外。
+
+55. **探针绝不能拿用户的真实文章当靶子（第 19 批，真造成数据损坏）**：
+    查"改名 bug"时写了个复现脚本，直接打开文章 2 改成「T9」验证保存链路 ——
+    **那是用户的文章「今日立秋，北科大请你喝第一杯奶茶！」**。另外探针往文章 11 里写过内容。
+    幸好第 17 批改 schema 前留了备份（`_backup/2026-10-22-batch17/`），标题和内容都恢复了。
+    **铁律**：
+    - 探针要**自己建文章**当靶子，跑完删掉（用 `?hard=true` 真删，别软删堆废稿）
+    - 任何"改标题/写内容/删文章"的验证，都只能作用在探针自己造的数据上
+    - 涉及数据模型的改动前**先备份 db**（这次救了命）
+
+56. **`transform` 的四个连带坑，蓝框只是最显眼的那个（第 19 批补充）**：
+    积木加了旋转以后，凡是"读矩形 → 做几何判断"的地方全部要重新看一遍。本轮实测四处：
+    ① 蓝框定位用 `getBoundingClientRect()` 当 left/top/w/h → 那是**外接矩形**，框比积木大且永远是正的；
+    ② 手柄挂在同一个框上 → 不在积木真实角上；
+    ③ **拖拽基线** `base = { w: rect.width, h: rect.height }` → 90° 时拿"高"当"宽"，一拖就跳；
+    ④ **拖拽位移**直接用屏幕 `pt.x/pt.y` → 手柄跟着转了，"往右拖"在积木眼里是沿本地 y 轴 → 斜着走/不动。
+    ③④ 比 ①② 严重得多，却都被 ① 这个显眼毛病挡在后面。
+    **记法**：`offsetWidth/offsetHeight` = 变换**前**的布局盒；`getBoundingClientRect()` = 变换**后**的外接矩形。
+    凡是"我要知道它多宽/多高"的地方用前者；凡是"我要知道它画在哪"的地方用后者。
+    位移投影公式：`v_local = S · R(-θ) · v_screen`（S 是 ±1 对角阵，自逆）。
+    蓝框跟随的正解不是"再算一次角度"，而是：**取外接矩形中心（origin:center 时中心不动）→
+    用未变换尺寸居中摆好 → 套同一份 transform**。见 `frontend/src/utils/overlayPlace.js`。
+
+57. **"点不到"类问题先问 `document.elementFromPoint()` 命中了谁（第 19 批）**：
+    旋转后拖手柄"完全没反应"，两次都不是产品 bug：
+    （a）积木转 90° 后 644px 高，上边缘被顶到视口外（手柄 y = **-27**）→ `elementFromPoint` 返回 `null`；
+    （b）手柄被浮动 📐 面板的 `n-input-wrapper` 压住（pitfall 38 的旋转版）→ 命中的是输入框。
+    两个现象和"手柄逻辑坏了"一模一样，光看"拖了没变化"永远分不清。
+    **正确姿势**：拖之前先断言 `元素存在 + 尺寸非 0 + 在视口内 + elementFromPoint 命中的就是它自己`，
+    四条任一不满足就直接报出"为什么点不到"，别让断言退化成"没反应"。
+
+58. **机械替换把函数自己的定义体也替换了 → 无限递归（第 19 批补充）**：
+    要把 6 处"藏蓝框"改成统一的 `hideOverlays()`，用了 `s.replace("overlay.style.display = 'none'", "hideOverlays()")`。
+    结果**定义体里那一行**也被替换：
+    ```js
+    const hideOverlays = () => { hideOverlays(); overlayAabb.style.display = 'none' }
+    ```
+    → 无限递归。**构建完全通过**（语法合法），一选中积木就栈溢出，页面直接白。
+    这类坑极难在构建期发现，只能靠：
+    - 替换**之后立刻** `grep -A3 "const hide\|function hide"` 自查一遍；
+    - 或者先替换、再把定义体**重建**一次（写回正确实现）。
+    ⚠️ 通则：**批量替换 N 处之前，先数一遍"目标字符串出现几次"**（这次是 8 次，但有 1 次是定义）。
+    如果不该是 8，就是撞了不该撞的地方。
+
+59. **两套叠加层必须共用一个"收"函数（第 19 批补充）**：
+    蓝框之外新增了虚线占位框，它由 `placeAabb()` 自己决定显隐。
+    但"什么时候藏蓝框"散落在 6 个提前 return 里（弹窗打开 / 元素不存在 / 编辑态…），
+    任何一处漏掉，虚线框就会**留在原地变成幽灵框**。
+    修法是**新增 `hideOverlays()` 把它俩绑定**，而不是逐个补第二行。
+    ⚠️ 通则：**凡是"成对出现的 DOM"，显隐都必须走同一个入口**，不要指望每个分支都记得两行。
+
+60. **`getClientRects()` 给的是"轴对齐"框 —— 旋转后逆变换回局部会偏大（第 20 批）**：
+    要为"内容墨迹"算一个局部框（框要贴字），思路是把屏幕矩形逆变换回积木坐标系。
+    但 `Range.getClientRects()` / `Element.getBoundingClientRect()` 返回的**永远是轴对齐矩形**：
+    元素一转 30°，每行文字的 client rect 就已经是"旋转后那行文字的外接框"，比字本身宽得多。
+    把它的四个角逆变换回去取并集 → 局部框被系统性放大（实测 78 → 92，真字 74）。
+    **正解：局部墨迹与旋转无关 → 没旋转时量一次存 `WeakMap` 缓存，旋转后直接用缓存。**
+    缓存 key 用 `offsetWidth×offsetHeight + textContent.length + 媒体元素个数`（内容/尺寸变了才作废）。
+    冷启动（打开文章时这块已经是转的）没有缓存 → 退化成逆变换近似值，但**仍比块框紧**。
+    ⚠️ 通则：**任何"把屏幕坐标反推布局坐标"的算法，都要先问"这个屏幕值本身被变换污染了吗"**。
+
+61. **给探针量"旋转后的东西"时，量到的墨迹也会被撑大（第 20 批）**：
+    与 60 同源。探针里 `measure()` 用 `Range` 量墨迹，元素转 30° 后量到 74×56（真墨迹 72×23）。
+    所以**断言里不能拿"旋转后的墨迹"当基准**，要么在未旋转时先量好、要么把容差放宽并写明原因。
+    （本批 N4.2 就把容差放到 10px 并注明"用缓存，不因旋转变大"，否则会误判成 bug。）
+
+62. **Tiptap attr 级 `parseHTML` 会覆盖节点级 `getAttrs` —— renderHTML 烘焙进 style 的片段会沉淀进数据（第 21 批）**：
+    `Section.renderHTML` 把 `mergeBoxStyle(attrs.style, box)`（base + box 片段）写进 `style` 属性；
+    解析时 `addAttributes` 里每个 attr 的 `parseHTML` 返回值会**合并进并覆盖** parse 规则 `getAttrs` 的返回值
+    （`html`/`children` 两个属性早就靠 `parseHTML: () => undefined` + 注释自证了这个语义）。
+    而 `getAttrs` 走 `parseSectionElement → unbakeBoxStyle` 是会把 box 片段剥掉的——
+     attr 级直接读 `getAttribute('style')` 就把剥干净的值覆盖回了原始合并样式。
+    → 每次 `setContent` round-trip（undo/redo/加载文章）都把 box 片段往 `attrs.style` 沉淀一层。
+    **为什么 flow 下看不见、free 下致命**：重复声明后者生效，视觉无差；free 切回流式后
+    `mergeBoxStyle(被污染base, null)` 把沉淀的 `position:absolute;left/top/z-index` 原样再发出去 → 积木阴魂不散。
+    **修法**：`style` 的 `parseHTML: () => undefined`，让 `getAttrs` 成为唯一权威（老数据能自愈：box 还在就能再 strip）。
+    ⚠️ 通则：**凡 renderHTML 会"合成"属性值的，parse 侧就必须有人"拆"它，且拆的人必须是最终生效的那一个**——
+    写 attr 级 parseHTML 之前先问：它覆盖谁？被覆盖的那个做没做清理？
+
+63. **"DOM 没被 patch"的误判教训：先看算出来的值，再怀疑渲染链（第 21 批）**：
+    F5.2 失败时全套插桩显示"组件重渲染了、doc/data-box 都是新值、唯独 DOM style 没跟上"，
+    据此在 store 侧加了 `syncTopStyleToDom` 权威重写兜底。**兜底被自己的证据否证**：
+    它"忠实重放了同一份被污染的字符串"（free 声明在 base 里、flow 声明追加在后）——
+    说明 NodeView 算的本就是这份值，没有漏 patch，病在数据层。
+    ⚠️ 通则：**给"渲染结果不对"加兜底之前，先打印"组件算出来的那个值"**。
+    兜底只是重放同一个错值，还会引来"两套权威"的漂移；查根因要顺着"值从哪来"查，别顺着"谁没更新"查。
+
+64. **catch 一律写"后端未运行"会冤枉活着的后端（文章保存 bug 修复）**：
+    `Editor.vue`/`TemplateLibrary.vue` 的保存/新建 catch 把**任何** axios 失败都写成
+    "保存失败：后端未运行"。但失败可能来自代理没转发 /api、CORS、4xx/5xx、超时、代码抛错——
+    后端明明在跑却被冤枉，用户看到的就是"明明后端开着却说没开"。
+    **根因常常是 dev 代理指错端口**：`vite.config.js` 的 `/api` 代理默认 `localhost:8000`，
+    而实际后端跑在 8010（老 8000 端口已弃用）→ 走 5173 开发服务器时所有 /api 打到死的 8000。
+    **两个修法都要做**：① 代理默认改指实际后端端口（本项目 8010，用 `API_PROXY_TARGET` 环境变量可覆盖）；
+    ② 新增 `src/utils/apiError.js` 的 `describeApiError()` 按真实情况分类报错
+    （网络错误 / 有请求无响应 / HTTP 状态码+detail / 其它），替换所有写死的"后端未运行"。
+    ⚠️ 通则：**凡 catch 兜底文案是"绝对结论"（没连上/没运行/没权限），先问"我怎么证明它"**——
+    证明不了的就改成"据已知信息描述现象"，把真相留给真实错误信息。
+
+65. **P1 数据分家的四个实证坑（2026-10-23，`backend/` → `data/` 迁移）**：
+    ① **僵尸 dev server 会死抱旧 db**：迁移前只知道"我杀过 8010"，没按端口全网查——
+    12:17 起的 `uvicorn --reload`（端口 8000）还活着且**重载器早已失灵**（跑着 8 小时前的旧代码，
+    `/api/version` 404），锁着 `backend/content_studio.db`。危险的不只是锁文件：**用户若通过那个
+    僵尸页面保存文章，数据会写进旧库、与 `data/` 分叉**。通则：动数据前必跑
+    `Get-NetTCPConnection -LocalPort <端口> -State Listen` 查监听者，别信记忆。
+    ② **路径常量从 str 改 Path 前先 grep 用法**：`routes/templates.py` 的 `_DATA` 改成 Path 后，
+    文件里 `_DATA + ".bak"` / `_DATA + ".tmp"` 全挂（`TypeError: WindowsPath + str`）→ 500。
+    该类文件保持 `str(DATA_DIR / ...)`。
+    ③ **safe-delete 守卫行为不稳定，判断结果只信 Test-Path**：同一天既出现"先删后抛
+    trash-failed"（目录，实际已删），也出现"trash 失败即中止、文件完好"（单文件 db）。
+    且 `Move-Item` 合并到备份目录可绕开拦截达成"清净"（零销毁）。
+    ④ **打包链五处路径联动，漏一处就分叉**：数据位搬家要同步改
+    `make-package.bat`（db 拷贝目标）+ `gen-user-config.py`（settings/db/uploads 三路径）
+    + `pack-settings.py`（SETTINGS_FILE）+ `build_dist.ps1`（空目录占位改 data/、净化清单加 data/）。
+    附 P0 坑：`re.sub` 模板里 `\1` 紧跟版本号 `2.1.1` 被解析成组引用 `\12` 报错——
+    **带头尾捕获组的字符串替换用分组切片重建，别用模板字符串**。
+
+66. **start.bat 启动链九个实证坑（2026-10-23 深夜，用户报"启动超时、面板不打开、ComfyUI [FAILED]"）**：
+    ① **bat 文件 CRLF 铁律**：Edit 工具改 `.bat` 会把 CRLF 静默写成 LF → cmd 不认 LF 行尾、
+       把整个文件当一块分词执行 → 满屏 `'X' 不是内部或外部命令`（全是行的中间碎片）。
+       通则：**改 bat 后用 Python 校验行尾**（`data.count(b'\r\n') == data.count(b'\n')`），
+       写 bat 一律 Python `'\r\n'.join(...).encode('utf-8')`。
+    ② **bat 括号块内三禁**：禁 `goto`（跳出块破坏括号配对，后续 `&& ||` 行报
+       "此时不应有 ||。"）、禁 echo 半角括号（同样破坏配对）、**禁一切注释**——
+       `::` 和 `rem` 在块内都可能被碎片化执行（本次实证，机理未明）。
+       块结构用 if/else，注释一律放顶层。
+    ③ **顶层 `::` 注释也会碎**：含 `——`/⚠️/`[ ]`/斜杠等混合内容时，行中间片段被当命令
+       （如 'packages，'）。最稳纪律：**bat 注释内容极简**（纯中文或纯 ASCII），
+       详细信息全部写 docs/pitfalls（本条即示范）。
+    ④ **start.bat 的 PYTHONPATH 污染 ComfyUI（本次用户故障根因）**：
+       `set PYTHONPATH=%VENV%\Lib\site-packages`（venv 3.12 包）被 ComfyUI 的 Python 3.13
+       继承 → `import PIL` 加载 3.12 编译的 Pillow → `_imaging` ABI 不兼容 →
+       **进程瞬间死亡、连日志都没有**（`ComfyUI\user\comfyui_8188.log` 空白）→
+       start.bat 里 ComfyUI 永远 [FAILED]。修：起 ComfyUI 前 `set PYTHONPATH=`。
+    ⑤ **ComfyUI 冷启动 60-75s**（ComfyUI-Manager 启动抓 5 个 raw.githubusercontent JSON，
+       国内全超时白等 ~50s）→ 原 start.bat 只等 60s（临界误判 [FAILED]）且
+       **等满 ComfyUI 才开浏览器** → 用户体感"启动超时、面板不出现"。
+       修：backend 一就绪立即 `start http://localhost:8000`，ComfyUI 后台等 150s。
+    ⑥ **Windows curl 会走代理**：用户开着代理软件时 bat 的 `curl health` 走代理失败
+       （exit 28）→ 幂等守卫/等待循环全失效。修：**所有 curl 加 `--noproxy "*"`**。
+    ⑦ **双实例防护（幂等守卫必须前置）**：两个启动脚本同秒并发 → Windows 上双方都设了
+       SO_REUSEADDR → **双绑 8000 "成功"**，连接被内核随机分派，时好时坏。
+       修：start.bat 最前面（清理段之前！清理会杀 8000）查 health，健康即
+       开面板 + `exit /b 0`。**注意：幂等检查放在清理段之后 = 永远不触发。**
+    ⑧ **timeout.exe 无 stdin 时报错空转**（测试环境坑）：Popen 不给 stdin 时
+       `timeout.exe` 报 "ERROR: Input redirection is not supported" 并立即退出 →
+       等待循环毫秒空转。测试 bat 必须 `stdin=subprocess.DEVNULL` + `creationflags=0x10`
+       (CREATE_NEW_CONSOLE，否则 chcp 65001 会杀死 cmd)。用户真控制台无此问题。
+       顺带：`timeout /t` 在类 MSYS 环境会被 coreutils 劫持 → bat 里写全路径
+       `%SystemRoot%\System32\timeout.exe`。
+    ⑨ **bash 工具进程树生命周期**：同步 bash 命令结束会杀整棵进程树（连 `start /B` 的子进程），
+       `run_in_background` 的任务完成时也可能回收。测"服务跨命令存活/幂等"
+       必须在**单命令内闭环**（起服务→等就绪→再触发→验证）。
+    附：sed -i 改 bat 有 `\t` 转义风险（本次未坐实，od 显示字面字符，但教训保留：
+    改 bat/config 用 Python 不用 sed）。
+
+67. **浮动面板边界 + P2 升级链实证坑（2026-10-23，用户报"浮动面板拖拽超出边界"→ 修完接着做 P2）**：
+   ① **浮动面板钳制禁用魔法数字**：ContextToolbar 的 `.size-float`（📐 尺寸/边距面板）
+      硬编码 `innerWidth-120 / innerHeight-40`，但面板实际 300×**326**（实测，非估的 300）→
+      往右探出 180px、往下探出 286px。修法三件套：拖拽 onMove 用
+      `panelEl.offsetWidth/offsetHeight` **现量尺寸**钳制（`Math.max(0, innerWidth - w - margin)`）；
+      初始定位先算理想位（贴积木）再整体钳；`window.resize` 时重钳。
+      教训：**"按现量值钳"不是洁癖，是唯一不会过期的方式**。
+   ② **浮球聊天面板展开方向要"放得下才用"**：老代码只按"浮球在哪半屏"选上下/左右，
+      浮球刚过中线时 560px 高面板向上开 → 探出顶界 94px（标题栏被切，关不掉也拖不动）。
+      修法：先试默认方向，`py + H > vh - mg` 放不下就翻面，两面都放不下贴边钳；
+      横向同理（超宽面板先朝屏幕中心开再整体钳回）。
+   ③ **探针/自动化点任何东西前先量布局**：编辑器底部状态栏 `.cs-statusbar` 占
+      858–888（视口 900），积木 top=830 时点击点 y=857.5 落在状态栏上 → 选不中积木、
+      后续断言全假阴性。纪律：`elementFromPoint(落点)` 确认无遮挡再点；
+      滚动区底 = 852，点击 y ≤ 845 才安全。
+   ④ **选中积木会触发 scroll-into-view**（store.selectSection 路径）：探针想构造
+      "贴近视口底部的积木"必须**先选中、再滚**（选中不丢），顺序反了积木被滚回 581。
+   ⑤ **`subprocess` 的 `text=True` 在中文 Windows 会炸 reader 线程**：`netstat -ano`
+      输出带 cp936 中文表头（「活动连接」），按 UTF-8 解码的 reader 线程抛
+      UnicodeDecodeError → **`.stdout` 静默变 None** → 解析处直接崩 → 升级链在
+      中文机器上必死（打包用户环境必然踩）。修：不传 text，`out = r.stdout or b""`，
+      需要文本时 `out.decode("utf-8", "replace")`（地址/PID 列都是 ASCII，替换字符无害）。
+      taskkill 同理（输出虽不用，reader 线程照崩）。
+   ⑥ **harness 进程树收割（测试环境铁律，两次实证）**：**任何**进程退出时 harness
+      杀光它的子孙，`DETACHED_PROCESS|CREATE_NEW_PROCESS_GROUP` 也保不住 detached 孙进程。
+      推论：测 spawn detached 后代的机制（如 updater），必须把后代**整个生命周期放进
+      单条命令**（前台跑 CLI），或改进程内调用。产品（start.bat 拉起）无此收割器，
+      **不是产品缺陷，别为它改产品代码**。
+   ⑦ **e2e 等待时序：先 down 再 up**：旧后端还没自退时轮询会轮到它 → 版本没变却
+      看到 200 的假阳性。apply 后先等端口**不通**，再等 up。
+   ⑧ **urllib/requests 走系统代理会 502 遮真态**：本地端口 down 时代理返回
+      502 Bad Gateway，把真实错误盖住。测试脚本禁代理：`urllib.request.build_opener(urllib.request.ProxyHandler({}))`。
+   ⑨ **runtime 快照两坑（`python -c "uvicorn.run(...)"` 开发启动）**：argv 只有
+      `['-c']`（代码串不在 sys.argv）→ 原样重放拉起**裸 REPL**；端口 argv 解析不到 →
+      记成兜底 8000（实际 8010）。修：main.py 加 middleware 用 ASGI `scope['server']`
+      （每个请求自带的权威监听地址）**事后校正**快照；重启时启动参数**规范重建**
+      （`-m uvicorn main:app --host --port`，`--reload` 丢弃、其余参数原样追加）。
+      附：`-m uvicorn` 与 `-c uvicorn.run` 的 argv 形态不同，扫监听端口兜底也要写。
+
+68. **域 B（ComfyUI）升级链实证坑（2026-10-24 凌晨，P3-1/2/3）**：
+   ① **包内 arcname 前缀 vs 解压基线**：comfy 包的 arcname 带 `ComfyUI/` 前缀
+      （target=./ComfyUI，相对安装根），updater 却只知道 COMFYUI_DIR → 直接 join
+      写出 `ComfyUI/ComfyUI/main.py` 嵌套垃圾。修：剥 `ComfyUI/` 前缀 + 以 COMFYUI_DIR
+      为基线（对 legacy/plugins/COMFYUI_PATH 指针三种形态都成立）。通则：
+      **"包内路径形态"与"解压基线"必须在同一个函数里对齐，跨模块各写一半必错**。
+   ② **禁入前缀匹配要分文件/目录**：`startswith("ComfyUI/extra_model_paths.yaml")`
+      会把 `.yaml.example` 一起误杀。修：`/` 结尾按前缀、不结尾按全等。
+   ③ **通用禁入特征跨域会误伤**：app 侧的 `_test_` 子串特征扫 ComfyUI 包，误杀
+      `*_test_nodes.py`（内核自带）、`restart_test_server.sh`（Impact-Pack）、
+      RMBG 的 sam3 训练配置 yaml。修：**每个包有自己的特征集**（plugins 用窄集），
+      构建期排除（tests/、^_test_.*\.py$）与扫描期特征分开设计。
+   ④ **COMFYUI_PATH 只在 import 时路径存在才生效**：测试脚本先设环境变量、后建假树 →
+      config 解析时路径不存在 → 静默回退真树 → 测试差点写坏真 ComfyUI（本次靠
+      "API 子进程 import 时假树已存在"侥幸只脏了假树）。铁令：
+      **测试隔离的环境变量 + 靶子目录，必须都在 import 之前就位**。
+   ⑤ **非默认端口不走窗口标题杀**：kill_comfy 的 `taskkill /FI "WINDOWTITLE eq ComfyUI*"`
+      会误杀用户真 ComfyUI；加 `KILL_BY_TITLE = (port == 8188)`，测试端口 8189 自动豁免。
+   ⑥ **comfy-core 包差点 6.1GB**：内嵌 `ComfyUI/python/` 忘了进排除列表（计划里 comfy-python
+      单独处理，代码里没落实）。修：core 排除 python/ + 安检禁 `ComfyUI/python/` 前缀。
+      通则：**"计划里单独处理的东西"必须同时写进另一边的排除/禁入列表**。
+   ⑦ **GitHub Releases 单附件 2GB 上限**：内嵌 Python 6.1GB → comfy-python 包不可行，
+      改走 requirements 重跑（后台线程 + 状态轮询，防 HTTP 挂死）。
+   ⑧ **窗口标题杀是双刃剑（本次唯一真实环境事故）**：kill_comfy 第一版无条件执行
+      `taskkill /FI "WINDOWTITLE eq ComfyUI*"` → P3 测试跑 apply 时把**用户正在跑的
+      真 ComfyUI**（窗口标题正是 "ComfyUI"）杀了（已按 start.bat 同款命令重启恢复）。
+      修：标题杀降级为「端口 listener 杀不干净时的兜底」，且仅默认端口 8188 生效。
+      回归：e2e 养了一只标题 "ComfyUI-decoy"、监听 8190 的诱饵进程，apply 全流程后
+      必须存活（T9）。通则：**杀进程优先用"端口/PID 精确匹配"，通配符标题/类名匹配
+      只能当兜底**——用户机器上跑着什么你永远不知道。
+
+## 2026-10-24 · S3 包级升级 update.ps1 实证坑（第 22 批，隔离测试 20/0 收口）
+
+69. **PS5.1 写包级升级脚本的连环坑（update.ps1 + panel.ps1 接线）**：
+   ① **变量名绝不能叫 `$home`**：`$HOME` 是 PS 只读自动变量，`$home = ...` 在
+      `$ErrorActionPreference="Stop"` 下当场抛异常，症状却是"清单解析失败"的假象。
+   ② **param 与同名局部变量大小写不敏感撞车**：`param([string]$Manifest)` 之后
+      `$manifest = (JSON对象)` 会被既有 `[string]` 类型约束**静默 ToString() 成
+      "@{...}"**（不报错！），后续 `$manifest.version` 全空。修：局部对象改名
+      `$manObj`。通则：**给 param 同名变量赋非字符串值 = 隐形数据损坏**。
+   ③ **PS5.1 的 `-Encoding UTF8` 读文件不剥 BOM**：EF BB BF 留在串首
+      （VERSION.txt 比对永远不相等）。修：`[IO.File]::ReadAllBytes` + 手动
+      `Trim([char]0xFEFF)`。写侧同理——给下游程序读的版本文件用 ASCII。
+   ④ **zip 顶层条目没有前导分隔符**：黑名单正则 `[\\/]data[\\/]` 匹配不到
+      `data/x.txt`（实际是 `^data/`），顶层 `data/`、`uploads/`、`.venv/` 全部漏网，
+      升级会覆盖用户数据目录。修：**弃用正则，按 `/` 切段后与保护目录名全等比较**
+      （段匹配天然免疫前导分隔符/锚定问题）。P1 分家后 `data/` 恰在包根，此项必修。
+   ⑤ **占位发布源（example.com）要诚实报 NO_MANIFEST**：`-Check` 若走"UP_TO_DATE"
+      口径，用户会误以为"已最新"，实际是发布源没配。面板据此弹"未配置发布清单"。
+   ⑥ **`-Check` 只读路径绝不能 relocate 到临时目录再 exit**：relocate 后父进程
+      exit 0、stdout 丢光，调用方面板拿到空结果。relocate 只在真升级（要替换自身）
+      时启用。
+   ⑦ **面板"关面板=杀全部服务"要在升级场景豁免**：`$script:SkipStopOnClose` 标志
+      ——升级按钮 Start-Process update.ps1 后立刻 `$form.Close()`，FormClosed 里的
+      Stop-AppServices 会连刚拉起的升级进程（命令行带包路径的 powershell/cmd）一起
+      扫掉。另外 FormClosed 事件里别再调 Add-Log（控件可能已销毁）。
+   ⑧ **探针清"镜像键"必须两面清**（folders 探针 8 败的根因）：P4/S2 把
+      `csFolderOpen` 等 localStorage 键镜像进了 `data/user_settings.json`，页面启动
+      时 hydrate 会把持久层的折叠状态**回填**进 localStorage。探针只
+      `localStorage.removeItem` 无效，必须同时 `DELETE /api/user_settings/{key}`。
+      通则：**localStorage 降级为缓存后，一切"清偏好"的测试都要清缓存+清持久层**。

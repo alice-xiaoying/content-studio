@@ -5,55 +5,48 @@ import { log } from '../../utils/opLog.js'
 import { domToSectionPath } from './sectionTree.js'
 
 export function registerShortcuts(editor, store) {
-  let lastNudgeAt = 0 // 方向键微调的撤销合并时间戳：500ms 内的连按算一步
   function handleKey(e) {
     // 撤销/重做：文本输入走 Tiptap history（逐字符/逐次输入撤销），积木操作走自定义栈（store.undo/redo）
     if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'z') {
       const ae = document.activeElement
-      // 编辑模式（积木内部文字编辑）→ 交给浏览器原生/Tiptap 默认处理（文本撤销）
-      if (ae && ae.closest && ae.closest('.sg-edit')) {
-        return // 放行给 Tiptap 默认处理
+      const inEditEl = !!(ae && ae.closest && ae.closest('.sg-edit'))
+      // 普通输入框内 → 放行（浏览器默认输入框撤销）；编辑器右侧属性面板里的输入框 → 仍走积木撤销，
+      // 免得用户“得先点回画布”才能 Ctrl+Z（用户 2026-09-13 反馈）
+      if (ae && /^(INPUT|SELECT|TEXTAREA)$/i.test(ae.tagName)) {
+        const inEditorPanel = ae.closest && ae.closest('.rp-right, .size-panel, .format-panel, .format-panel-overlay')
+        if (!inEditorPanel) return
       }
-      // 输入框内 → 放行（浏览器默认输入框撤销）
-      if (ae && /^(INPUT|SELECT|TEXTAREA)$/i.test(ae.tagName)) return
+      // 最近一次操作：文本 → Tiptap history；积木 → 自定义栈
+      const lastOpIsText = store.getLastOpType() === 'text'
+      // L2：只有"自上次结构操作以来确实记了文字步"才用 Tiptap 撤销。
+      // 结构操作会把 textSteps 清零 → 永远不跨越结构边界去撤文字（否则旧 step 位置对不上会抛错）。
+      const steps = store.textStepCount ? store.textStepCount() : 1
+      const useTiptap = lastOpIsText && steps > 0
+      // 编辑态（积木内部打字）里只有“最近一次是文本”才交给浏览器原生撤销；
+      // ⚠️ 这里只看 lastOpIsText：编辑态内打字还没提交事务（textSteps 仍为 0），
+      //    若用 useTiptap 判断会把原生撤销也拦掉 → 框内 Ctrl+Z 完全没反应。
+      if (inEditEl && lastOpIsText) return
       e.preventDefault()
       e.stopPropagation()
-      // 最近一次操作是文本 → 走 Tiptap history；是积木 → 走自定义栈（避免文本撤销被积木快照吃掉）
-      const useTiptap = store.getLastOpType() === 'text'
       if (e.shiftKey) {
-        if (useTiptap && editor.can().redo()) { editor.chain().focus().redo().run() }
-        else store.redo()
+        if (useTiptap && editor.can().redo()) {
+          store.pauseTextCounting()
+          editor.chain().focus().redo().run()
+          store.addTextStep()
+        } else store.redo()
       } else {
-        if (useTiptap && editor.can().undo()) { editor.chain().focus().undo().run() }
-        else store.undo()
+        if (useTiptap && editor.can().undo()) {
+          store.pauseTextCounting()
+          editor.chain().focus().undo().run()
+          store.consumeTextStep()
+        } else store.undo()
       }
-      return
-    }
-    // 方向键微调选中积木（B3）：←→ = 左右外边距，↑↓ = 上外边距；Shift = 10px
-    if (!e.ctrlKey && !e.metaKey && !e.altKey &&
-        (e.key === 'ArrowLeft' || e.key === 'ArrowRight' || e.key === 'ArrowUp' || e.key === 'ArrowDown')) {
-      const hasSel = store.activeSectionPos !== null || (store.activeSectionPath && store.activeSectionPath.length) || store.activeSectionDom
-      if (!hasSel) return
-      const ae = document.activeElement
-      // 编辑态（积木内部文字）→ 交给文本光标；输入框 → 放行
-      if (ae && ae.closest && ae.closest('.sg-edit')) return
-      if (ae && ae.tagName && /^(INPUT|SELECT|TEXTAREA)$/i.test(ae.tagName)) return
-      // 焦点既不在编辑器也不在辅助面板 → 不处理（浏览器地址栏等）
-      if (!editor.isFocused && !(ae && ae.closest && ae.closest('.rp-right, .format-panel, .format-panel-overlay, .ctx-menu, .bubble-bar'))) return
-      const step = e.shiftKey ? 10 : 1
-      const box = (store.getActiveSectionBox && store.getActiveSectionBox()) || {}
-      let patch = null
-      if (e.key === 'ArrowLeft') patch = { mr: Math.max(0, (Number(box.mr) || 0) + step) }
-      else if (e.key === 'ArrowRight') patch = { mr: Math.max(0, (Number(box.mr) || 0) - step) }
-      else if (e.key === 'ArrowUp') patch = { mt: Math.max(0, (Number(box.mt) || 0) - step) }
-      else patch = { mt: Math.max(0, (Number(box.mt) || 0) + step) }
-      e.preventDefault()
-      e.stopPropagation()
-      const now = Date.now()
-      if (now - lastNudgeAt > 500 && store.pushUndo) store.pushUndo() // 一次连续微调 = 一步撤销
-      lastNudgeAt = now
-      if (store.setActiveSectionBox) store.setActiveSectionBox(patch)
-      log('KEY_NUDGE', { key: e.key, patch })
+      log(e.shiftKey ? 'KEY_REDO' : 'KEY_UNDO', {
+        via: useTiptap ? 'tiptap' : 'store',
+        lastOp: lastOpIsText ? 'text' : 'block',
+        steps,
+        left: store.textStepCount ? store.textStepCount() : -1,
+      })
       return
     }
     // Ctrl+↑ 选中上一个图层

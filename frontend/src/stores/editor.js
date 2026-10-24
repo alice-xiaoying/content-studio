@@ -26,42 +26,150 @@ export const useEditorStore = defineStore('editor', () => {
 
   // ===== 撤销/重做（积木操作的自定义历史栈；文本编辑走 Tiptap history）=====
   const undoStack = ref([])   // 快照数组（getHTML 字符串）
+  // box（尺寸/边距/内边距…）变化计数：右侧尺寸面板据此重新读值
+  // 用途：画布上直接拖拽缩放后，面板要同步变成“自定义 + 当前尺寸”
+  const boxRevision = ref(0)
+  // 「尺寸工具」是否打开（顶栏 📐 尺寸 按钮切换）：打开时蓝框上显示 8 个缩放手柄
+  const resizeMode = ref(false)
   const redoStack = ref([])
   const UNDO_LIMIT = 50
 
-  // 最近一次操作类型：'text'（文本输入，Ctrl+Z 走 Tiptap history）| 'block'（积木操作，走自定义栈）
-  let lastOpType = 'text'
-  // 积木操作 dispatch 前置 true：本次 transaction 是积木操作产生的，不标记为文本
-  let suppressTextMark = false
-  function markTextOp() {
-    if (suppressTextMark) { suppressTextMark = false; return }
-    lastOpType = 'text'
-  }
-  function getLastOpType() { return lastOpType }
+  // 最近一次操作：用时间戳判断（比布尔标记稳，撤销自身产生的 transaction 不会带偏路由）
+  let lastBlockOpAt = 0
+  let lastTextOpAt = 0
+  // 积木操作后的短暂窗口：窗口内产生的 transaction（插入/清理空段落/聚焦等后续多次 dispatch）都不算“文本操作”
+  // （原来用布尔标记只够盖住第一次 transaction，后续几次会把状态误标成 text → Ctrl+Z 被路由到 Tiptap → 看着像无效/循环）
+  let suppressTextUntil = 0
+  // 撤销/重做自身触发的 transaction 窗口：这段时间内的变化不算“文本操作”
+  let restoring = false
 
-  // 记录当前文档快照（在每次修改操作前调用）
-  function pushUndo() {
+  // —— L2 撤销体系收尾（2026-10-21）——
+  // 两套栈来源不同：自定义快照栈（结构操作，一步原子回退）vs Tiptap history（文字编辑，逐次）。
+  // 问题是结构操作的一串事务也会进 Tiptap history（实测一次拖拽 = 7 条事件），
+  // 于是"结构 + 文字"混着来时，Ctrl+Z 会撤到结构操作的半步上（看不出变化）。
+  // 对策两条腿：
+  //   ① 结构操作（含 store.undo/redo 的 setContent）dispatch 时打 addToHistory:false → 不进 Tiptap history；
+  //   ② 记 textSteps = "自上次结构操作以来记录的真·文字步数"；结构操作清零 →
+  //      KeyboardShortcuts 只在 textSteps>0 时才用 Tiptap 撤销，保证永远不会跨越结构边界去撤文字
+  //      （否则文档已在 history 之外被改，旧 step 位置对不上会抛 TransformError）。
+  let structuralDepth = 0
+  let textSteps = 0
+  // Tiptap 撤销/重做自身产生的 docChanged：不计入 textSteps（否则撤一次又 +1，永远撤不完）
+  let countPaused = false
+  function isStructural() { return structuralDepth > 0 }
+  /** 结构操作（同步执行）期间屏蔽 history，用完自动解除 */
+  function beginStructural() {
+    structuralDepth++
+    Promise.resolve().then(() => { structuralDepth = Math.max(0, structuralDepth - 1) })
+  }
+  function textStepCount() { return textSteps }
+  function pauseTextCounting() { countPaused = true }
+  function resumeTextCounting() { countPaused = false }
+  function consumeTextStep() { textSteps = Math.max(0, textSteps - 1); countPaused = false }
+  function addTextStep() { textSteps++; countPaused = false }
+
+  /**
+   * 文档发生变化时调用（Editor.vue 的 transaction 监听）。
+   * 只有在"非结构、非撤销自身"时才算一次真·文字步 → 记进 textSteps。
+   */
+  function onDocChanged() {
+    if (restoring) return
+    if (isStructural()) return
+    if (countPaused) return
+    if (Date.now() < suppressTextUntil) return
+    lastTextOpAt = Date.now()
+    textSteps++
+  }
+  function markTextOp() {
+    if (restoring) return
+    if (Date.now() < suppressTextUntil) return
+    lastTextOpAt = Date.now()
+  }
+  /**
+   * 标记「刚发生的是积木操作」（不压快照，只改路由状态）。
+   * 用途：拖拽缩放 / 嵌套传导这种「一开始压过快照、中间隔着几百毫秒才真正写文档」的操作——
+   * 松手那次写入早已跑出 pushUndo 的 400ms 抑制窗口，
+   * 会被 onDocChanged 当成文字步（textSteps++）→ Ctrl+Z 被路由到 Tiptap → 撤了个寂寞（第 7 批实测）。
+   * 这里补一次：① 最近操作 = 积木 → Ctrl+Z 走自定义快照栈；② 后续重渲染的 DOM flush 不算文字步。
+   */
+  function markBlockOp() {
+    lastBlockOpAt = Date.now()
+    suppressTextUntil = Date.now() + 400
+    textSteps = 0
+  }
+  /** 积木内部就地编辑（.sg-edit 黑盒 contenteditable）打字：算文本操作 */
+  function markInnerTextOp() { lastTextOpAt = Date.now() }
+  function getLastOpType() {
+    if (!lastBlockOpAt && !lastTextOpAt) return 'text'
+    return lastTextOpAt > lastBlockOpAt ? 'text' : 'block'
+  }
+
+  /**
+   * 记录当前文档快照（在每次修改操作前调用）
+   * @param {object} [opts]
+   * @param {string} [opts.coalesceKey] 快照合并键：同一入口在 COALESCE_MS 内的连续写入**只压第一帧**
+   *
+   * ⚠️ 坑（2026-10-21 第 6 批实测，嵌套专项挖出）：尺寸面板手填数值时**每敲一个字符就提交一次**
+   * （250ms 防抖挡不住"打字慢"——逐字符实测 w 依次 0 → 2 → 20 → 200，撤销栈涨 4 帧）。
+   * 后果：填完 200 后按 Ctrl+Z 只回到 20，要按 4 次才撤干净，中间几步看着"毫无变化"。
+   * 修法 = 快照合并（对应 nestedFit 规则 13「一次用户操作内的所有写入算一步撤销」）：
+   * 同一个 coalesceKey + 1s 内 → 不压新帧，但**其余副作用照做**（标记操作类型、清 redo、结构边界）。
+   * 换积木 / 换字段停手超过 1s → 自然分成两步。
+   */
+  const COALESCE_MS = 1000
+  let coalesceKey = null
+  let coalesceAt = 0
+  function resetCoalesce() { coalesceKey = null; coalesceAt = 0 }
+
+  function pushUndo(opts = {}) {
     const ed = editor.value
     if (!ed || ed.isDestroyed) return
     const html = ed.getHTML()
     if (undoStack.value.length && undoStack.value[undoStack.value.length - 1] === html) return
-    undoStack.value.push(html)
-    if (undoStack.value.length > UNDO_LIMIT) undoStack.value.shift()
+    const key = opts && opts.coalesceKey ? opts.coalesceKey : null
+    const now = Date.now()
+    const merged = !!(key && key === coalesceKey && now - coalesceAt < COALESCE_MS)
+    if (!merged) {
+      undoStack.value.push(html)
+      if (undoStack.value.length > UNDO_LIMIT) undoStack.value.shift()
+    }
+    coalesceKey = key
+    coalesceAt = now
     redoStack.value = []
-    lastOpType = 'block'
-    suppressTextMark = true // 本次操作即将 dispatch，transaction 回调不把它当文本输入
+    lastBlockOpAt = Date.now()
+    suppressTextUntil = Date.now() + 400 // 本次操作及其后续 dispatch 不当作文本输入
+    // L2：结构操作 → ① 它后续 dispatch 的事务不进 Tiptap history；② Tiptap 里旧的文字步作废
+    beginStructural()
+    textSteps = 0
   }
 
   // 撤销：当前态 → redo 栈，恢复上一步
+  // ⚠️ 坑（2026-10-21 第 5 批实测）：栈里可能有"和当前文档一模一样"的帧
+  // （例：「全部恢复自适应」一次调了 setActiveSectionBox + setActiveSectionCorner → 压了 2 帧，
+  //   第 2 帧就是清空后的当前态）。弹到这种帧 = Ctrl+Z 按下"毫无变化"，用户以为是撤销坏了。
+  // → 一路往下弹，直到找到一帧跟当前文档真的不同。
   function undo() {
     const ed = editor.value
     if (!ed || ed.isDestroyed) return false
-    if (!undoStack.value.length) return false
-    const prev = undoStack.value.pop()
     const cur = ed.getHTML()
-    if (cur !== prev) redoStack.value.push(cur)
-    ed.commands.setContent(prev)
+    let prev = null
+    while (undoStack.value.length) {
+      const cand = undoStack.value.pop()
+      if (cand !== cur) { prev = cand; break }
+    }
+    if (prev === null) return false
+    redoStack.value.push(cur)
+    // restoring：setContent 产生的 transaction 不算“文本操作”，否则下一次 Ctrl+Z 会被路由到 Tiptap（看着像无效）
+    restoring = true
+    suppressTextUntil = Date.now() + 400
+    // L2：整页替换也不进 Tiptap history（否则 Tiptap 撤销会把"结构回退"再撤掉一次）
+    structuralDepth++
+    ed.commands.setContent(prev, false)
+    structuralDepth = Math.max(0, structuralDepth - 1)
+    textSteps = 0
     clearSelection()
+    lastBlockOpAt = Date.now() // 连按 Ctrl+Z 继续走积木栈
+    setTimeout(() => { restoring = false }, 0)
     log('UNDO', { len: prev.length })
     return true
   }
@@ -70,12 +178,23 @@ export const useEditorStore = defineStore('editor', () => {
   function redo() {
     const ed = editor.value
     if (!ed || ed.isDestroyed) return false
-    if (!redoStack.value.length) return false
-    const next = redoStack.value.pop()
     const cur = ed.getHTML()
-    if (cur !== next) undoStack.value.push(cur)
-    ed.commands.setContent(next)
+    let next = null
+    while (redoStack.value.length) {
+      const cand = redoStack.value.pop()
+      if (cand !== cur) { next = cand; break }
+    }
+    if (next === null) return false
+    undoStack.value.push(cur)
+    restoring = true
+    suppressTextUntil = Date.now() + 400
+    structuralDepth++
+    ed.commands.setContent(next, false)
+    structuralDepth = Math.max(0, structuralDepth - 1)
+    textSteps = 0
     clearSelection()
+    lastBlockOpAt = Date.now()
+    setTimeout(() => { restoring = false }, 0)
     log('REDO', { len: next.length })
     return true
   }
@@ -213,14 +332,22 @@ export const useEditorStore = defineStore('editor', () => {
     if (!sourcePath || !targetPath) return false
     if (isSelfOrDescendant(sourcePath, targetPath)) return false
 
-    // asChild 完全由拖拽位置决定（右半=嵌套/父内调整，左半=同级），所见即所得
-    // - 源在目标内部 + 右半 → 父内调整（children 顶部/底部）
-    // - 源在目标内部 + 左半 → 同级（移出到目标层级）
-    // - 目标顶层行 + 左半 → 移到顶层；右半 → 嵌套回目标
     const tree = collectSectionTree(ed)
     const src = getByPath(tree, sourcePath)
     const target = getByPath(tree, targetPath)
     if (!src || !target) return false
+
+    // 入撤销栈（对齐 box/anim/插入/编辑提交的既有惯例）：
+    // 拖拽 = 删源 + 插入 + setNodeMarkup 重建 + 清理空段落 一串事务，
+    // Tiptap history 会把它拆成多步——路由到 Tiptap 时一步 Ctrl+Z 只撤掉最后一个事务
+    // （实测 2026-10-21：拖完按 Ctrl+Z 毫无反应，诊断探针 D1）。
+    // 自定义栈是整页 HTML 快照，一步原子回退；调用方已自行 pushUndo 时传 noUndo。
+    if (!opts || !opts.noUndo) pushUndo()
+
+    // asChild 完全由拖拽位置决定（右半=嵌套/父内调整，左半=同级），所见即所得：
+    // - 源在目标内部 + 右半 → 父内调整（children 顶部/底部）
+    // - 源在目标内部 + 左半 → 同级（移出到目标层级）
+    // - 目标顶层行 + 左半 → 移到顶层；右半 → 嵌套回目标
 
     // 移除源（记录父数组与索引）
     // 顶层源：必须真删 PM 节点（否则文档里残留 → 看起来像复制）；嵌套源：改 children 即可
@@ -286,10 +413,12 @@ export const useEditorStore = defineStore('editor', () => {
   /**
    * 在指定积木前/后插入空积木（空行占位，双击编辑填内容）——秀米式前插/后插空行
    */
-  function insertEmptyBlockByPath(path, { before = true } = {}) {
+  function insertEmptyBlockByPath(path, { before = true, noUndo = false } = {}) {
     const ed = editor.value
     if (!ed || ed.isDestroyed) return false
     if (!path || !path.length) return false
+    // 入撤销栈：＋上/＋下 与拖拽/删除同属面板积木操作，口径统一（一步一快照）
+    if (!noUndo) pushUndo()
     const tree = collectSectionTree(ed)
     const empty = { style: 'margin:12px 0;', html: '<p style="min-height:20px;color:#bbb;">空行</p>', children: [] }
     const insertedPath = insertAtPath(tree, path, { asChild: false, before }, empty)
@@ -372,12 +501,28 @@ export const useEditorStore = defineStore('editor', () => {
   /**
    * 设置当前选中积木的 box（合并 patch；空值字段清除）。顶层走 setNodeMarkup，嵌套走树重建
    */
-  function setActiveSectionBox(patch = {}) {
+  function setActiveSectionBox(patch = {}, opts = {}) {
     const ed = editor.value
     if (!ed || ed.isDestroyed) return false
     const path = getActivePath()
     if (!path) return false
-    pushUndo()
+    // 画布上连续拖拽缩放：调用方先 pushUndo 一次，后续传 noUndo
+    if (!opts || !opts.noUndo) pushUndo({ coalesceKey: opts && opts.coalesceKey })
+    return applyBoxAtPath(path, patch)
+  }
+
+  /** 按路径设置 box（嵌套自适应传导用：需要改“任意一层”，不只是选中层） */
+  function setBoxByPath(path, patch = {}, opts = {}) {
+    const ed = editor.value
+    if (!ed || ed.isDestroyed) return false
+    if (!path || !path.length) return false
+    if (!opts || !opts.noUndo) pushUndo({ coalesceKey: opts && opts.coalesceKey })
+    return applyBoxAtPath(path, patch)
+  }
+
+  /** 真正写 box 的共同实现：顶层 setNodeMarkup / 嵌套重建树 */
+  function applyBoxAtPath(path, patch) {
+    const ed = editor.value
     const tree = collectSectionTree(ed)
     const node = getByPath(tree, path)
     if (!node) return false
@@ -386,6 +531,10 @@ export const useEditorStore = defineStore('editor', () => {
       if (next[k] === null || next[k] === undefined || next[k] === '') delete next[k]
     })
     node.box = Object.keys(next).length ? next : null
+    boxRevision.value++
+    // 写 box 一律是结构操作：① 事务不进 Tiptap history；② 引发的 docChanged 不计文字步
+    // （否则"拖拽松手才写文档"这种晚到的写入会被算成文字步 → Ctrl+Z 被路由到 Tiptap → 撤不掉）
+    beginStructural()
     if (path.length === 1) {
       const pos = typeof node.pos === 'number' ? node.pos : null
       if (pos === null) return false
@@ -394,11 +543,91 @@ export const useEditorStore = defineStore('editor', () => {
       const tr = ed.state.tr
       tr.setNodeMarkup(pos, null, { ...(pmNode.attrs || {}), box: node.box ? JSON.stringify(node.box) : null })
       ed.view.dispatch(tr)
-      syncBoxToDom(node.box)
+      const activePath = getActivePath()
+      if (activePath && activePath.join('.') === path.join('.')) reanchorSelection()
+      syncBoxToDom(node.box, path)
       return true
     }
     rebuildSections(ed, tree)
-    syncBoxToDom(node.box)
+    const activePath2 = getActivePath()
+    if (activePath2 && activePath2[0] === path[0]) reanchorSelection()
+    syncBoxToDom(node.box, path)
+    return true
+  }
+
+  /** 读任意层的 box（嵌套自适应传导用） */
+  function getBoxByPath(path) {
+    const ed = editor.value
+    if (!ed || !path || !path.length) return null
+    const tree = collectSectionTree(ed)
+    const node = getByPath(tree, path)
+    return node ? (node.box || null) : null
+  }
+
+  /** 写图层元数据（v3.1 D1/D2/D3：hidden/locked/name）：顶层 setNodeMarkup / 嵌套重建树 */
+  function setSectionMetaByPath(path, patch = {}, opts = {}) {
+    const ed = editor.value
+    if (!ed || ed.isDestroyed) return false
+    if (!path || !path.length) return false
+    if (!opts || !opts.noUndo) pushUndo({ coalesceKey: opts && opts.coalesceKey })
+    return applyMetaAtPath(path, patch)
+  }
+
+  function applyMetaAtPath(path, patch) {
+    const ed = editor.value
+    const tree = collectSectionTree(ed)
+    const node = getByPath(tree, path)
+    if (!node) return false
+    const cur = (node.meta && typeof node.meta === 'object') ? node.meta : {}
+    const next = { ...cur, ...(patch || {}) }
+    Object.keys(next).forEach(k => {
+      if (next[k] === null || next[k] === undefined || next[k] === '') delete next[k]
+    })
+    node.meta = Object.keys(next).length ? next : null
+    // 图层元数据是结构操作（同 box）：不进 Tiptap history，docChanged 不计文字步
+    beginStructural()
+    if (path.length === 1) {
+      const pos = typeof node.pos === 'number' ? node.pos : null
+      if (pos === null) return false
+      const pmNode = ed.state.doc.nodeAt(pos)
+      if (!pmNode) return false
+      const tr = ed.state.tr
+      tr.setNodeMarkup(pos, null, { ...(pmNode.attrs || {}), meta: node.meta ? JSON.stringify(node.meta) : null })
+      ed.view.dispatch(tr)
+      return true
+    }
+    rebuildSections(ed, tree)
+    return true
+  }
+
+  /** 按路径找选中块的 DOM（重渲染后重新定位用；嵌套的 data-sg-path 是相对路径，外层数据的是完整路径） */
+  function resolveSectionDomByPath(path) {
+    const ed = editor.value
+    if (!ed || ed.isDestroyed || !path || !path.length) return null
+    if (path.length > 1) {
+      const rel = path.slice(1).join('.')
+      const d = document.querySelector('.ProseMirror [data-sg-path="' + rel + '"]')
+      return d ? (d.closest('section') || d) : null
+    }
+    const pos = activeSectionPos.value
+    if (pos === null || pos === undefined) return null
+    try {
+      const dom = ed.view.nodeDOM(pos)
+      if (dom) return dom.tagName === 'SECTION' ? dom : (dom.closest && dom.closest('section'))
+    } catch {}
+    return null
+  }
+
+  /**
+   * 重渲染（setNodeMarkup / rebuildSections）后重新锚定选中块：
+   * 否则 activeSectionDom 指向已脱离的旧节点 → 蓝框、手柄、“已选中”全消失（用户报的“突然弹回去变未选中”）
+   */
+  function reanchorSelection() {
+    const path = getActivePath()
+    if (!path) return false
+    const el = resolveSectionDomByPath(path)
+    if (!el) return false
+    activeSectionDom.value = el
     return true
   }
 
@@ -408,8 +637,11 @@ export const useEditorStore = defineStore('editor', () => {
    * NodeView 重渲染之前若发生 DOM→data 解析，会把旧 box 写回去 → 用户看到“数值弹回去”。
    * 这里先手动同步一次，关掉那个时间窗。
    */
-  function syncBoxToDom(box) {
-    const el = activeSectionDom.value
+  function syncBoxToDom(box, path) {
+    // 按路径找目标 DOM（传导可能改的不是当前选中层 → 不能只写 activeSectionDom）
+    let el = null
+    if (path && resolveSectionDomByPath) el = resolveSectionDomByPath(path)
+    if (!el) el = activeSectionDom.value
     if (!el || !document.body.contains(el)) return
     try {
       if (box) el.setAttribute('data-box', JSON.stringify(box))
@@ -420,8 +652,8 @@ export const useEditorStore = defineStore('editor', () => {
   /**
    * 清除当前选中积木的尺寸锁定（恢复自适应）
    */
-  function clearActiveSectionBox() {
-    return setActiveSectionBox({ w: null, h: null, minH: null, mt: null, mr: null, mb: null, ml: null, pt: null, pr: null, pb: null, pl: null, fit: null, br: null, corners: null, shadow: null, overflow: null })
+  function clearActiveSectionBox(opts = {}) {
+    return setActiveSectionBox({ w: null, h: null, minH: null, mt: null, mr: null, mb: null, ml: null, pt: null, pr: null, pb: null, pl: null, fit: null, br: null, corners: null, shadow: null, overflow: null }, opts)
   }
 
   /**
@@ -429,16 +661,16 @@ export const useEditorStore = defineStore('editor', () => {
    * @param {number|null} br 圆角 px；null=清除
    * @param {boolean[]} [corners] 四角 [左上,右上,右下,左下]，默认全圆
    */
-  function setActiveSectionCorner(br, corners) {
+  function setActiveSectionCorner(br, corners, opts = {}) {
     const patch = { br }
     if (Array.isArray(corners)) patch.corners = corners
-    setActiveSectionBox(patch)
+    setActiveSectionBox(patch, opts)
     const path = getActivePath()
     if (!path) return false
     const data = getActiveSectionData()
     if (data && data.html) {
       const newHtml = setImgRadiusInHtml(data.html, br, corners)
-      if (newHtml) updateBlockByPath(path, { html: newHtml })
+      if (newHtml) updateBlockByPath(path, { html: newHtml }, opts)
     }
     return true
   }
@@ -447,11 +679,11 @@ export const useEditorStore = defineStore('editor', () => {
    * 按路径更新积木数据（patch: { style, html, children, box }）——占位图替换等场景用
    * 顶层走 setNodeMarkup（保留其他 attrs），嵌套走树重建
    */
-  function updateBlockByPath(path, patch = {}) {
+  function updateBlockByPath(path, patch = {}, opts = {}) {
     const ed = editor.value
     if (!ed || ed.isDestroyed) return false
     if (!path || !path.length) return false
-    pushUndo()
+    if (!opts || !opts.noUndo) pushUndo({ coalesceKey: opts && opts.coalesceKey })
     const tree = collectSectionTree(ed)
     const node = getByPath(tree, path)
     if (!node) return false
@@ -483,8 +715,9 @@ export const useEditorStore = defineStore('editor', () => {
   /**
    * 删除积木（路径版）：嵌套走树重建，顶层走 PM 删除
    * 防御：父路径找不到/索引越界时拒绝删除（绝不回退到顶层 splice，避免误删整个布局）
+   * @param {object} [opts] opts.noUndo=true 时调用方已自行 pushUndo（如 Ctrl/X 剪切链）
    */
-  function deleteBlockByPath(path) {
+  function deleteBlockByPath(path, opts = {}) {
     const ed = editor.value
     if (!ed || ed.isDestroyed) return false
     if (!path || !path.length) return false
@@ -493,6 +726,8 @@ export const useEditorStore = defineStore('editor', () => {
       const tree = collectSectionTree(ed)
       const item = getByPath(tree, path)
       if (item && typeof item.pos === 'number') {
+        // 入撤销栈：删除是单事务，走 Tiptap 恰好也能撤，但口径不统一（opLog 无 UNDO、混合序列会跳步）
+        if (!opts || !opts.noUndo) pushUndo()
         deleteTopLevel(ed, item.pos)
         activeSectionPath.value = null
         activeSectionPos.value = null
@@ -510,6 +745,7 @@ export const useEditorStore = defineStore('editor', () => {
     if (!Array.isArray(arr)) return false
     const idx = path[path.length - 1]
     if (idx < 0 || idx >= arr.length) return false
+    if (!opts || !opts.noUndo) pushUndo()
     arr.splice(idx, 1)
     rebuildSections(ed, tree)
     activeSectionPath.value = null
@@ -520,10 +756,10 @@ export const useEditorStore = defineStore('editor', () => {
   /**
    * 删除当前选中的积木
    */
-  function deleteActiveBlock() {
+  function deleteActiveBlock(opts = {}) {
     const path = getActivePath()
     if (!path) return false
-    return deleteBlockByPath(path)
+    return deleteBlockByPath(path, opts)
   }
 
   /**
@@ -555,7 +791,9 @@ export const useEditorStore = defineStore('editor', () => {
     const item = getByPath(tree, path)
     if (!item) return
     const parentPath = path.slice(0, -1)
-
+    // 入撤销栈：与 moveBlockByPath 一致（顶层 tr.move / 嵌套重建都是一步一快照）。
+    // 当前无 UI 触发点（死导出），但将来接入键盘/菜单时不能又踩"不可撤销"的坑。
+    pushUndo()
     // 顶层：PM 级移动（tr.move 交换顺序）
     if (parentPath.length === 0) {
       const pos = item.pos
@@ -654,7 +892,8 @@ export const useEditorStore = defineStore('editor', () => {
     const data = getActiveSectionData()
     if (!data) return false
     setClipboardBlock(data)
-    const ok = deleteActiveBlock()
+    pushUndo() // 与 cutBlockByPath（Ctrl+X）对齐：右键菜单剪切也要能一步撤销
+    const ok = deleteActiveBlock({ noUndo: true })
     if (ok) {
       const html = serializeSectionData(data)
       writeSystemClipboard(html, extractPlainText(html))
@@ -696,6 +935,11 @@ export const useEditorStore = defineStore('editor', () => {
     return ok
   }
 
+  /** 自定义撤销栈深度（诊断探针用：看"什么都没干"时栈有没有白白长出来） */
+  function undoDepth() { return undoStack.value.length }
+  /** 文字步数（诊断探针用：Tiptap history 里"自上次结构操作以来"的真·文字步数） */
+  function textStepsDbg() { return textSteps }
+
   function clearSelection() {
     if (editor.value && !editor.value.isDestroyed) {
       editor.value.commands.focus()
@@ -710,7 +954,9 @@ export const useEditorStore = defineStore('editor', () => {
     blockEditing, setBlockEditingUi,
     setEditor, updateSelectedNode,
     getActiveSectionData, getActiveSectionStyle, updateActiveSectionStyle,
-    getActiveSectionBox, setActiveSectionBox, clearActiveSectionBox,
+    getActiveSectionBox, setActiveSectionBox, setBoxByPath, getBoxByPath, clearActiveSectionBox,
+    setSectionMetaByPath,
+    resolveSectionDomByPath, reanchorSelection,
     setActiveSectionCorner,
     getActiveSectionAnim, setActiveSectionAnim, clearActiveSectionAnim,
     updateBlockByPath,
@@ -719,7 +965,9 @@ export const useEditorStore = defineStore('editor', () => {
     copyBlockByPath, cutBlockByPath,
     setClipboardBlock, getClipboardBlock,
     insertEmptyBlockByPath,
-    undo, redo, pushUndo, markTextOp, getLastOpType,
-    clearSelection,
+    undo, redo, pushUndo, resetCoalesce, markTextOp, markInnerTextOp, getLastOpType, boxRevision, resizeMode,
+    clearSelection, undoDepth, textStepsDbg,
+    isStructural, beginStructural, onDocChanged, textStepCount,
+    pauseTextCounting, resumeTextCounting, consumeTextStep, addTextStep,
   }
 })

@@ -1,0 +1,14 @@
+{
+  "name": "Content Studio",
+  "version": "2.2.0",
+  "channel": "stable",
+  "published_at": "2026-10-23",
+  "notes": [
+    "应用内更新检测上线（设置页「更新」可检查新版本）",
+    "内置 ComfyUI 升级至 0.39.2（文生图 / 去水印 / 修复更快）",
+    "属性面板按选中对象上下文分组（文字 / 图片 / 容器 / 文章）",
+    "自由定位、旋转、图层增强等编辑器能力完善"
+  ],
+  "download_url": "https://example.com/content-studio/download",
+  "homepage": "https://example.com/content-studio"
+}

@@ -322,7 +322,8 @@ import { collectSectionTree } from './tiptap/sectionTree.js'
 import { BOOLEAN_OPS, combineShapes, textToShape } from './booleanOps.js'
 import BlockLibrary from './scratch/BlockLibrary.vue'
 import ScriptArea from './scratch/ScriptArea.vue'
-import { onEscKey } from '../utils/dragCancel.js'
+import { feelNum, FEEL_DEFAULTS } from '../utils/feel.js'
+import { startDrag } from '../utils/dragEngine.js'
 import { useMessage } from 'naive-ui'
 import { log } from '../utils/opLog.js'
 
@@ -640,35 +641,23 @@ function startDragLayer(l, e) {
   }
   selectedLayerId.value = l.id
   dragLayer = l
-  const sx = e.clientX, sy = e.clientY
   const ox = l.x, oy = l.y
-  let moved = false
-  let offEsc = null
-  const cleanupDrag = () => {
-    dragLayer = null
-    document.removeEventListener('mousemove', move)
-    document.removeEventListener('mouseup', up)
-    if (offEsc) { offEsc(); offEsc = null }
-  }
-  const move = ev => {
-    if (!dragLayer) return
-    moved = true
-    l.x = Math.round(Math.min(board.width - 10, Math.max(0, ox + ev.clientX - sx)))
-    l.y = Math.round(Math.min(board.height - 10, Math.max(0, oy + ev.clientY - sy)))
-  }
-  const up = () => {
-    cleanupDrag()
-    apply()
-  }
-  // Esc：取消本次拖拽 → 回到起点，不写回、不进撤销历史
-  offEsc = onEscKey(() => {
-    l.x = ox
-    l.y = oy
-    cleanupDrag()
-    if (moved) message.info('已取消拖拽（回到起点）')
+  // 统一拖拽内核：rAF 节流 + 移动阈值 + Esc 取消（回起点、不写回、不进撤销历史）
+  startDrag(e, {
+    onMove: (pt) => {
+      l.x = Math.round(Math.min(board.width - 10, Math.max(0, ox + pt.x)))
+      l.y = Math.round(Math.min(board.height - 10, Math.max(0, oy + pt.y)))
+    },
+    onCancel: () => {
+      l.x = ox
+      l.y = oy
+      message.info('已取消拖拽（回到起点）')
+    },
+    onEnd: () => {
+      dragLayer = null
+      apply()
+    },
   })
-  document.addEventListener('mousemove', move)
-  document.addEventListener('mouseup', up)
 }
 function onBgDown(e) {
   // 绘制自定义触发区域模式：拖拽画矩形
@@ -776,40 +765,39 @@ const resizeHandles = ['nw', 'n', 'ne', 'e', 'se', 's', 'sw', 'w']
 function startResizeLayer(l, hk, e) {
   e.stopPropagation()
   if (triggerDrawing.value || booleanMode.value) return // 绘制/选择模式：禁用缩放
-  const startX = e.clientX, startY = e.clientY
   const o = { x: l.x, y: l.y, w: l.w, h: l.h }
   const ratio = o.h / o.w
-  const move = ev => {
-    const dx = ev.clientX - startX, dy = ev.clientY - startY
-    if (ev.shiftKey || l.lockRatio) {
-      // 等比：以对角为锚，取主导轴
-      let nw = o.w, nh = o.h
-      if (hk.includes('e')) nw = o.w + dx
-      if (hk.includes('s')) nh = o.h + dy
-      if (hk.includes('w')) nw = o.w - dx
-      if (hk.includes('n')) nh = o.h - dy
-      const s = Math.max(nw / o.w, nh / o.h)
-      nw = Math.max(16, o.w * s)
-      nh = Math.max(16, o.h * s)
-      if (hk.includes('w')) l.x = o.x + (o.w - nw)
-      if (hk.includes('n')) l.y = o.y + (o.h - nh)
-      l.w = Math.round(nw)
-      l.h = Math.round(nh)
-    } else {
-      // 自由：边只拉一边，角双向独立
-      if (hk.includes('e')) l.w = Math.max(10, o.w + dx)
-      if (hk.includes('s')) l.h = Math.max(10, o.h + dy)
-      if (hk.includes('w')) { l.w = Math.max(10, o.w - dx); l.x = o.x + (o.w - l.w) }
-      if (hk.includes('n')) { l.h = Math.max(10, o.h - dy); l.y = o.y + (o.h - l.h) }
-    }
-  }
-  const up = () => {
-    document.removeEventListener('mousemove', move)
-    document.removeEventListener('mouseup', up)
-    apply()
-  }
-  document.addEventListener('mousemove', move)
-  document.addEventListener('mouseup', up)
+  // 统一拖拽内核（rAF 节流）：缩放每帧最多算一次，治“迟钝 / 挂不上”
+  startDrag(e, {
+    threshold: 1,
+    onMove: (pt, meta) => {
+      const dx = pt.x, dy = pt.y
+      const shift = !!(meta.ev && meta.ev.shiftKey)
+      if (shift || l.lockRatio) {
+        // 等比：以对角为锚，取主导轴
+        let nw = o.w, nh = o.h
+        if (hk.includes('e')) nw = o.w + dx
+        if (hk.includes('s')) nh = o.h + dy
+        if (hk.includes('w')) nw = o.w - dx
+        if (hk.includes('n')) nh = o.h - dy
+        const s = Math.max(nw / o.w, nh / o.h)
+        nw = Math.max(16, o.w * s)
+        nh = Math.max(16, o.h * s)
+        if (hk.includes('w')) l.x = o.x + (o.w - nw)
+        if (hk.includes('n')) l.y = o.y + (o.h - nh)
+        l.w = Math.round(nw)
+        l.h = Math.round(nh)
+      } else {
+        // 自由：边只拉一边，角双向独立
+        if (hk.includes('e')) l.w = Math.max(10, o.w + dx)
+        if (hk.includes('s')) l.h = Math.max(10, o.h + dy)
+        if (hk.includes('w')) { l.w = Math.max(10, o.w - dx); l.x = o.x + (o.w - l.w) }
+        if (hk.includes('n')) { l.h = Math.max(10, o.h - dy); l.y = o.y + (o.h - l.h) }
+      }
+    },
+    onCancel: () => { l.x = o.x; l.y = o.y; l.w = o.w; l.h = o.h },
+    onEnd: () => apply(),
+  })
 }
 
 // 形状辅助：类型判断（全部形状含矩形/圆形，统一 SVG 渲染支持填充/边框）+ 舞台预览 HTML
@@ -1003,8 +991,9 @@ let lastPushed = null
 function snapLayers() { return JSON.parse(JSON.stringify(board.layers)) }
 function recordBeforeChange(force) {
   const now = Date.now()
+  const windowMs = feelNum('undoCoalesceMs', FEEL_DEFAULTS.undoCoalesceMs)
   if (!force) {
-    if (now - lastApplyAt < 400) { lastApplyAt = now; return }
+    if (now - lastApplyAt < windowMs) { lastApplyAt = now; return }
   }
   lastApplyAt = now
   const cur = snapLayers()
@@ -1194,7 +1183,9 @@ function onStudioKeydown(e) {
     if (!l) return
     e.preventDefault()
     e.stopPropagation()
-    const step = e.shiftKey ? 10 : 1
+    const step = e.shiftKey
+      ? feelNum('nudgeStepShift', FEEL_DEFAULTS.nudgeStepShift)
+      : feelNum('nudgeStep', FEEL_DEFAULTS.nudgeStep)
     if (e.key === 'ArrowLeft') l.x = Math.max(0, (Number(l.x) || 0) - step)
     else if (e.key === 'ArrowRight') l.x = (Number(l.x) || 0) + step
     else if (e.key === 'ArrowUp') l.y = Math.max(0, (Number(l.y) || 0) - step)

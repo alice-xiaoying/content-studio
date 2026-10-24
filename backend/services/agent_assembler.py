@@ -11,6 +11,7 @@ import json
 import os
 import re
 
+from config import DATA_DIR
 from services.ai_service import AiService
 
 _DATA_DIR = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "data")
@@ -254,7 +255,8 @@ def _norm(s):
 
 
 # ===== 学习模板参考（装配时注入版式/组件特征） =====
-_LEARN_DATA = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "data", "learned_templates.json")
+# P1 数据分家：学习库是用户数据，迁至 data/（升级永不触碰）；旧位置由 migrate_data.py 自动搬迁。
+_LEARN_DATA = os.path.join(str(DATA_DIR), "learned_templates.json")
 
 
 def _load_learned_template(template_id: str):

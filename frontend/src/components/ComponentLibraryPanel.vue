@@ -87,19 +87,20 @@
 <script setup>
 import { ref, computed } from 'vue'
 import { THEMES } from '../data/themeLibrary.js'
+import userSettings from '../utils/userSettings'
 
 const emit = defineEmits(['insert'])
 
 const selTheme = ref(THEMES.length ? THEMES[0].id : null)
 const variantComp = ref(null)
 
-// 我的组件（链接导入，localStorage）
+// 我的组件（链接导入；P4 起镜像到 data/user_settings.json，换电脑不丢）
 const MY_COMPONENTS_KEY = 'my_components'
 const myComps = ref([])
 const myBatchMode = ref(false)
 const mySelected = ref(new Set())
 function refreshMy() {
-  try { myComps.value = JSON.parse(localStorage.getItem(MY_COMPONENTS_KEY) || '[]') } catch { myComps.value = [] }
+  myComps.value = userSettings.getSync(MY_COMPONENTS_KEY, []) || []
 }
 refreshMy()
 
@@ -114,8 +115,8 @@ function selectAllMy() {
 function deleteSelectedMy() {
   const ids = new Set(mySelected.value)
   if (!ids.size) return
-  const list = JSON.parse(localStorage.getItem(MY_COMPONENTS_KEY) || '[]').filter(x => !ids.has(x.id))
-  localStorage.setItem(MY_COMPONENTS_KEY, JSON.stringify(list))
+  const list = (userSettings.getSync(MY_COMPONENTS_KEY, []) || []).filter(x => !ids.has(x.id))
+  userSettings.set(MY_COMPONENTS_KEY, list)
   refreshMy()
   mySelected.value = new Set()
 }
@@ -126,8 +127,8 @@ function insertMy(c) {
 }
 
 function deleteMy(c) {
-  const list = JSON.parse(localStorage.getItem(MY_COMPONENTS_KEY) || '[]').filter(x => x.id !== c.id)
-  localStorage.setItem(MY_COMPONENTS_KEY, JSON.stringify(list))
+  const list = (userSettings.getSync(MY_COMPONENTS_KEY, []) || []).filter(x => x.id !== c.id)
+  userSettings.set(MY_COMPONENTS_KEY, list)
   refreshMy()
 }
 
