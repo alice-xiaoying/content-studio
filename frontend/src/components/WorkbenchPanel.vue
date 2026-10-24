@@ -1,0 +1,341 @@
+<template>
+  <div class="wb-panel">
+    <div style="display:flex;align-items:center;gap:8px;margin-bottom:12px;flex-wrap:wrap;">
+      <n-radio-group v-model:value="mode" size="small" style="margin-right:8px;">
+        <n-radio-button value="workflow">工作流</n-radio-button>
+        <n-radio-button value="flow">流程</n-radio-button>
+      </n-radio-group>
+      <n-button size="small" @click="loadAll" :loading="loading">刷新</n-button>
+      <n-button size="small" secondary @click="openComfyUI">在 ComfyUI 中打开</n-button>
+      <span v-if="!comfyRunning" style="color:#d03050;font-size:12px;">ComfyUI 未运行——本地流程不可执行（云端生图请用「文生图」tab）</span>
+    </div>
+
+    <!-- 画廊卡片 -->
+    <div v-if="!selected" class="wb-grid">
+      <div v-for="it in shownItems" :key="it.kind + it.id" class="wb-card" :class="{ disabled: it.available === false }"
+        @click="pick(it)">
+        <div class="wb-card-title">
+          <n-tag size="tiny" :type="it.kind === 'flow' ? 'success' : 'info'" style="margin-right:6px;">
+            {{ it.kind === 'flow' ? '流程' : '工作流' }}</n-tag>
+          {{ it.name || it.id }}
+        </div>
+        <div class="wb-card-desc">{{ it.desc || '' }}</div>
+        <div class="wb-card-meta">
+          <span v-if="it.kind === 'flow'">步骤：{{ (it.step_names || []).join(' → ') }}</span>
+          <span v-else>分类：{{ it.category || '未分类' }}</span>
+          <n-tag v-if="it.available === false" size="tiny" type="error" style="margin-left:6px;">缺节点</n-tag>
+        </div>
+      </div>
+      <div v-if="shownItems.length === 0 && !loading" style="color:#999;padding:24px;">
+        没有可显示的{{ mode === 'flow' ? '流程' : '工作流' }}
+      </div>
+    </div>
+
+    <!-- 参数表单 -->
+    <div v-else>
+      <n-card size="small" style="margin-bottom:12px;">
+        <div style="display:flex;align-items:center;justify-content:space-between;">
+          <div>
+            <n-tag size="tiny" :type="selected.kind === 'flow' ? 'success' : 'info'" style="margin-right:6px;">
+              {{ selected.kind === 'flow' ? '流程' : '工作流' }}</n-tag>
+            <b>{{ selected.name || selected.id }}</b>
+            <div style="font-size:12px;color:#888;margin-top:4px;">{{ selected.desc || '' }}</div>
+          </div>
+          <n-button size="small" @click="deselect">返回画廊</n-button>
+        </div>
+      </n-card>
+
+      <n-alert v-if="selected.available === false" type="error" style="margin-bottom:10px;">
+        缺少节点：{{ (selected.missing_nodes || []).join('、') }}。请安装对应自定义节点包并重启 ComfyUI。
+      </n-alert>
+
+      <!-- 入口图（流程的原图，entry 参数从分步表单提出来单独放） -->
+      <n-card v-if="entryParam" size="small" title="入口图（原图）" style="margin-bottom:10px;">
+        <div style="display:flex;align-items:center;gap:10px;">
+          <img v-if="vals[pk(entryParam.step, entryParam.p)]" :src="vals[pk(entryParam.step, entryParam.p)]?.url"
+            style="width:96px;height:96px;object-fit:cover;border-radius:6px;border:1px solid #eee;" />
+          <div>
+            <n-button size="small" @click="openPickerFor(entryParam)">从图库选择</n-button>
+            <n-button v-if="vals[pk(entryParam.step, entryParam.p)]" size="small" secondary style="margin-left:6px;"
+              @click="vals[pk(entryParam.step, entryParam.p)] = null">清除</n-button>
+          </div>
+        </div>
+      </n-card>
+
+      <!-- 分步参数 -->
+      <n-card v-for="step in formSteps" :key="step.step" size="small" style="margin-bottom:10px;">
+        <template #header>
+          <span style="font-size:13px;">{{ step.label }}</span>
+          <span style="font-size:11px;color:#999;margin-left:8px;">{{ step.desc }}</span>
+        </template>
+        <n-form label-placement="left" label-width="auto" size="small">
+          <n-form-item v-for="p in visibleParams(step)" :key="pk(step, p)" :label="p.label || p.key">
+            <n-input v-if="p.type === 'textarea'" v-model:value="vals[pk(step, p)]" type="textarea" :rows="2"
+              :placeholder="p.required ? '（必填）' : ''" />
+            <n-input-number v-else-if="p.type === 'int'" v-model:value="vals[pk(step, p)]"
+              :min="p.min ?? undefined" :max="p.max ?? undefined" style="width:160px;" />
+            <n-input-number v-else-if="p.type === 'float'" v-model:value="vals[pk(step, p)]" :step="0.1"
+              :min="p.min ?? undefined" :max="p.max ?? undefined" style="width:160px;" />
+            <n-input v-else-if="p.type === 'size'" v-model:value="vals[pk(step, p)]" placeholder="1024x1024" style="width:160px;" />
+            <div v-else-if="p.type === 'seed'" style="display:flex;gap:6px;">
+              <n-input-number v-model:value="vals[pk(step, p)]" :min="0" style="width:160px;" placeholder="留空=随机" />
+              <n-button size="tiny" @click="vals[pk(step, p)] = null">随机</n-button>
+            </div>
+            <n-select v-else-if="p.type && p.type.startsWith('enum')" v-model:value="vals[pk(step, p)]"
+              :options="enumOpts(p)" :loading="enumLoading[p.type]" style="width:220px;" filterable tag />
+            <div v-else-if="p.type === 'image' || p.type === 'mask'" style="display:flex;align-items:center;gap:8px;">
+              <img v-if="vals[pk(step, p)]" :src="vals[pk(step, p)]?.url"
+                style="width:56px;height:56px;object-fit:cover;border-radius:4px;border:1px solid #eee;" />
+              <span v-else style="color:#999;font-size:12px;">未选择</span>
+              <n-button size="tiny" @click="openPickerFor({ step, p })">从图库选择</n-button>
+              <n-button v-if="vals[pk(step, p)]" size="tiny" secondary @click="vals[pk(step, p)] = null">清除</n-button>
+            </div>
+            <n-switch v-else-if="p.type === 'bool'" v-model:value="vals[pk(step, p)]" />
+            <n-input v-else v-model:value="vals[pk(step, p)]" style="width:220px;" />
+            <span v-if="p.required" style="color:#d03050;margin-left:2px;">*</span>
+          </n-form-item>
+        </n-form>
+      </n-card>
+
+      <div style="display:flex;gap:8px;">
+        <n-button type="primary" :loading="running" :disabled="selected.available === false" @click="run">
+          {{ running ? '执行中…' : '开始执行' }}
+        </n-button>
+        <n-button @click="resetForm">重置参数</n-button>
+      </div>
+
+      <n-alert v-if="job" :type="job.status === 'done' ? 'success' : job.status === 'error' ? 'error' : 'info'"
+        style="margin-top:12px;">
+        <template v-if="job.status === 'running'">执行中（可离开此页，产物会自动进图库）…</template>
+        <template v-else-if="job.status === 'error'">{{ job.error }}</template>
+        <template v-else>完成，产物 {{ (job.images || []).length }} 张已入库。</template>
+      </n-alert>
+
+      <div v-if="job && job.images && job.images.length" style="display:flex;gap:8px;flex-wrap:wrap;margin-top:10px;">
+        <div v-for="(img, i) in job.images" :key="i" style="text-align:center;">
+          <img :src="img.url" style="width:140px;height:140px;object-fit:contain;background:#f7f7f7;border-radius:6px;border:1px solid #eee;" />
+          <div style="margin-top:4px;">
+            <n-button size="tiny" @click="download(img.url)">下载</n-button>
+          </div>
+        </div>
+      </div>
+
+      <n-alert v-if="job && job.warnings && job.warnings.length" type="warning" style="margin-top:10px;">
+        <div v-for="(w, i) in job.warnings" :key="i">{{ w }}</div>
+      </n-alert>
+    </div>
+
+    <!-- 图库选择弹窗 -->
+    <n-modal v-model:show="showPicker" preset="card" title="从图库选择" style="width:640px;">
+      <GalleryPicker :columns="4" @select="onPick" />
+    </n-modal>
+  </div>
+</template>
+
+<script setup>
+import { ref, computed, onMounted, onBeforeUnmount, watch } from 'vue'
+import axios from 'axios'
+import { useMessage } from 'naive-ui'
+import GalleryPicker from './GalleryPicker.vue'
+
+const message = useMessage()
+const mode = ref('workflow')
+const loading = ref(false)
+const comfyRunning = ref(true)
+const workflows = ref([])
+const flows = ref([])
+const selected = ref(null)
+const formSteps = ref([])
+const entryParam = ref(null)       // {step, p} 入口图参数（从表单里提出来）
+const vals = ref({})               // key=`step.id::p.key` -> 值（image/mask 存 {url,value}）
+const enumCache = ref({})
+const enumLoading = ref({})
+const showPicker = ref(false)
+const pickerTarget = ref(null)     // {step,p} 或 {step,p,entry:true}
+const running = ref(false)
+const job = ref(null)
+let pollTimer = null
+
+const shownItems = computed(() => (mode.value === 'flow' ? flows.value : workflows.value))
+const pk = (step, p) => `${step.step}::${p.key}`
+
+onMounted(() => { loadAll() })
+onBeforeUnmount(() => { if (pollTimer) clearInterval(pollTimer) })
+watch(mode, () => { if (selected.value) deselect() })
+
+async function loadAll() {
+  loading.value = true
+  try {
+    const [w, f] = await Promise.all([axios.get('/api/workflows'), axios.get('/api/flows')])
+    workflows.value = (w.data.workflows || []).map(x => ({ ...x, kind: 'workflow' }))
+    flows.value = (f.data.flows || []).map(x => ({ ...x, kind: 'flow' }))
+    comfyRunning.value = !!((w.data && w.data.comfyui_running) || (f.data && f.data.comfyui_running))
+  } catch (e) {
+    message.error('加载列表失败：' + (e.response?.data?.detail || e.message))
+  } finally { loading.value = false }
+}
+
+async function pick(it) {
+  if (it.available === false) {
+    message.warning('缺少节点，无法执行：' + (it.missing_nodes || []).join('、'))
+    return
+  }
+  selected.value = it
+  try {
+    const r = await axios.get(it.kind === 'flow' ? `/api/flows/${it.id}` : `/api/workflows/${it.id}/form`)
+    formSteps.value = r.data.form || []
+    const v = {}
+    for (const step of formSteps.value) for (const p of step.params || []) {
+      v[pk(step, p)] = p.default ?? (p.type === 'bool' ? false : null)
+    }
+    vals.value = v
+    // entry 参数（流程的原图）从分步里提出来单独展示
+    entryParam.value = null
+    for (const step of formSteps.value) for (const p of step.params || []) {
+      if (p.entry) entryParam.value = { step, p }
+      if (p.type && p.type.startsWith('enum:')) ensureEnum(p.type)
+    }
+    job.value = null
+  } catch (e) {
+    message.error('读取参数失败：' + (e.response?.data?.detail || e.message))
+    selected.value = null
+    formSteps.value = []
+  }
+}
+
+function visibleParams(step) {
+  return (step.params || []).filter(p => !(entryParam.value && entryParam.value.p === p))
+}
+
+function deselect() {
+  selected.value = null
+  formSteps.value = []
+  entryParam.value = null
+  vals.value = {}
+  job.value = null
+  if (pollTimer) { clearInterval(pollTimer); pollTimer = null }
+}
+
+function resetForm() {
+  for (const step of formSteps.value) for (const p of step.params || []) {
+    vals.value[pk(step, p)] = p.default ?? (p.type === 'bool' ? false : null)
+  }
+}
+
+function enumOpts(p) {
+  if (p.type === 'enum') return (p.options || []).map(o => ({ label: String(o), value: o }))
+  return enumCache.value[p.type] || []
+}
+
+async function ensureEnum(kind) {
+  if (enumCache.value[kind]) return
+  enumLoading.value[kind] = true
+  try {
+    const short = kind.split(':')[1]
+    const r = await axios.get(`/api/workflows/enums/${short}`)
+    enumCache.value[kind] = (r.data.options || []).map(o => ({ label: String(o), value: o }))
+    if (!(r.data.options || []).length) message.warning(`「${short}」模型列表为空——请确认外置盘已接入并重启 ComfyUI`)
+  } catch (e) {
+    message.error('读取枚举失败：' + (e.response?.data?.detail || e.message))
+    enumCache.value[kind] = []
+  } finally { enumLoading.value[kind] = false }
+}
+
+function openPickerFor(target) { pickerTarget.value = target; showPicker.value = true }
+function onPick(img) {
+  showPicker.value = false
+  const t = pickerTarget.value
+  if (!t) return
+  vals.value[pk(t.step, t.p)] = { url: img.filepath, value: img.filepath }
+}
+
+function openComfyUI() { window.open('http://127.0.0.1:8188', '_blank') }
+function download(url) {
+  const a = document.createElement('a'); a.href = url; a.download = 'wf_' + Date.now() + '.png'; a.click()
+}
+
+async function run() {
+  if (!selected.value) return
+  for (const step of formSteps.value) for (const p of step.params || []) {
+    const v = vals.value[pk(step, p)]
+    const empty = v == null || v === '' || ((p.type === 'image' || p.type === 'mask') && !v?.value)
+    if (p.required && empty) {
+      message.warning(`请填写「${p.label || p.key}」`)
+      return
+    }
+  }
+  running.value = true
+  job.value = { status: 'running', images: [], warnings: [] }
+  try {
+    let body
+    if (selected.value.kind === 'flow') {
+      // 流程：按步嵌套 {"image": 入口, "s1": {key: val}, ...}
+      body = {}
+      for (const step of formSteps.value) {
+        const bag = {}
+        for (const p of step.params || []) {
+          const v = vals.value[pk(step, p)]
+          if (v == null || v === '') continue
+          if (p.type === 'image' || p.type === 'mask') {
+            if (v.value) {
+              bag[p.key] = v.value
+              if (p.entry) body.image = v.value
+            }
+          } else bag[p.key] = v
+        }
+        if (Object.keys(bag).length) body[step.step] = bag
+      }
+    } else {
+      // 单条工作流：平铺 key
+      body = {}
+      for (const step of formSteps.value) for (const p of step.params || []) {
+        const v = vals.value[pk(step, p)]
+        if (v == null || v === '') continue
+        if (p.type === 'image' || p.type === 'mask') { if (v.value) body[p.key] = v.value }
+        else body[p.key] = v
+      }
+    }
+    const url = selected.value.kind === 'flow' ? `/api/flows/${selected.value.id}/run` : `/api/workflows/${selected.value.id}/run`
+    const r = await axios.post(url, body)
+    startPoll(r.data.job_id)
+  } catch (e) {
+    job.value = { status: 'error', error: e.response?.data?.detail || e.message, images: [], warnings: [] }
+    running.value = false
+  }
+}
+
+function startPoll(jobId) {
+  if (pollTimer) clearInterval(pollTimer)
+  pollTimer = setInterval(async () => {
+    try {
+      const r = await axios.get(`/api/workflows/jobs/${jobId}`)
+      job.value = r.data
+      if (r.data.status === 'done' || r.data.status === 'error') {
+        clearInterval(pollTimer); pollTimer = null
+        running.value = false
+        if (r.data.status === 'done') message.success('执行完成，产物已进图库')
+      }
+    } catch { /* 网络抖动继续轮询 */ }
+  }, 2500)
+}
+</script>
+
+<style scoped>
+.wb-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
+  gap: 10px;
+}
+.wb-card {
+  border: 1px solid #e5e5e5;
+  border-radius: 8px;
+  padding: 12px;
+  cursor: pointer;
+  transition: border-color .15s, box-shadow .15s;
+}
+.wb-card:hover { border-color: #18a058; box-shadow: 0 2px 8px rgba(0,0,0,.06); }
+.wb-card.disabled { opacity: .55; cursor: not-allowed; }
+.wb-card-title { font-size: 14px; font-weight: 500; margin-bottom: 6px; }
+.wb-card-desc { font-size: 12px; color: #777; min-height: 32px; }
+.wb-card-meta { font-size: 11px; color: #999; margin-top: 6px; }
+</style>

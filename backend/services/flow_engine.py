@@ -397,7 +397,7 @@ def build_form(flow: dict) -> tuple[list, dict | None]:
                 continue
             if p.get("key") in bound_keys:
                 continue
-            params.append({k: v for k, v in p.items() if k != "entry"})
+            params.append(dict(p))  # 保留 entry 标记：面板据此把入口图单独摆放
         form.append({"step": s["id"], "module": s["module"],
                      "label": s.get("label") or mod.get("name", s["module"]),
                      "desc": mod.get("desc", ""),

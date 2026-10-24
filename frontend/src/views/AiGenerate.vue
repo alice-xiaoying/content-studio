@@ -111,6 +111,10 @@
           </template>
         </n-card>
       </n-tab-pane>
+
+      <n-tab-pane name="workbench" tab="工作流/流程">
+        <WorkbenchPanel />
+      </n-tab-pane>
     </n-tabs>
 
     <n-card v-if="lastResult && activeTab === 'txt2img'" title="本次生成" style="margin-bottom: 20px;">
@@ -197,6 +201,7 @@ import { useMessage } from 'naive-ui'
 import { useRouter } from 'vue-router'
 import axios from 'axios'
 import presetStyles from '../assets/styles.json'
+import WorkbenchPanel from '../components/WorkbenchPanel.vue'
 import { useHistory } from '../composables/useHistory.js'
 
 const message = useMessage()
