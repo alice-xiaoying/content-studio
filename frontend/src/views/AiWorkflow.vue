@@ -556,7 +556,7 @@ async function runNode(node) {
     }, 300000)
     if (data.error) throw new Error(data.error)
     let html = data.html || ''
-    html = html.replace(/(src|href)="\/(uploads|api\/images|static)/g, (m, attr, p) => `${attr}="http://localhost:8000/${p}`)
+    html = html.replace(/(src|href)="\/(uploads|api\/images|static)/g, (m, attr, p) => `${attr}="${location.origin}/${p}`)
     node.data.html = html
     return data
   }
@@ -572,7 +572,7 @@ async function runNode(node) {
     const input = nodes.value.find(n => n.data.kind === 'apply-input')
     let html = apply?.data?.html || ''
     if (!html) throw new Error('请先运行「模板套用」')
-    html = html.replace(/(src|href)="\/(uploads|api\/images|static)/g, (m, attr, p) => `${attr}="http://localhost:8000/${p}`)
+    html = html.replace(/(src|href)="\/(uploads|api\/images|static)/g, (m, attr, p) => `${attr}="${location.origin}/${p}`)
     const title = node.data.params.title || '模板套用文章'
     const res = await fetch('/api/articles', {
       method: 'POST',
@@ -704,7 +704,7 @@ async function runNode(node) {
     let html = assembleNode?.data?.html || ''
     // iframe 内相对路径图片解析失败 → 转绝对 URL（与导出一致）
     if (html) {
-      html = html.replace(/(src|href)="\/(uploads|api\/images|static)/g, (m, attr, p) => `${attr}="http://localhost:8000/${p}`)
+      html = html.replace(/(src|href)="\/(uploads|api\/images|static)/g, (m, attr, p) => `${attr}="${location.origin}/${p}`)
     }
     node.data.html = html
     return { html }
@@ -717,7 +717,7 @@ async function runNode(node) {
     let html = assembleNode?.data?.html || ''
     // 图片相对路径转绝对（与预览一致，编辑器内能加载）
     if (html) {
-      html = html.replace(/(src|href)="\/(uploads|api\/images|static)/g, (m, attr, p) => `${attr}="http://localhost:8000/${p}`)
+      html = html.replace(/(src|href)="\/(uploads|api\/images|static)/g, (m, attr, p) => `${attr}="${location.origin}/${p}`)
     }
     const title = node.data.params.title || writeNode?.data?.result?.title || 'AI 生成文章'
     if (!html) throw new Error('上游没有可导出的内容')

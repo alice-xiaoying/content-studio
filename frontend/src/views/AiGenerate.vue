@@ -5,7 +5,8 @@
     <!-- 生图能力已全部并入「工作台」（工作流/流程）；旧「文生图/图生图」独立表单已下线 -->
     <n-tabs v-model:value="activeTab" type="line" animated>
       <n-tab-pane name="workbench" tab="工作台">
-        <WorkbenchPanel />
+        <!-- C1（休整批C）：图库「去生图」带 imageId + workflowId 进来 → 预选工作流+预填入口图 -->
+        <WorkbenchPanel :initial-workflow-id="route.query.workflowId" :initial-image-id="route.query.imageId" />
       </n-tab-pane>
 
       <n-tab-pane name="tools" tab="快捷工具">

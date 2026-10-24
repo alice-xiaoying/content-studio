@@ -90,7 +90,9 @@ async function loadFromGallery(id) {
   if (!id) return
   try {
     const r = await axios.get('/api/images/' + id)
-    const url = 'http://localhost:8000/' + r.data.filepath.replace(/\\/g, '/')
+    // C1（休整批C，F1 前端版）：原来硬编码 http://localhost:8000/ —— 后端实际在 8010 时整个编辑器取不到图。
+    // 前后端同源，直接用根相对路径（canvas/img 同源解析即可，还能保住 crossOrigin=anonymous）
+    const url = '/' + String(r.data.filepath || '').replace(/\\/g, '/').replace(/^\/+/, '')
     const img = new Image(); img.crossOrigin = 'anonymous'
     img.onload = () => loadIntoMiniPaint(img)
     img.onerror = () => message.error('加载失败')

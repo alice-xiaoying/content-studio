@@ -178,6 +178,15 @@ import { useMessage } from 'naive-ui'
 import GalleryPicker from './GalleryPicker.vue'
 
 const message = useMessage()
+// C1（休整批C，DSH P0-2 修正方案）：从图库「去生图」跳 /ai?workflowId=img2img&imageId=X 进来。
+// entryParam 在用户先选工作流后才诞生、本组件是自治组件不接受外部注入——所以预选/预填
+// 必须在本组件内、列表加载后自行完成：选中指定工作流 → pick() 拿到 entryParam →
+// 用 imageId 调 /api/images/{id} 取 filepath 按 onPick 同款格式 {url,value} 填入。
+const props = defineProps({
+  initialWorkflowId: { type: [String, Number], default: '' },
+  initialImageId: { type: [String, Number], default: '' },
+})
+let initialConsumed = false  // 只消费一次（mode 切换/重复进页面不重复预选）
 const mode = ref('workflow')
 const loading = ref(false)
 const comfyRunning = ref(true)
@@ -211,7 +220,50 @@ async function loadAll() {
     comfyRunning.value = !!((w.data && w.data.comfyui_running) || (f.data && f.data.comfyui_running))
   } catch (e) {
     message.error('加载列表失败：' + (e.response?.data?.detail || e.message))
-  } finally { loading.value = false }
+  } finally {
+    loading.value = false
+  }
+  await consumeInitial()
+}
+
+// C1：找「承接送进来的图」的槽位——优先流程的 entry 入口图（flows meta 的 entry 字段，
+// pick() 已提出为 entryParam）；工作流没有 entry 概念，其图参数只是普通 type=image
+// （img2img 的「原图」），所以退化取表单里第一个 image 参数。两者都没有则返回 null。
+function findImageSlot() {
+  if (entryParam.value) return entryParam.value
+  for (const step of formSteps.value) {
+    for (const p of step.params || []) {
+      if (p.type === 'image') return { step, p }
+    }
+  }
+  return null
+}
+
+// C1：消费一次「图库送生图」的预选/预填（在列表就绪后）
+async function consumeInitial() {
+  if (initialConsumed) return
+  if (!props.initialWorkflowId) return
+  initialConsumed = true
+  const it = workflows.value.find(x => String(x.id) === String(props.initialWorkflowId))
+  if (!it) {
+    message.warning('指定的工作流不存在：' + props.initialWorkflowId)
+    return
+  }
+  await pick(it)
+  const slot = findImageSlot()
+  if (props.initialImageId && slot) {
+    try {
+      const r = await axios.get('/api/images/' + props.initialImageId)
+      const fp = (r.data.filepath || '').replace(/\\/g, '/')
+      // 与 onPick 同款：filepath 相对路径直接作 url/value（后端注入吃 /uploads/ 前缀）
+      vals.value[pk(slot.step, slot.p)] = { url: fp, value: fp }
+      message.success('已带入图库图片，调好参数即可执行')
+    } catch {
+      message.warning('图库图片加载失败，请手动从图库选择')
+    }
+  } else if (props.initialImageId) {
+    message.warning('该工作流没有图片输入位，请手动选择')
+  }
 }
 
 async function pick(it) {

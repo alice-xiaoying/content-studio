@@ -947,3 +947,26 @@
     ⑨ **beginStructural 的微任务自动降级是隐坑**：调用方若 await 一次再 dispatch，
     深度已降 0 → 事务进 history 且未打标。补显式 endStructural()（多退少补不变负），
     跨 await 的结构操作必须显式配对。
+## 2026-10-25 · 第 29 批 C（图库送生图 + 两套框隐藏）实证坑
+    ① **自治组件的"外部预填"要让它自己消费**：WorkbenchPanel 的表单值 `entryParam`
+    在用户选完工作流（`pick()`）之后才诞生，父组件提前 setProps 是无效的。正确形态：
+    父组件只传"想预选谁"（id/props），子组件在列表就绪后**自己** `pick()` 再回填——
+    三个断点（参数未诞生 / 子组件不接受注入 / 图库 id 与表单值类型不匹配）一次绕开。
+    ② **`entry` 是流程（flows）独有的概念**：工作流的 meta.json 没有 `entry` 字段，
+    它的图参数只是普通 `type:"image"`。任何"按 entry 找图片位"的逻辑在工作流里恒 null
+    → 必须有兜底（取第一个 image 参数），否则预填静默失效且没有任何报错。
+    ③ **前端"裸端口"硬编码是分环境定时炸弹**：`http://localhost:8000/` + filepath
+    在 8010 环境整页裂图（后端早已同源，正确写法是根相对路径 `'/'+path`）。
+    查法：`grep -rn "localhost:[0-9]\{4\}" src/`——Gallery.vue / ImageEditor.vue 各中一处。
+    ④ **onMounted 闭包里的函数，watch/卸载钩子调不到**：`hideOverlays` 定义在
+    onMounted 内部（只服务那里），弹窗 watch 只能自己去改 `overlayEl.style.display`，
+    于是"新加的第二套框"永远漏收。规律：**跨生命周期要复用的收起/复位动作，必须提到
+    组件级**（它只依赖组件级 `let overlayEl`，本来就没必要藏在闭包里）。
+    ⑤ **只改 `display:none` 挡不住已排的 rAF**：`updateOverlayOnScroll()` 是"排一帧
+    rAF 再 placeOverlay/placeAabb"，隐藏时若不 `cancelAnimationFrame`，那个回调下一帧
+    照样执行并把框重新画出来 → 体感"藏了又自己冒出来"（滚动/定时器都会触发）。
+    收起函数必须同时管：取消在途 rAF + 两套框 display。
+    ⑥ **审查报告里的项也要复核，能销项的要销项**：C7（/tools 高亮错）实测是路由重定向
+    后 `route.path` 已是 `/ai`，高亮正确；C9（.tf-panel 不在白名单）实测两个挂载点都在
+    `.rp-right` 内已被覆盖。**照单改代码会引入无意义改动**——先实测复现再动手，销项也要写进
+    执行记录（附证据），不然下一轮审查会把同一项再报一遍。

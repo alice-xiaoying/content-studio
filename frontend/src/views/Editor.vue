@@ -1097,6 +1097,18 @@ let overlayTimer = null
 let onWinScroll = null
 let onWinResize = null
 
+// ===== 选中框收起的唯一出口（C2/C3，休整批 C）=====
+// 必须**组件级**而不是锁在 onMounted 闭包里：弹窗 watch、onBeforeUnmount 都要能调。
+// 两套框一块收（原来只收实线框，虚线占位框留在原地叠在弹窗上）；顺手取消在途 rAF
+// （updateOverlayOnScroll 会排一帧 rAF 才 placeOverlay/placeAabb，只把 display 改 none
+//  的那一瞬还在队列里，下一帧它就会把框重新画出来 —— "藏了又自己冒出来"）。
+let overlayRAF = null
+function hideOverlays() {
+  if (overlayRAF) { cancelAnimationFrame(overlayRAF); overlayRAF = null }
+  if (overlayEl) overlayEl.style.display = 'none'
+  if (overlayAabbEl) overlayAabbEl.style.display = 'none'
+}
+
 /**
  * L2 撤销体系收尾：结构（积木）操作 dispatch 的事务打 `addToHistory:false`，不进 Tiptap history。
  *
@@ -1212,11 +1224,7 @@ const editor = useEditor({
     overlayAabbEl = overlayAabb
     overlayAabb.id = 'section-overlay-aabb'
     overlayAabb.style.cssText = 'position:absolute;pointer-events:none;z-index:9995;border:1px dashed rgba(26,115,232,.45);border-radius:2px;display:none;'
-    /** 两套框一起收 —— 任何"藏蓝框"的地方都必须走这个，否则虚线框会留在原地 */
-    const hideOverlays = () => {
-      overlay.style.display = 'none'
-      overlayAabb.style.display = 'none'
-    }
+    // 两套框的收起统一走组件级 hideOverlays()（C2/C3：含虚线框 + 取消在途 rAF）
 
     /**
      * 这次选中的框，该不该"贴内容墨迹"（第 20 批，用户：不要一个大长框去转）。
@@ -1472,7 +1480,7 @@ const editor = useEditor({
     }
     
     // 滚动时更新覆盖层位置（容器内 absolute：坐标随内容滚动重算；弹窗打开时保持隐藏）
-    let overlayRAF = null
+    // overlayRAF 在组件级声明（hideOverlays 要能取消它，否则隐藏后下一帧被重新画出）
     function updateOverlayOnScroll() {
       // 弹窗打开时保持隐藏（滚动事件可能由弹窗内的滚动冒泡触发，会把蓝框重新画出来）
       if (anyModalOpen.value) { hideOverlays(); return }
@@ -2224,12 +2232,13 @@ const imageEditSrc = ref('')
 const imageEditOldSrc = ref('')
 const imageEditPath = ref(null)
 
-// 任一弹窗打开时隐藏选中蓝框（蓝框 z-index 极高，会盖住弹窗）
+// 任一弹窗打开时隐藏选中框（C2，休整批C）：原来只隐实线框 → 旋转/镜像过的积木
+// 那圈虚线占位框会留在弹窗上面（z-index 9995 一样盖住弹窗）。统一走 hideOverlays（两套框 + 取消在途 rAF）。
 // 注意：必须声明在所有弹窗 ref 之后（watch 创建时立即求值，前置引用会 TDZ 崩溃 → 整页空白）
 const anyModalOpen = computed(() =>
   showAiWrite.value || showPreview.value || showCoverPicker.value || showWechatModal.value || imageEditVisible.value)
 watch(anyModalOpen, (open) => {
-  if (open && overlayEl) overlayEl.style.display = 'none'
+  if (open) hideOverlays()
 })
 // P4：公众号凭证走 userSettings 镜像（data/user_settings.json，secret 后端混淆落盘；换电脑不丢）
 const wxAppid = ref(userSettings.getSync('wx_appid', '') || '')
@@ -2285,9 +2294,11 @@ onBeforeUnmount(() => {
     document.removeEventListener('mousemove', onRightResizerMove)
     document.removeEventListener('mouseup', onRightResizerUp)
   }
-  // 清理选中蓝框 overlay 生命周期：定时器/覆盖层/窗口监听/选中态，防幽灵选中残留
+  // 清理选中框 overlay 生命周期：定时器/两套框/窗口监听/选中态，防幽灵选中残留
   if (overlayTimer !== null) { clearInterval(overlayTimer); overlayTimer = null }
+  hideOverlays() // 先取消在途 rAF，避免清理后下一帧又被画出来
   if (overlayEl) { overlayEl.remove(); overlayEl = null }
+  if (overlayAabbEl) { overlayAabbEl.remove(); overlayAabbEl = null }
   if (onWinScroll) { window.removeEventListener('scroll', onWinScroll, true); onWinScroll = null }
   if (onWinResize) { window.removeEventListener('resize', onWinResize); onWinResize = null }
   editorStore.activeSectionDom = null

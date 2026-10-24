@@ -80,6 +80,10 @@
       <template #footer>
         <div style="display: flex; gap: 8px;">
           <n-button @click="editImage">编辑</n-button>
+          <!-- C1（休整批C，DSH P0-2）：图库送生图入口（img2img 链路原先只有消费端没发起端）。
+               带 imageId + workflowId=img2img 跳 /ai，WorkbenchPanel 收到 props 后自动选中
+               图生图工作流并把本图填进入口图位（详见 WorkbenchPanel/AiGenerate）。 -->
+          <n-button tertiary @click="sendToGenerate" title="把这张图作为原图送进图生图工作流">去生图</n-button>
           <n-button @click="aiAnalyzeImage" :loading="analyzeLoading">AI 分析标签</n-button>
           <n-popconfirm @positive-click="deleteSelectedImage">
             <template #trigger><n-button type="error" secondary>删除</n-button></template>
@@ -182,7 +186,9 @@ async function batchDelete() {
 
 function getImageUrl(path) {
   if (!path) return ''
-  return 'http://localhost:8000/' + path.replace(/\\/g, '/')
+  // C1（休整批C，F1 前端版）：原来硬编码 http://localhost:8000/ —— 后端实际跑 8010 时
+  // 整个图库页图片全裂。前后端同源，直接用根相对路径（与 GalleryPicker 的 img.filepath 一致）。
+  return '/' + path.replace(/\\/g, '/').replace(/^\/+/, '')
 }
 
 function formatSize(bytes) {
@@ -267,6 +273,14 @@ function showDetail(img) {
 function editImage() {
   if (!selectedImage.value) return
   router.push({ path: '/image-editor', query: { imageId: selectedImage.value.id } })
+}
+
+// C1（休整批C）：图库 → 生图。默认送「图生图 · 重绘」（img2img）工作流，
+// 由 WorkbenchPanel 的 initialWorkflowId/initialImageId props 承接预选与预填。
+function sendToGenerate() {
+  if (!selectedImage.value) return
+  showDetailModal.value = false
+  router.push({ path: '/ai', query: { workflowId: 'img2img', imageId: selectedImage.value.id } })
 }
 
 onMounted(() => { loadImages(); loadTags() })

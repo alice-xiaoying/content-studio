@@ -67,7 +67,9 @@ function waitLayers(callback, tries = 0) {
 function loadImage() {
   if (!props.imgUrl) return
   previewSrc.value = ''
-  const url = props.imgUrl.startsWith('http') ? props.imgUrl : 'http://localhost:8000' + props.imgUrl
+  // C1（休整批C，F1 前端版）：不再写死 8000 —— 用页面同源（location.origin），
+  // 后端换 8010/发布包换端口都不用改代码。相对路径 + 同源 = canvas 可用、crossOrigin 不失效。
+  const url = props.imgUrl.startsWith('http') ? props.imgUrl : location.origin + '/' + String(props.imgUrl).replace(/^\/+/, '')
   const img = new Image()
   img.crossOrigin = 'anonymous'
   img.onload = () => {
