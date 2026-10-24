@@ -2,31 +2,189 @@
  "name": "文生图（SDXL）",
  "desc": "提示词出图，可挂 LoRA；8GB 显存主力。",
  "category": "生成",
- "required_nodes": ["CheckpointLoaderSimple", "LoraLoader", "CLIPTextEncode", "KSampler", "EmptyLatentImage", "VAEDecode", "SaveImage"],
+ "required_nodes": [
+  "CheckpointLoaderSimple",
+  "LoraLoader",
+  "CLIPTextEncode",
+  "KSampler",
+  "EmptyLatentImage",
+  "VAEDecode",
+  "SaveImage"
+ ],
  "inputs": [],
- "outputs": [{"type": "image", "node": "8", "slot": 0}],
+ "outputs": [
+  {
+   "type": "image",
+   "node": "8",
+   "slot": 0
+  }
+ ],
  "params": [
-  {"key": "prompt", "label": "提示词", "type": "textarea", "node": "6", "input": "text", "required": true},
-  {"key": "negative", "label": "负向提示词", "type": "textarea", "node": "7", "input": "text",
-   "default": "blurry, low quality, jpeg artifacts, watermark, signature, text, letters, logo, cartoon, oversaturated"},
-  {"key": "ckpt", "label": "底模", "type": "enum:checkpoints", "node": "4", "input": "ckpt_name", "default": "sd_xl_base_1.0.safetensors"},
-  {"key": "lora", "label": "LoRA", "type": "enum:loras", "node": "5", "input": "lora_name", "default": "columbina_sdxl_v1.safetensors"},
-  {"key": "lora_strength", "label": "LoRA 强度（0=不用）", "type": "float", "node": "5", "input": "strength_model", "default": 0.0},
-  {"key": "size", "label": "尺寸", "type": "size", "node": "13", "default": "1024x1024"},
-  {"key": "steps", "label": "步数", "type": "int", "node": "3", "input": "steps", "default": 30, "min": 4, "max": 60},
-  {"key": "seed", "label": "种子", "type": "seed", "node": "3", "input": "seed"}
+  {
+   "key": "prompt",
+   "label": "提示词",
+   "type": "textarea",
+   "node": "6",
+   "input": "text",
+   "required": true
+  },
+  {
+   "key": "negative",
+   "label": "负向提示词",
+   "type": "textarea",
+   "node": "7",
+   "input": "text",
+   "default": "blurry, low quality, jpeg artifacts, watermark, signature, text, letters, logo, cartoon, oversaturated"
+  },
+  {
+   "key": "ckpt",
+   "label": "底模",
+   "type": "enum:checkpoints",
+   "node": "4",
+   "input": "ckpt_name",
+   "default": "animagine-xl-3.1.safetensors"
+  },
+  {
+   "key": "lora",
+   "label": "LoRA",
+   "type": "enum:loras",
+   "node": "5",
+   "input": "lora_name",
+   "default": "columbina_sdxl_v1.safetensors"
+  },
+  {
+   "key": "lora_strength",
+   "label": "LoRA 强度（0=不用）",
+   "type": "float",
+   "node": "5",
+   "input": "strength_model",
+   "default": 0.0
+  },
+  {
+   "key": "size",
+   "label": "尺寸",
+   "type": "size",
+   "node": "13",
+   "default": "1024x1024"
+  },
+  {
+   "key": "steps",
+   "label": "步数",
+   "type": "int",
+   "node": "3",
+   "input": "steps",
+   "default": 30,
+   "min": 4,
+   "max": 60
+  },
+  {
+   "key": "seed",
+   "label": "种子",
+   "type": "seed",
+   "node": "3",
+   "input": "seed"
+  }
  ],
  "template": {
-  "4": {"class_type": "CheckpointLoaderSimple", "inputs": {"ckpt_name": "sd_xl_base_1.0.safetensors"}},
-  "5": {"class_type": "LoraLoader", "inputs": {"model": ["4", 0], "clip": ["4", 1],
-         "lora_name": "columbina_sdxl_v1.safetensors", "strength_model": 0.0, "strength_clip": 0.0}},
-  "6": {"class_type": "CLIPTextEncode", "inputs": {"clip": ["5", 1], "text": "a lone snow leopard on a rock at dawn"}},
-  "7": {"class_type": "CLIPTextEncode", "inputs": {"clip": ["5", 1], "text": "blurry, low quality, watermark"}},
-  "13": {"class_type": "EmptyLatentImage", "inputs": {"width": 1024, "height": 1024, "batch_size": 1}},
-  "3": {"class_type": "KSampler", "inputs": {"seed": 1234567890, "steps": 30, "cfg": 6.5,
-         "sampler_name": "dpmpp_2m", "scheduler": "karras", "denoise": 1,
-         "model": ["5", 0], "positive": ["6", 0], "negative": ["7", 0], "latent_image": ["13", 0]}},
-  "8": {"class_type": "VAEDecode", "inputs": {"samples": ["3", 0], "vae": ["4", 2]}},
-  "9": {"class_type": "SaveImage", "inputs": {"images": ["8", 0], "filename_prefix": "flow/text2img"}}
+  "4": {
+   "class_type": "CheckpointLoaderSimple",
+   "inputs": {
+    "ckpt_name": "animagine-xl-3.1.safetensors"
+   }
+  },
+  "5": {
+   "class_type": "LoraLoader",
+   "inputs": {
+    "model": [
+     "4",
+     0
+    ],
+    "clip": [
+     "4",
+     1
+    ],
+    "lora_name": "columbina_sdxl_v1.safetensors",
+    "strength_model": 0.0,
+    "strength_clip": 0.0
+   }
+  },
+  "6": {
+   "class_type": "CLIPTextEncode",
+   "inputs": {
+    "clip": [
+     "5",
+     1
+    ],
+    "text": "a lone snow leopard on a rock at dawn"
+   }
+  },
+  "7": {
+   "class_type": "CLIPTextEncode",
+   "inputs": {
+    "clip": [
+     "5",
+     1
+    ],
+    "text": "blurry, low quality, watermark"
+   }
+  },
+  "13": {
+   "class_type": "EmptyLatentImage",
+   "inputs": {
+    "width": 1024,
+    "height": 1024,
+    "batch_size": 1
+   }
+  },
+  "3": {
+   "class_type": "KSampler",
+   "inputs": {
+    "seed": 1234567890,
+    "steps": 30,
+    "cfg": 6.5,
+    "sampler_name": "dpmpp_2m",
+    "scheduler": "karras",
+    "denoise": 1,
+    "model": [
+     "5",
+     0
+    ],
+    "positive": [
+     "6",
+     0
+    ],
+    "negative": [
+     "7",
+     0
+    ],
+    "latent_image": [
+     "13",
+     0
+    ]
+   }
+  },
+  "8": {
+   "class_type": "VAEDecode",
+   "inputs": {
+    "samples": [
+     "3",
+     0
+    ],
+    "vae": [
+     "4",
+     2
+    ]
+   }
+  },
+  "9": {
+   "class_type": "SaveImage",
+   "inputs": {
+    "images": [
+     "8",
+     0
+    ],
+    "filename_prefix": "flow/text2img"
+   }
+  }
  }
 }

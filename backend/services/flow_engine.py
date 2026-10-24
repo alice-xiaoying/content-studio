@@ -45,19 +45,46 @@ def _valid_step_id(sid) -> bool:
     return isinstance(sid, str) and bool(ID_RE.match(sid))
 
 
-# ── 存储：种子复制 + 读取（add-only，升级不碰 data） ───────────────
+# ── 存储：种子复制 + 读取（add-only，用户改过的不覆盖；没改的随内置升级） ───────
+
+def _mod_hash(p: Path) -> str:
+    import hashlib
+    return hashlib.md5(p.read_bytes()).hexdigest()
+
 
 def ensure_seeded():
-    """首次启动把内置模块/流程种子复制进 data/；已存在的不覆盖。"""
+    """首次启动把内置模块/流程种子复制进 data/。
+    模块：用户改过的不覆盖；用户没改但内置已更新的自动升级（sidecar .seedhash 记录指纹，
+    与 workflow_engine.ensure_seeded 同规则——解决默认底模/负向词这类种子迭代刷不进存量 data 的问题）。
+    流程：仍只增不覆盖（流程是用户资产，改动频率低）。"""
     MOD_DIR.mkdir(parents=True, exist_ok=True)
     FLOW_DIR.mkdir(parents=True, exist_ok=True)
     copied = {"modules": [], "flows": []}
+    upgraded = []
     if _BUILTIN_MOD_DIR.is_dir():
         for src in sorted(_BUILTIN_MOD_DIR.glob("*.json")):
             dst = MOD_DIR / src.name
+            hp = MOD_DIR / (src.name + ".seedhash")
+            src_hash = _mod_hash(src)
             if not dst.exists():
                 shutil.copy2(src, dst)
+                hp.write_text(src_hash, encoding="utf-8")
                 copied["modules"].append(src.stem)
+                continue
+            recorded = hp.read_text(encoding="utf-8").strip() if hp.exists() else ""
+            if not recorded:
+                # 存量安装（升级机制之前落的盘）。模块目前没有用户编辑入口，
+                # data/modules 只可能是旧版种子 → 直接刷成内置并记录指纹。
+                shutil.copy2(src, dst)
+                hp.write_text(src_hash, encoding="utf-8")
+                upgraded.append(src.stem)
+                continue
+            if recorded != src_hash and _mod_hash(dst) == recorded:
+                shutil.copy2(src, dst)
+                hp.write_text(src_hash, encoding="utf-8")
+                upgraded.append(src.stem)
+    if upgraded:
+        print(f"[flow] 内置模块已升级（用户未改）: {upgraded}")
     if _BUILTIN_FLOW_DIR.is_dir():
         for src in sorted(_BUILTIN_FLOW_DIR.iterdir()):
             if not (src.is_dir() and (src / "flow.json").exists()):

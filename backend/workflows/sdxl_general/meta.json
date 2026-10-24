@@ -1,7 +1,7 @@
 {
  "name": "文生图 · 通用（SDXL）",
  "category": "生成",
- "desc": "正向/负向都真起作用（CFG 6.5），8GB 显存无压力，可挂 LoRA。底模可在下拉里换（animagine-xl=二次元，anything-v5=SD1.5 轻量）。",
+ "desc": "默认底模 animagine-xl-3.1（社区微调，解剖结构远好于官方 base）。提示词请用英文——中文描述可点表单里的「AI 润色」自动转英文。8GB 显存无压力，可挂 LoRA。",
  "required_nodes": [
   "CheckpointLoaderSimple",
   "LoraLoader",
@@ -28,7 +28,7 @@
    "type": "textarea",
    "node": "7",
    "input": "text",
-   "default": "blurry, low quality, jpeg artifacts, watermark, signature, text, letters, logo, cartoon, oversaturated"
+   "default": "bad anatomy, bad proportions, deformed, disfigured, extra limbs, missing limbs, extra tails, mutated, worst quality, lowres, blurry, low quality, jpeg artifacts, watermark, signature, text, letters, logo, cartoon, oversaturated"
   },
   {
    "key": "ckpt",
@@ -36,7 +36,7 @@
    "type": "enum:checkpoints",
    "node": "4",
    "input": "ckpt_name",
-   "default": "sd_xl_base_1.0.safetensors"
+   "default": "animagine-xl-3.1.safetensors"
   },
   {
    "key": "lora",

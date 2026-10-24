@@ -48,7 +48,7 @@
  "4": {
   "class_type": "CheckpointLoaderSimple",
   "inputs": {
-   "ckpt_name": "sd_xl_base_1.0.safetensors"
+   "ckpt_name": "animagine-xl-3.1.safetensors"
   }
  },
  "6": {
@@ -64,7 +64,7 @@
  "7": {
   "class_type": "CLIPTextEncode",
   "inputs": {
-   "text": "text, watermark, low quality",
+   "text": "text, watermark, low quality, bad anatomy, deformed, extra limbs, disfigured",
    "clip": [
     "4",
     1

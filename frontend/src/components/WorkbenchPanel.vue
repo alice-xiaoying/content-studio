@@ -70,8 +70,14 @@
         </template>
         <n-form label-placement="left" label-width="auto" size="small">
           <n-form-item v-for="p in visibleParams(step)" :key="pk(step, p)" :label="p.label || p.key">
-            <n-input v-if="p.type === 'textarea'" v-model:value="vals[pk(step, p)]" type="textarea" :rows="2"
-              :placeholder="p.required ? '（必填）' : ''" />
+            <div v-if="p.type === 'textarea'" style="width:100%;">
+              <n-input v-model:value="vals[pk(step, p)]" type="textarea" :rows="2"
+                :placeholder="isPromptParam(p) ? '可用中文简单描述，点右侧「AI 润色」自动转成英文生图提示词' : (p.required ? '（必填）' : '')" />
+              <n-button v-if="isPromptParam(p)" size="tiny" secondary style="margin-top:4px;"
+                :loading="polishing[pk(step, p)]" @click="polishPrompt(step, p)">
+                ✨ AI 润色（中文→英文提示词）
+              </n-button>
+            </div>
             <n-input-number v-else-if="p.type === 'int'" v-model:value="vals[pk(step, p)]"
               :min="p.min ?? undefined" :max="p.max ?? undefined" style="width:160px;" />
             <n-input-number v-else-if="p.type === 'float'" v-model:value="vals[pk(step, p)]" :step="0.1"
@@ -234,6 +240,36 @@ async function pick(it) {
 
 function visibleParams(step) {
   return (step.params || []).filter(p => !(entryParam.value && entryParam.value.p === p))
+}
+
+// ====== AI 润色提示词（中文描述 → 英文 SD 提示词，治"中文提示词模型看不懂"） ======
+const polishing = ref({})
+
+function isPromptParam(p) {
+  return p.type === 'textarea' && /prompt|提示词/i.test((p.label || '') + (p.key || ''))
+    && !/negativ|负向/i.test((p.label || '') + (p.key || ''))
+}
+
+async function polishPrompt(step, p) {
+  const key = pk(step, p)
+  const desc = (vals.value[key] || '').trim()
+  if (!desc) { message.warning('先写一句想要的画面描述'); return }
+  polishing.value = { ...polishing.value, [key]: true }
+  try {
+    // 步骤名带"图生图"→ img2img 模式（保留原图元素），否则 txt2img
+    const mode = /图生图|img2img/i.test(step.label || '') ? 'img2img' : 'txt2img'
+    const r = await axios.post('/api/ai/generate-prompt', { description: desc, mode })
+    if (r.data.prompt) {
+      vals.value[key] = r.data.prompt
+      message.success('已润色为英文提示词')
+    } else {
+      message.warning('润色返回为空（检查「设置 → 云端AI模型」是否配置了对话模型）')
+    }
+  } catch (e) {
+    message.error('润色失败：' + (e.response?.data?.detail || e.message))
+  } finally {
+    polishing.value = { ...polishing.value, [key]: false }
+  }
 }
 
 // ====== 遮罩涂抹画布（AI 工具箱原版逻辑） ======

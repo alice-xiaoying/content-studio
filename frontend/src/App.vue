@@ -75,7 +75,7 @@ import userSettings from './utils/userSettings'
 const router = useRouter()
 const route = useRoute()
 
-const menuMap = { '/': 'editor', '/gallery': 'gallery', '/ai': 'ai', '/image-editor': 'image-editor', '/scraper': 'scraper', '/tools': 'tools', '/trash': 'trash', '/templates': 'templates', '/ai-workflow': 'ai-workflow', '/settings': 'settings' }
+const menuMap = { '/': 'editor', '/gallery': 'gallery', '/ai': 'ai', '/image-editor': 'image-editor', '/scraper': 'scraper', '/trash': 'trash', '/templates': 'templates', '/ai-workflow': 'ai-workflow', '/settings': 'settings' }
 
 // 内容匠全屏工作台（iframe 内嵌，服务在 3001）
 const showCcStudio = ref(false)
@@ -203,7 +203,7 @@ const activeKey = computed({
   get: () => menuMap[route.path] || 'editor',
   set: (key) => {
     if (key === 'contentcraft') { showCcStudio.value = true; return }
-    const pathMap = { editor: '/', gallery: '/gallery', ai: '/ai', 'image-editor': '/image-editor', scraper: '/scraper', tools: '/tools', trash: '/trash', templates: '/templates', 'ai-workflow': '/ai-workflow', settings: '/settings' }
+    const pathMap = { editor: '/', gallery: '/gallery', ai: '/ai', 'image-editor': '/image-editor', scraper: '/scraper', trash: '/trash', templates: '/templates', 'ai-workflow': '/ai-workflow', settings: '/settings' }
     router.push(pathMap[key] || '/')
   },
 })
@@ -214,7 +214,6 @@ const menuOptions = [
   { label: 'AI 生成', key: 'ai', icon: () => h(SgIcon, { name: 'ai', size: 16 }) },
   { label: '图片编辑', key: 'image-editor', icon: () => h(SgIcon, { name: 'imageEdit', size: 16 }) },
   { label: '图片采集', key: 'scraper', icon: () => h(SgIcon, { name: 'scrape', size: 16 }) },
-  { label: 'AI 工具箱', key: 'tools', icon: () => h(SgIcon, { name: 'tools', size: 16 }) },
   { label: 'AI 工作流', key: 'ai-workflow', icon: () => h(SgIcon, { name: 'workflow', size: 16 }) },
   { label: '废稿区', key: 'trash', icon: () => h(SgIcon, { name: 'delete', size: 16 }) },
   { label: '内容匠', key: 'contentcraft', icon: () => h(SgIcon, { name: 'tools', size: 16 }) },

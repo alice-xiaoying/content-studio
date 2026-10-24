@@ -35,7 +35,7 @@
    "type": "textarea",
    "node": "7",
    "input": "text",
-   "default": "text, watermark, low quality"
+   "default": "text, watermark, low quality, bad anatomy, deformed, extra limbs, disfigured"
   },
   {
    "key": "denoise",
@@ -53,7 +53,7 @@
    "type": "enum:checkpoints",
    "node": "4",
    "input": "ckpt_name",
-   "default": "sd_xl_base_1.0.safetensors"
+   "default": "animagine-xl-3.1.safetensors"
   },
   {
    "key": "seed",

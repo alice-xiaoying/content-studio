@@ -2,7 +2,7 @@
  "4": {
   "class_type": "CheckpointLoaderSimple",
   "inputs": {
-   "ckpt_name": "sd_xl_base_1.0.safetensors"
+   "ckpt_name": "animagine-xl-3.1.safetensors"
   }
  },
  "5": {
@@ -38,7 +38,7 @@
     "5",
     1
    ],
-   "text": "blurry, low quality, jpeg artifacts, watermark, signature, text, letters, logo, cartoon, oversaturated"
+   "text": "bad anatomy, bad proportions, deformed, disfigured, extra limbs, missing limbs, extra tails, mutated, worst quality, lowres, blurry, low quality, jpeg artifacts, watermark, signature, text, letters, logo, cartoon, oversaturated"
   }
  },
  "13": {

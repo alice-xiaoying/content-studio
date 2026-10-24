@@ -383,7 +383,8 @@ _ENUM_FIELD = {"checkpoints": "ckpt_name", "diffusion_models": "unet_name", "vae
 
 
 async def _fallback_checkpoint(want: str, opts: list) -> str:
-    """checkpoint 缺失时的兜底：优先 sd_xl，其次任何非 3D/视频模型。want 在列表里则原样返回。"""
+    """checkpoint 缺失时的兜底：优先社区微调模型（解剖结构远好于官方 base），
+    want 在列表里则原样返回。sd_xl_base 只作最后备选——用户反馈过它出图扭曲（2026-10-24）。"""
     if want in opts:
         return want
     try:
@@ -393,7 +394,7 @@ async def _fallback_checkpoint(want: str, opts: list) -> str:
             return saved
     except Exception:
         pass
-    for kw in ("sd_xl", "sdxl", "illustrious", "animagine", "anything", "v1-5"):
+    for kw in ("animagine", "illustrious", "pony", "anything", "sd_xl", "sdxl", "v1-5"):
         for o in opts:
             if kw in o.lower():
                 return o

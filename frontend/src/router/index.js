@@ -7,7 +7,8 @@ const routes = [
   { path: '/ai-workflow', name: 'ai-workflow', component: () => import('../views/AiWorkflow.vue') },
   { path: '/image-editor', name: 'image-editor', component: () => import('../views/ImageEditor.vue') },
   { path: '/scraper', name: 'scraper', component: () => import('../views/Scraper.vue') },
-  { path: '/tools', name: 'tools', component: () => import('../views/AITools.vue') },
+  // AI 工具箱已并入「AI 生图」页的「快捷工具」tab（原独立页下线）
+  { path: '/tools', redirect: '/ai?tab=tools' },
   { path: '/trash', name: 'trash', component: () => import('../views/Trash.vue') },
   { path: '/templates', name: 'templates', component: () => import('../views/TemplateLibrary.vue') },
   { path: '/settings', name: 'settings', component: () => import('../views/Settings.vue') },
