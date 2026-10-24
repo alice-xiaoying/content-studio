@@ -1035,7 +1035,12 @@ function redoStudio() {
 watch(() => props.visible, (v) => {
   if (v) { undoStack.value = []; redoStack.value = []; lastPushed = snapLayers(); lastApplyAt = 0 }
 })
-function applyNow() {
+// allowUndo：true 时本次同步会往编辑器自定义撤销栈压一帧（仅"应用到文章"用）。
+// B8（休整批B，DSH P1-11）：原来 apply() 的每次同步都经 updateBlockByPath → pushUndo
+// 压编辑器栈，与工作台自己的 undoStack 双栈同增——关闭工作台后 Ctrl+Z 撤出一串
+// 工作台中间态。现在拖动/微调/工作台内 undo/redo 一律 noUndo，整个会话只在
+// 「应用到文章」压一帧 → 关闭后 Ctrl+Z 一步撤掉整个会话。
+function applyNow(allowUndo = false) {
   // 一次更新（style + anim 合并，避免两次编辑器重建卡顿）
   let path = editorStore.getActivePath()
   if (!path) {
@@ -1047,13 +1052,16 @@ function applyNow() {
     // 背景透明：应用到文章后只显示元素（背景色仅工作台预览用）
     style: `position:relative;width:100%;max-width:640px;aspect-ratio:${board.width}/${board.height};overflow:hidden;border-radius:8px;`,
     anim: JSON.parse(JSON.stringify(board)),
-  })
+  }, allowUndo ? {} : { noUndo: true })
   if (!ok) log('SCRATCH_APPLY_FAIL', { path: Array.isArray(path) ? path.join('.') : String(path) })
   return ok
 }
 function applyToArticle() {
   try {
-    apply()
+    // B8：先记工作台历史帧（force），再以 allowUndo 同步——整个工作台会话
+    // 只在"应用到文章"这一刻往编辑器撤销栈压一帧。
+    recordBeforeChange(true)
+    applyNow(true)
     emit('applied')
     message.success('✅ 已应用到文章')
   } catch (err) {
@@ -1168,7 +1176,19 @@ function isTypingEl(el) {
   return !!el && (el.tagName === 'INPUT' || el.tagName === 'TEXTAREA' || el.tagName === 'SELECT' || el.isContentEditable === true)
 }
 function onStudioKeydown(e) {
-  if (!props.visible || previewing.value) return
+  if (!props.visible) return
+  // B8（休整批B，DSH P1-11）：工作台可见但处于预览态时，Ctrl+Z 必须在这里吞掉。
+  // 原写法 `!props.visible || previewing.value` 直接 return 且不做任何拦截 →
+  // 事件继续流到编辑器挂在 document 的 capture 处理器 → 预览态按 Ctrl+Z
+  // 把文章正文撤了（用户心智在预览里，不该动正文）。window capture 先于
+  // document capture，这里拦得住。
+  if (previewing.value) {
+    if ((e.ctrlKey || e.metaKey) && (e.key === 'z' || e.key === 'Z')) {
+      e.preventDefault()
+      e.stopPropagation()
+    }
+    return
+  }
   if (isTypingEl(document.activeElement)) return
   if ((e.ctrlKey || e.metaKey) && (e.key === 'z' || e.key === 'Z')) {
     e.preventDefault()

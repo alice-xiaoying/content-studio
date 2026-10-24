@@ -22,27 +22,39 @@ export function registerShortcuts(editor, store) {
       // 结构操作会把 textSteps 清零 → 永远不跨越结构边界去撤文字（否则旧 step 位置对不上会抛错）。
       const steps = store.textStepCount ? store.textStepCount() : 1
       const useTiptap = lastOpIsText && steps > 0
-      // 编辑态（积木内部打字）里只有“最近一次是文本”才交给浏览器原生撤销；
-      // ⚠️ 这里只看 lastOpIsText：编辑态内打字还没提交事务（textSteps 仍为 0），
-      //    若用 useTiptap 判断会把原生撤销也拦掉 → 框内 Ctrl+Z 完全没反应。
-      if (inEditEl && lastOpIsText) return
+      // 编辑态（积木内部 .sg-edit 黑盒编辑）里无条件放行浏览器原生撤销。
+      // B3（休整批B，DSH P0-5）：原判据 `inEditEl && lastOpIsText` 自相矛盾——
+      // .sg-edit 是 atom 黑盒、内部 DOM 改动不产生 PM transaction（textSteps 恒 0），
+      // 一旦编辑期间发生过结构操作（AnimPanel 预览/面板写 box 会刷新 lastBlockOpAt），
+      // lastOpIsText=false → 落到 store.undo() → 框内文字撤不掉，反而整篇文档回退。
+      if (inEditEl) return
       e.preventDefault()
       e.stopPropagation()
+      let via = 'store'
       if (e.shiftKey) {
-        if (useTiptap && editor.can().redo()) {
+        // B7（休整批B，DSH P1-6）：redo 路由不再要求 textSteps>0——
+        // undo 走 Tiptap 时 consumeTextStep 会把 textSteps 降为 0，若 redo 仍用
+        // useTiptap（含 steps>0）判定就落到 store.redo()，Tiptap 里可重做的文字步
+        // 永远回不来（store 栈顶是更早的结构帧）→ 重做行为错乱。
+        // redo 侧安全：结构操作时 addToHistory:false，结构帧不在 Tiptap history 里，
+        // can().redo() 天然不会跨结构边界（与 undo 侧的 steps>0 门槛互补）。
+        const canTiptapRedo = lastOpIsText && editor.can().redo()
+        if (canTiptapRedo) {
           store.pauseTextCounting()
           editor.chain().focus().redo().run()
           store.addTextStep()
+          via = 'tiptap'
         } else store.redo()
       } else {
         if (useTiptap && editor.can().undo()) {
           store.pauseTextCounting()
           editor.chain().focus().undo().run()
           store.consumeTextStep()
+          via = 'tiptap'
         } else store.undo()
       }
       log(e.shiftKey ? 'KEY_REDO' : 'KEY_UNDO', {
-        via: useTiptap ? 'tiptap' : 'store',
+        via,
         lastOp: lastOpIsText ? 'text' : 'block',
         steps,
         left: store.textStepCount ? store.textStepCount() : -1,

@@ -1752,6 +1752,10 @@ function getHtml() {
 function setHtml(html) {
   if (editor.value) {
     editor.value.commands.setContent(html || '')
+    // B5（休整批B，DSH P1-3）：切换/新建/清空文章后清合并窗口——
+    // 否则跨文章的首写可能并入上一篇的合并帧（key 拼 path 后 root 兜底仍会碰撞），
+    // 表现为在新文章里 Ctrl+Z 撤出上一篇的内容。
+    editorStore.resetCoalesce()
   }
 }
 

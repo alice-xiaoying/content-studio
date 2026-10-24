@@ -913,3 +913,37 @@
     彻底防御要在 httpx transport 层绑定已校验 IP（复杂度高）；本服务监听本机、利用前提是
     攻击者已能构造文章内容，风险可接受，已与插件侧同级记档——**记档不等于假修**，
     重定向循环这个真拦截点必须落地。
+
+## 2026-10-25 · 第 29 批 B（撤销体系 8 项）实证坑
+    ① **atom 黑盒里的原生撤销必须无条件放行**：`.sg-edit` 内部 DOM 改动不产生 PM
+    transaction（textSteps 恒 0），任何依赖"最近操作类型"的判据在编辑态内都会失效——
+    一旦编辑期间发生过结构操作（面板写 box 刷新 lastBlockOpAt），lastOpIsText=false
+    → 落到 store.undo() → 框内文字撤不掉、**整篇文档回退**。判据只能是 `if (inEditEl) return`。
+    ② **pushUndo 的同值 early-return 不能跳过 coalesce 刷新**：`if (last === html) return`
+    若在合并判定之前直接返回，coalesceKey/coalesceAt 不刷新——同一次操作里"值未变"的
+    写入（面板 changed 判定/noWrite 分支）会把 1s 窗口拖过界，下次真实写入压出第二帧
+    → Ctrl+Z 要按两次。修法：return 前先刷新窗口。
+    ③ **撤销栈"跳过相同帧"必须先扫描再裁剪**：边 pop 边找会把中途弹出的相同帧丢弃，
+    整栈皆为当前态副本时弹空后才 return false → **栈被清空，Ctrl+Z 永久失效**。
+    先 for 扫描定位 idx，splice(idx+1) 丢副本、pop 目标帧，找不到时栈原样保留。
+    ④ **coalesce key 必须拼积木身份**：只用入口 key（`mode:`/`free:`/`tf:`）时，
+    跨积木 1s 内会并入一帧；跨文章时 path/pos 同时 null → `String(null)="null"` 碰撞
+    → 新文章首写并入上一篇的帧 → Ctrl+Z 撤出上一篇内容。修法：key 拼
+    `blk:<path|pos:NNN|root>` + setHtml（切/建/清文章）与 clearSelection 后 resetCoalesce。
+    ⑤ **改积木 style 的函数容易整个绕过撤销体系**：updateActiveSectionStyle 直接
+    setNodeMarkup/rebuildSections——压帧、结构边界、textSteps 清零三件事全没有。
+    规律：**任何直接 dispatch tr / setNodeMarkup 的 store 函数，开头都要有 pushUndo()**
+    （pushUndo 内部自带 beginStructural + textSteps 清零，一处全覆盖）。
+    ⑥ **redo 路由不能复用 undo 的 textSteps>0 门槛**：undo 走 Tiptap 时 consumeTextStep
+    把 textSteps 降 0，redo 若还要求 steps>0 就落到 store.redo()（栈顶是更早的结构帧），
+    Tiptap 里可重做的文字步永远回不来。redo 侧安全依据：结构操作 addToHistory:false，
+    结构帧不在 Tiptap history → can().redo() 天然不跨结构边界。
+    ⑦ **工作台双撤销栈要解耦再收敛**：画板每次同步都经 updateBlockByPath → pushUndo
+    压编辑器栈，与画板自己的 undoStack 双栈同增 → 关闭后 Ctrl+Z 撤出一串中间态。
+    修法：同步一律 noUndo，整个会话只在「应用到文章」压一帧（关闭后 Ctrl+Z 一步撤掉）。
+    ⑧ **window capture 的提前 return 要想清楚事件去向**：画板键盘监听挂 window（先于
+    编辑器 document capture），`!visible || previewing` 直接 return 不拦截 → 预览态
+    Ctrl+Z 流到编辑器把正文撤了。覆盖层"可见但非交互"的分支必须显式吞掉危险快捷键。
+    ⑨ **beginStructural 的微任务自动降级是隐坑**：调用方若 await 一次再 dispatch，
+    深度已降 0 → 事务进 history 且未打标。补显式 endStructural()（多退少补不变负），
+    跨 await 的结构操作必须显式配对。

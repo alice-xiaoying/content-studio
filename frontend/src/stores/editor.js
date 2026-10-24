@@ -62,6 +62,16 @@ export const useEditorStore = defineStore('editor', () => {
     structuralDepth++
     Promise.resolve().then(() => { structuralDepth = Math.max(0, structuralDepth - 1) })
   }
+  /**
+   * B6（休整批B，DSH P1-5）：显式结构边界收尾。
+   * 微任务自动降级保留（兼容未配对的旧调用方），但调用方若在 beginStructural 后
+   * await 再 dispatch，深度已降为 0 → 事务进 history 且未打标（installHistoryGuard
+   * 的同步假设被破坏）。需要跨 await 的结构操作必须显式 endStructural() 收尾。
+   * 多退少补不会变负（Math.max(0, …)）。
+   */
+  function endStructural() {
+    structuralDepth = Math.max(0, structuralDepth - 1)
+  }
   function textStepCount() { return textSteps }
   function pauseTextCounting() { countPaused = true }
   function resumeTextCounting() { countPaused = false }
@@ -125,9 +135,23 @@ export const useEditorStore = defineStore('editor', () => {
     const ed = editor.value
     if (!ed || ed.isDestroyed) return
     const html = ed.getHTML()
-    if (undoStack.value.length && undoStack.value[undoStack.value.length - 1] === html) return
-    const key = opts && opts.coalesceKey ? opts.coalesceKey : null
+    const rawKey = opts && opts.coalesceKey ? opts.coalesceKey : null
+    // B5（休整批B，DSH P1-3）：key 拼上当前选中积木身份——跨积木切换天然隔离
+    // （原来跨积木同 key 在 1s 内会并入一帧；跨文章时 path/pos 同时为 null，
+    //  String(null)="null" 与上篇相等 → 跨文章首写可能并入上一篇的帧 → 撤销串文章）
+    const pathKey = (activeSectionPath.value && activeSectionPath.value.length)
+      ? activeSectionPath.value.join('.')
+      : (activeSectionPos.value !== null ? 'pos:' + activeSectionPos.value : 'root')
+    const key = rawKey ? `${rawKey}|blk:${pathKey}` : null
     const now = Date.now()
+    // B2（休整批B，DSH P0-4）：值与栈顶相同 → 不压新帧，但必须先刷新合并窗口。
+    // 原写法在这里直接 return，coalesceKey/coalesceAt 不刷新——同一次用户操作里
+    // "值未变"的写入（SizePanel 的 changed 判定 / noWrite 分支）会把 1s 窗口拖过界，
+    // 下次真实写入压出第二帧 → Ctrl+Z 要按两次。
+    if (undoStack.value.length && undoStack.value[undoStack.value.length - 1] === html) {
+      if (key) { coalesceKey = key; coalesceAt = now }
+      return
+    }
     const merged = !!(key && key === coalesceKey && now - coalesceAt < COALESCE_MS)
     if (!merged) {
       undoStack.value.push(html)
@@ -152,12 +176,17 @@ export const useEditorStore = defineStore('editor', () => {
     const ed = editor.value
     if (!ed || ed.isDestroyed) return false
     const cur = ed.getHTML()
-    let prev = null
-    while (undoStack.value.length) {
-      const cand = undoStack.value.pop()
-      if (cand !== cur) { prev = cand; break }
+    // B4（休整批B，DSH P1-4）：先扫描定位目标帧再裁剪。
+    // 原写法边 pop 边找：中途弹出的"与 cur 相同"帧直接丢弃，若整栈皆为 cur 副本，
+    // 弹空后才 return false —— 栈被清空，此后 Ctrl+Z 永久失效。
+    let idx = -1
+    for (let i = undoStack.value.length - 1; i >= 0; i--) {
+      if (undoStack.value[i] !== cur) { idx = i; break }
     }
-    if (prev === null) return false
+    if (idx === -1) return false
+    const prev = undoStack.value[idx]
+    undoStack.value.splice(idx + 1) // 丢掉 idx 之上的 cur 副本（与当前态相同，进 redo 无意义）
+    undoStack.value.pop()           // 移除目标帧本体
     redoStack.value.push(cur)
     // restoring：setContent 产生的 transaction 不算“文本操作”，否则下一次 Ctrl+Z 会被路由到 Tiptap（看着像无效）
     restoring = true
@@ -174,17 +203,19 @@ export const useEditorStore = defineStore('editor', () => {
     return true
   }
 
-  // 重做：恢复 redo 栈顶
+  // 重做：恢复 redo 栈顶（B4：与 undo 同样先扫描定位再裁剪，防弹空栈）
   function redo() {
     const ed = editor.value
     if (!ed || ed.isDestroyed) return false
     const cur = ed.getHTML()
-    let next = null
-    while (redoStack.value.length) {
-      const cand = redoStack.value.pop()
-      if (cand !== cur) { next = cand; break }
+    let idx = -1
+    for (let i = redoStack.value.length - 1; i >= 0; i--) {
+      if (redoStack.value[i] !== cur) { idx = i; break }
     }
-    if (next === null) return false
+    if (idx === -1) return false
+    const next = redoStack.value[idx]
+    redoStack.value.splice(idx + 1)
+    redoStack.value.pop()
     undoStack.value.push(cur)
     restoring = true
     suppressTextUntil = Date.now() + 400
@@ -268,10 +299,15 @@ export const useEditorStore = defineStore('editor', () => {
 
   /**
    * 更新当前选中的积木 style
+   * B1（休整批B，DSH P0-3）：原来直接 setNodeMarkup/rebuildSections，既无 pushUndo
+   * 也无 beginStructural、未清 textSteps → ① 改底色/边框颜色 Ctrl+Z 撤不掉；
+   * ② 该事务进 Tiptap history 而 textSteps 未清零 → 撤销路由错乱（"撤了个寂寞"）。
+   * pushUndo() 内部自带压帧 + beginStructural + textSteps 清零，一处全覆盖。
    */
   function updateActiveSectionStyle(cssString) {
     const ed = editor.value
     if (!ed) return false
+    pushUndo()
 
     const path = activeSectionPath.value
     if (path && path.length) {
@@ -941,6 +977,9 @@ export const useEditorStore = defineStore('editor', () => {
   function textStepsDbg() { return textSteps }
 
   function clearSelection() {
+    // B5（休整批B，DSH P1-3）：取消选中/关闭面板时清合并窗口——
+    // 否则紧接着的首次写入可能并到上一段操作的帧里（撤销粒度错）。
+    resetCoalesce()
     if (editor.value && !editor.value.isDestroyed) {
       editor.value.commands.focus()
     }
@@ -967,7 +1006,7 @@ export const useEditorStore = defineStore('editor', () => {
     insertEmptyBlockByPath,
     undo, redo, pushUndo, resetCoalesce, markTextOp, markInnerTextOp, getLastOpType, boxRevision, resizeMode,
     clearSelection, undoDepth, textStepsDbg,
-    isStructural, beginStructural, onDocChanged, textStepCount,
+    isStructural, beginStructural, endStructural, onDocChanged, textStepCount,
     pauseTextCounting, resumeTextCounting, consumeTextStep, addTextStep,
   }
 })
