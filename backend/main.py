@@ -107,6 +107,7 @@ from routes import article, image, ai, tag, scraper, image_editor, ai_history, a
 from routes import folder as folder_routes
 from routes import ai_config as ai_config_routes
 from routes import workflows as workflows_router
+from routes import model_paths as model_paths_router
 from routes import flows as flows_router
 
 # P1 数据分家：先把旧布局（backend/ 下）的用户数据搬到 data/，再建表/迁移。
@@ -308,6 +309,7 @@ app.include_router(library.router)
 app.include_router(ai_history.router)
 app.include_router(ai_status.router)
 app.include_router(comfyui_models.router)
+app.include_router(model_paths_router.router)
 app.include_router(ai_config_routes.router)
 app.include_router(ai_config_routes.ai_call_router)
 

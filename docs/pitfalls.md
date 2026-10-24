@@ -828,3 +828,28 @@
     ⑥ ComfyUI 模型映射是**按文件夹**（`extra_model_paths.yaml` → `add_model_folder_path(类别,目录)`，
     扫描 `os.walk(followlinks=True)` 递归+跟随链接、只按扩展名过滤），**不按文件内容分类**。
     散装混装目录直接映射会把全部文件当同一类 → 自动分类必须由我们后端做。
+
+## 2026-10-25 · 第 28 批「发送到 ComfyUI + 模型路径管理」实证坑
+    ① **ComfyUI 0.39.2 只读单个 `extra_model_paths.yaml`**（main.py 硬编码文件名，无 glob、无 include、
+    无多文件合并）→ 想加映射必须写进那个文件。为不破坏用户已有内容与注释，用「托管块标记」
+    （`# >>> content_studio managed >>>` … `# <<< <<<`）外科式增删：块外字节原样保留，
+    写完立即 yaml.safe_load 自检。托管块 key 用**稳定条目 id**（content_studio_mp1），
+    别用枚举序号——删一条会让后面全部平移，ComfyUI 侧映射身份就乱了（实测踩中）。
+    ② **全新 yaml 首建时别写空串**：`created=True` 分支里 `text=""` 导致 0 字节文件
+    （ComfyUI 侧无感知，但我们自己的断言炸了）。首建 = 只含托管块。
+    ③ **散装归位用「同卷硬链接镜像」**：在被添加目录内建 `_content_studio_sorted/<类别>/`，
+    `os.link` 零空间、秒级；镜像建在**源目录内**天然同卷（跨卷 hardlink WinError17，见 27 批④）。
+    删映射时 `shutil.rmtree` 镜像目录即可，绝不动源文件。`os.path.samefile` 判重防重复建链。
+    ④ **分类器要认量化改名**：nvfp4/fp8 量化后张量名变成 `layers.N.attention.*` /
+    `model.layers.N.self_attn.*`，v1 按原始名匹配 4/11 全错。v2 打分制（三件套=checkpoint、
+    DiT 正则、LLM-TE 特征、control_model 前缀 +300、文件名强提示覆盖弱内容判定）后
+    全盘 61 文件 96.7%（hunyuan_3d、音频 VAE 两个边缘错，接受手动兜底）。
+    ⑤ **tkinter 目录选择器必须后端弹**：本项目是浏览器里的本地 Web 应用（.bat 起 FastAPI+浏览器），
+    前端 `<input type="file">` 拿不到真实绝对路径。POST /pick → 后端 `filedialog.askdirectory`
+    （`root.attributes("-topmost", True)` 防对话框藏在浏览器后面）。无显示环境要抛可读错误。
+    ⑥ **flow 的 push_comfyui 参数是嵌套命名空间**：body 形如 `{"s1":{"prompt":"…"}}`
+    （`_inject_flow_params` 按 `inst::key` 拆），不是平铺 `{"prompt":"…"}`——平铺会报
+    「参数是必填的」。前端 collectBody 已按此组装，探针/手测别写错。
+    ⑦ **探针沙箱要能重定向一切落盘点**：model_paths 的状态文件与 yaml 都留了环境变量口
+    （CS_MODEL_PATHS_STATE / CS_EXTRA_MODEL_PATHS_YAML），UI 探针才能全程不碰真
+    data/ 与真 extra_model_paths.yaml（真机 add/remove 测试前先 cp 备份、测后 diff 恢复核对）。

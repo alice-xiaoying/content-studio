@@ -68,6 +68,7 @@
             </n-text>
           </n-space>
         </n-card>
+        <ModelPathsPanel />
       </n-tab-pane>
       <n-tab-pane name="update" tab="📦 更新">
         <n-card title="版本与更新" size="small" style="margin-bottom: 14px;">
@@ -246,6 +247,7 @@ import ImageEditingConfigPanel from '../components/settings/ImageEditingConfigPa
 import AgentAssistantConfigPanel from '../components/settings/AgentAssistantConfigPanel.vue'
 import AnalysisConfigPanel from '../components/settings/AnalysisConfigPanel.vue'
 import WorkflowConfigPanel from '../components/settings/WorkflowConfigPanel.vue'
+import ModelPathsPanel from '../components/settings/ModelPathsPanel.vue'
 
 const message = useMessage()
 
