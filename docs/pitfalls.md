@@ -751,3 +751,15 @@
     用原生 /D 形式代替再嵌一层 shell 的写法，避免中文路径+引号嵌套问题
     （启动内容匠.bat 实测过的形态）。ComfyUI 按 start.bat 同款命令补成
     `launcher.bat comfy` 子命令（默认三件套不带它，避免每次等模型加载）。
+
+## 2026-10-24 · ComfyUI 生图 400 根因（第 22 批追加）
+
+71. **外置盘未接 → checkpoint 列表为空 → 生图 400**：模型权重按 P0 设计"挂载不复制"
+   （`extra_model_paths.yaml` 指 E:/F: 盘），D 盘内置的只是 ComfyUI 程序本体。硬盘一拔
+   `/object_info` 的 ckpt_name 变 `[]`，工作流带着默认模型名提交就被 ComfyUI 拒 400。
+   坑有两层：① 后端 `raise_for_status()` 把 400 的 node_errors 详情吞了，用户只看到
+   500 堆栈——修：提交前 `_resolve_checkpoint` 预检（空列表/不在列表 → 人话提示 +
+   自动改用可用第一个），400 时用 `_explain_prompt_reject` 解析 node_errors 回译；
+   ② ComfyUI 对 extra_model_paths 是**启动时扫描**，盘中途接回要重启 ComfyUI 才刷新
+   列表（launcher.bat comfy 前先 stop 清残留）。通则：**依赖外置介质的资源，
+   报错必须把"介质可能在外面"这个原因说出口**，否则用户只会以为程序坏了。

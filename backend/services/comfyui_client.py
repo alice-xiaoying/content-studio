@@ -23,6 +23,31 @@ def _comfyui_path(*parts) -> Path:
     return COMFYUI_DIR.joinpath(*parts)
 
 
+def _explain_prompt_reject(resp, model_name: str) -> str:
+    """把 ComfyUI /prompt 的 400 响应体翻译成可读错误（带 node_errors 详情）。"""
+    detail = ""
+    try:
+        body = resp.json()
+        errs = body.get("node_errors") or {}
+        parts = []
+        for nid, ne in errs.items():
+            for e in (ne.get("errors") or []):
+                msg = e.get("detail") or e.get("message") or ""
+                if msg:
+                    parts.append(f"节点{nid}: {msg}")
+        if not parts:
+            parts.append(str(body.get("error") or body)[:200])
+        detail = "; ".join(parts[:3])
+    except Exception:
+        detail = (resp.text or "")[:200]
+    low = detail.lower()
+    if "ckpt_name" in low or "not found" in low or model_name.lower() in low:
+        return (f"ComfyUI 拒单：找不到 checkpoint「{model_name}」。"
+                f"若模型在外置硬盘上，请确认硬盘已接入且路径生效，"
+                f"然后重启 ComfyUI 刷新模型列表。（原始信息: {detail}）")
+    return f"ComfyUI 拒单（HTTP {resp.status_code}）：{detail}"
+
+
 class ComfyUIClient:
 
     @staticmethod
@@ -153,6 +178,27 @@ class ComfyUIClient:
         return "4x_NMKD-Superscale-SP_178000_G.pth"
 
     @staticmethod
+    async def _resolve_checkpoint(preferred: str) -> str:
+        """解析 checkpoint 并做预检：模型列表为空时给出可操作错误（外置盘未接等），
+        指定模型不在列表时自动改用可用列表第一个，而不是等 ComfyUI 报 400。"""
+        model_name = await ComfyUIClient._resolve_model(preferred, "checkpoint")
+        try:
+            available = [m["name"] for m in (await ComfyUIClient.list_checkpoints() or [])]
+        except Exception:
+            available = []
+        if not available:
+            raise RuntimeError(
+                "本地 ComfyUI 没有任何可用的底模（checkpoint 列表为空）。"
+                "常见原因：模型存放在外置硬盘而硬盘未接入"
+                "（检查 ComfyUI\\extra_model_paths.yaml 的盘符），"
+                "或硬盘接入后 ComfyUI 需要重启才能刷新模型列表。"
+            )
+        if model_name not in available:
+            print(f"[ComfyUIClient] 指定模型 {model_name!r} 不在可用列表，改用 {available[0]!r}")
+            model_name = available[0]
+        return model_name
+
+    @staticmethod
     async def generate_image(
         prompt: str,
         model: str = "",
@@ -164,7 +210,7 @@ class ComfyUIClient:
             parts = size.split("x")
             width, height = int(parts[0]), int(parts[1])
 
-        model_name = await ComfyUIClient._resolve_model(model or "", "checkpoint")
+        model_name = await ComfyUIClient._resolve_checkpoint(model or "")
         is_turbo = "turbo" in model_name.lower()
         steps = 4 if is_turbo else 25
         cfg = 2.0 if is_turbo else 7.0
@@ -197,7 +243,10 @@ class ComfyUIClient:
 
         async with httpx.AsyncClient(timeout=30) as client:
             resp = await client.post(f"{COMFYUI_URL}/prompt", json={"prompt": workflow, "client_id": "content-studio"})
-            resp.raise_for_status()
+            if resp.status_code != 200:
+                # ComfyUI 的 400 body 里有真正的拒绝原因（模型缺失/节点报错），
+                # 不能只 raise_for_status 把它吞成 "Response 400"。
+                raise RuntimeError(_explain_prompt_reject(resp, model_name))
             data = resp.json()
             prompt_id = data["prompt_id"]
 
@@ -244,7 +293,7 @@ class ComfyUIClient:
         model: str = "",
         negative_prompt: str = "",
     ) -> str:
-        model_name = await ComfyUIClient._resolve_model(model or "", "checkpoint")
+        model_name = await ComfyUIClient._resolve_checkpoint(model or "")
         is_turbo = "turbo" in model_name.lower()
         if is_turbo:
             steps, cfg, sampler, scheduler = 6, 1.8, "dpmpp_sde", "karras"
@@ -401,7 +450,7 @@ class ComfyUIClient:
         prompt: str, input_image_path: str, mask_image_path: str,
         denoise: float = 0.85, model: str = "", negative_prompt: str = "",
     ) -> str:
-        model_name = await ComfyUIClient._resolve_model(model or "", "checkpoint")
+        model_name = await ComfyUIClient._resolve_checkpoint(model or "")
         is_turbo = "turbo" in model_name.lower()
         if is_turbo:
             steps, cfg, sampler, scheduler = 6, 1.8, "dpmpp_sde", "karras"
