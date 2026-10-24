@@ -58,7 +58,7 @@ for %%P in (%*) do (
         for /f "tokens=5" %%a in ('netstat -ano ^| findstr "%%P " ^| findstr "LISTENING"') do (
             taskkill /F /T /PID %%a >nul 2>&1
         )
-        timeout /t 1 /nobreak >nul 2>&1
+        "%SystemRoot%\System32\timeout.exe" /t 1 /nobreak >nul 2>&1
     )
 )
 goto :eof
@@ -74,7 +74,7 @@ if !errorlevel! equ 0 (
 echo   [后端] 清理并启动 ...
 call :cleanup_ports %BACKEND_PORT%
 taskkill /FI "WINDOWTITLE eq content-studio-backend*" /F /T >nul 2>&1
-timeout /t 1 /nobreak >nul 2>&1
+"%SystemRoot%\System32\timeout.exe" /t 1 /nobreak >nul 2>&1
 if not exist "%V_PY%" (
     echo   [ERROR] 找不到 Python 虚拟环境：%V_PY%
     goto :eof
@@ -182,7 +182,7 @@ goto :eof
 rem ============================================================
 :restart_all
 call :stop_all
-timeout /t 2 /nobreak >nul 2>&1
+"%SystemRoot%\System32\timeout.exe" /t 2 /nobreak >nul 2>&1
 goto start_all
 
 rem ============================================================

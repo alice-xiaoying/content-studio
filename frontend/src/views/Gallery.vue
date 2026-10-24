@@ -9,7 +9,7 @@
         <n-button v-if="selectedIds.size > 0" @click="batchWatermark" :loading="batchWmLoading" secondary>
           {{ batchWmLoading ? '去水印中 (' + batchWmDone + '/' + selectedIds.size + ')' : '批量去水印' }}
         </n-button>
-        <n-button v-if="selectedIds.size > 0" secondary @click="selectedIds.clear(); selectedKeys.value = []">
+        <n-button v-if="selectedIds.size > 0" secondary @click="cancelSelection">
           取消选择
         </n-button>
         <n-input v-model:value="searchText" placeholder="搜索图片..." clearable style="width: 180px;" @keyup.enter="loadImages" />
@@ -121,6 +121,18 @@ const selectedIds = ref(new Set())
 const selectedKeys = ref([])
 const batchWmLoading = ref(false)
 const batchWmDone = ref(0)
+const batchWmCancelled = ref(false)
+
+// C10（休整批C）：批量去水印在跑的时候，「取消选择」不能只是清勾选——在途循环要真的停下来
+// （原来按钮只清 selectedIds，循环仍按启动时抓的 ids 数组跑完全部，用户看着像"取消不掉"）。
+function cancelSelection() {
+  if (batchWmLoading.value) {
+    batchWmCancelled.value = true
+    message.info('正在停止批量去水印…')
+  }
+  selectedIds.value.clear()
+  selectedKeys.value = []
+}
 
 async function batchWatermark() {
   const ids = [...selectedIds.value]
@@ -129,10 +141,13 @@ async function batchWatermark() {
   batchWmDone.value = 0
   for (const id of ids) {
     try {
+      // C10（休整批C）：用户在跑的过程中点了「取消选择」→ 立刻停，不再处理剩余图片
+      if (batchWmCancelled.value) break
       const info = (await axios.get('/api/images/' + id)).data
       const result = await axios.post('/api/ai/auto-watermark', { image_url: '/' + info.filepath.replace(/\\/g, '/') })
       // 保存去水印结果到图库
-      const resp = await fetch('http://127.0.0.1:8000' + result.data.image_url)
+      // C1+（休整批C）：原写死 http://127.0.0.1:8000 —— 后端换端口就取回失败（同 F1 前端侧）
+      const resp = await fetch(result.data.image_url)
       const blob = await resp.blob()
       const form = new FormData()
       form.append('file', blob, 'wm_' + Date.now() + '_' + id + '.png')
@@ -141,10 +156,13 @@ async function batchWatermark() {
     } catch { /* 单个失败继续 */ }
     batchWmDone.value++
   }
+  const cancelled = batchWmCancelled.value
+  batchWmCancelled.value = false
   selectedIds.value = new Set()
   selectedKeys.value = []
   batchWmLoading.value = false
-  message.success('批量去水印完成')
+  if (cancelled) message.info(`已取消批量去水印（完成 ${batchWmDone.value} 张）`)
+  else message.success('批量去水印完成')
   await loadImages()
   await loadTags()
 }

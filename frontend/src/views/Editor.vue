@@ -1446,6 +1446,29 @@ const editor = useEditor({
     // 注册快捷键
     registerShortcuts(editor, editorStore)
     
+    /**
+     * C4（休整批C）：点是否真的落在积木的**视觉范围**内（而不是旋转后的外接矩形里）。
+     *
+     * posAtCoords / getBoundingClientRect 用的都是**轴对齐外接矩形（AABB）**——积木转 30° 后
+     * AABB 的四角是"空"的，点在那里视觉上什么都没碰到，却会被算成"点在积木里"而选中它。
+     * 这里把点击点按 transform-origin:center 的逆变换旋回积木本地坐标，再判 0..w / 0..h。
+     * 没旋转（或只有镜像：镜像不改变矩形范围）时直接放行，行为与原来完全一致。
+     */
+    function hitInsideVisual(el, cx, cy) {
+      const tf = readTransform(el)
+      if (!tf || !tf.deg) return true
+      const r = el.getBoundingClientRect()
+      const ox = r.left + r.width / 2
+      const oy = r.top + r.height / 2
+      const rad = (-tf.deg * Math.PI) / 180
+      const dx = cx - ox, dy = cy - oy
+      const lx = dx * Math.cos(rad) - dy * Math.sin(rad)
+      const ly = dx * Math.sin(rad) + dy * Math.cos(rad)
+      const w = el.offsetWidth || r.width   // 逆变换后应与未变换的布局盒比较
+      const h = el.offsetHeight || r.height
+      return Math.abs(lx) <= w / 2 + 1 && Math.abs(ly) <= h / 2 + 1
+    }
+
     // 从坐标找 section（DOM + posAtCoords 双保险）
     function findSectionFromEvent(e) {
       // 方法1：DOM 遍历 — 最内层第一个（所见即所得：点到哪层选哪层）
@@ -1472,7 +1495,12 @@ const editor = useEditor({
           }
           if (bestPos !== null) {
             const dom = editor.view.nodeDOM(bestPos)
-            if (dom) return dom.tagName === 'SECTION' ? dom : dom.closest?.('section')
+            if (dom) {
+              const sec = dom.tagName === 'SECTION' ? dom : dom.closest?.('section')
+              // C4：posAtCoords 认的是 AABB —— 点旋转积木外接矩形的空白角也会命中，
+              // 必须再用逆变换确认"点真的在积木身上"，否则当点空白处理（清选中）。
+              if (sec && hitInsideVisual(sec, e.clientX, e.clientY)) return sec
+            }
           }
         }
       } catch {}

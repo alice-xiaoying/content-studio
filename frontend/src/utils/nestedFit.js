@@ -95,13 +95,25 @@ function hasTransform(box) {
 }
 
 /**
- * 非流式布局豁免（第 21 批 · S2 自由定位）。
+ * 非流式布局豁免（第 21 批 · S2 自由定位；C6 修正判据与渲染同口径）。
  * free 积木的 rect 量到的是**视觉位置**而不是布局占位（它本来就不占流式空间），
  * 拿它参与传导会误判溢出、把邻居乱缩 → 与 hasTransform 同等豁免。
- * ⚠️ 透明度不算（不影响几何）；mode 缺失 = flow = 不豁免。
+ *
+ * ⚠️ C6（休整批C）：豁免判据必须与 `sectionTree.boxToCss()` **同口径**，否则会出现
+ * 「豁免了但实际仍流式」的错位：
+ *   · boxToCss 只在 `normFree()` 通过时发 position:absolute（**x、y 两者都必须有值**）；
+ *     mode='free' 但缺 x/y → 退回流式渲染，元素照样占位、rect 就是布局盒 → **不该豁免**。
+ *   · mode='offset' 压根不发任何 CSS（渲染等同 flow，见 sectionTree 注释），
+ *     它的 rect 就是布局盒 → 同样不该豁免（原来一并豁免 = 这类积木的溢出永不传导）。
+ * · 透明度不影响几何，不参与判定。
  */
 function isNonFlow(box) {
-  return !!(box && box.mode && box.mode !== 'flow')
+  if (!box || !box.mode || box.mode === 'flow') return false
+  if (box.mode !== 'free') return false
+  const f = box.free
+  if (!f || typeof f !== 'object') return false
+  const okNum = (v) => v !== null && v !== undefined && v !== '' && Number.isFinite(Number(v))
+  return okNum(f.x) && okNum(f.y)
 }
 
 function marginsOf(el) {

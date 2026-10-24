@@ -139,3 +139,93 @@ frontend/
 └─ index.html + vite   Vite 构建，产物由后端 8000 托管
 docs/                  文档（本目录）
 ```
+
+---
+
+# 附：路由 / 页面 / API 对照表（2026-10-25 · 第 29 批休整 D4 补）
+
+> **先查表再改代码。** 历史上多次"改错文件"——最典型是把 `AiWorkflow.vue`（推文画布）当成
+> ComfyUI 生图工作台去修。数据来源：`backend/main.py` 的 `include_router`、`frontend/src/router/index.js`、
+> 各页面 `/api/*` 调用点。**改了路由/页面请同步更新本表。**
+
+## A. 后端 router ↔ 前端消费方
+
+| API 前缀 | 后端文件 | 主要消费方（前端） | 备注 |
+|---|---|---|---|
+| `/api/articles` | `routes/article.py` | `Editor.vue`、`Trash.vue`、`TemplateLibrary.vue` | `DELETE /{id}?hard=true` 才是真删（UI 默认软删=进废稿区）；探针清理必须 hard |
+| `/api/folders` | `routes/folder.py` | `Editor.vue` | schema_version=2；递归计数、防成环 |
+| `/api/images` | `routes/image.py` | `Gallery.vue`、`ImageEditor.vue`、`ImageEditModal.vue`、`GalleryPicker.vue`、`WorkbenchPanel.vue` | `filepath` 形如 `uploads/xxx.png`（**无前导斜杠**），显示时补 `/` |
+| `/api/image-editor` | `routes/image_editor.py` | `ImageEditor.vue`、`ImageEditModal.vue` | MiniPaint 桥接 |
+| `/api/tags` | `routes/tag.py` | `Gallery.vue` | |
+| `/api/ai` | `routes/ai.py` + `ai_status.py` | `Editor.vue`、`Gallery.vue`、`AiWorkflow.vue`、`WorkbenchPanel.vue` | 无 Key 时 `/api/ai/call` 优雅拒 |
+| `/api/ai-config` | `routes/ai_config.py` | `Settings.vue` | 冒烟断言 `functions >= 6`（只增不减） |
+| `/api/ai-history` | `routes/ai_history.py` | `Settings.vue` | |
+| `/api/workflows` | `routes/workflows.py` | **`WorkbenchPanel.vue`（工作台·工作流）** | 读 `backend/workflows/<id>/{meta.json,workflow.json}`；`available` 取决于 ComfyUI 在线且 `required_nodes` 齐 |
+| `/api/flows` | `routes/flows.py` | **`WorkbenchPanel.vue`（工作台·流程）** | 读 `backend/flows/<id>/meta.json`；**只有流程有 `entry`（入口图）** |
+| `/api/comfyui` | `routes/comfyui_models.py` | `WorkbenchPanel.vue`（模型枚举）、`Settings.vue` | 外置盘未接 → 列表空 → 前端给人话提示 |
+| `/api/model_paths` | `routes/model_paths.py` | `Settings.vue` | |
+| `/api/templates` | `routes/templates.py` | `TemplateLibrary.vue`、`AiWorkflow.vue` | |
+| `/api/library` | `routes/library.py` | `TemplateLibrary.vue` | |
+| `/api/wechat` | `routes/wechat.py` | `Editor.vue` | 凭证走 `user_settings`（本地混淆落盘） |
+| `/api/scraper` | `routes/scraper.py` | `Scraper.vue` | |
+| `/api/contentcraft` | `routes/contentcraft.py` | `Editor.vue`、`App.vue`（iframe 逃生口） | **SSRF 收口点**：`proxy_image`/`download_one` 都走 `services/safe_url.py` |
+| `/api/sam` | `routes/sam_route.py` | 编辑器抠图 | 插件未装时优雅降级 |
+| `/api/settings` | `routes/settings.py` | `Settings.vue` | |
+| `/api/user_settings` | `routes/user_settings.py` | `Settings.vue`、`App.vue` | 跨机器迁移的持久层之一 |
+| `/api/backup` | `routes/backup.py` | `Settings.vue` | |
+| `/api/version`、`/api/check_update`、`/api/check_comfy_update` | `main.py` + `update_check.py` | `Settings.vue`（📦 更新 tab） | 版本单一来源 `backend/version.py` ↔ `VERSION.txt` |
+
+## B. 前端 10 个路由
+
+| 路径 | 页面 | 菜单 key | 职责 |
+|---|---|---|---|
+| `/` | `Editor.vue` | editor | 积木编辑器（写文章） |
+| `/gallery` | `Gallery.vue` | gallery | 图片库（「去生图」→ `/ai?workflowId=img2img&imageId=X`） |
+| `/ai` | `AiGenerate.vue` | ai | tab1 = `WorkbenchPanel.vue`（ComfyUI 工作流/流程）；tab2 = 快捷工具 |
+| `/ai-workflow` | `AiWorkflow.vue` | ai-workflow | **推文图文画布**（推文制作/模板学习/模板套用），与 ComfyUI 无关 |
+| `/image-editor` | `ImageEditor.vue` | image-editor | 独立图片编辑器 |
+| `/scraper` | `Scraper.vue` | scraper | 图片采集 |
+| `/trash` | `Trash.vue` | trash | 废稿区 |
+| `/templates` | `TemplateLibrary.vue` | templates | 模板库 |
+| `/settings` | `Settings.vue` | settings | 设置（AI/模型/更新/备份/凭证） |
+| `/tools` | **重定向** → `/ai?tab=tools` | — | 解析后 `route.path` 已是 `/ai`，菜单高亮「AI 生成」（这不是 bug） |
+
+**逃生口**（刻意保留的"退出应用内约束"通道）
+- 编辑器「在 ComfyUI 中打开」→ `http://127.0.0.1:8188`（新窗口）。
+- `App.vue`「内容匠」→ iframe 内嵌 `http://localhost:3001`（可"新标签打开"）。
+
+## C. 插件（谁起、谁连、失败长什么样）
+
+| 插件 | 端口 | 启动脚本（`content-studio-v2`） | 拉起方 | 失败表现 |
+|---|---|---|---|---|
+| ComfyUI | 8188 | `plugins/ComfyUI/start-comfyui.bat` | `start.bat` [5/6]（`-WindowStyle Hidden`） | 工作台卡片全「缺节点」；日志 `plugins/ComfyUI/start.log` |
+| ContentCraft（内容匠） | 3001 | `plugins/ContentCraft/start-contentcraft.bat` | 同上 | iframe 空白；日志 `plugins/ContentCraft/start.log` |
+| cowagent（AI 助手） | 9899 | `plugins/cowagent/start-cowagent.bat` | 同上 | 浮动球无反应；日志 `plugins/cowagent/start.log` |
+| SAM（非常驻服务） | — | `plugins/SAM/install-sam.bat` | 用户手动 | 抠图报"插件未安装"；日志 `install-sam.log` |
+
+**隐藏启动两条铁律**（休整批 F 实证）：
+1. 插件 bat **不能裸 `pause`**——`-WindowStyle Hidden` 下是不可见挂起（僵尸 cmd，连日志都没有）。
+   统一写法：`if not defined CS_PLUGIN_NOPAUSE pause`；`start.bat` [5/6] 段设置 `CS_PLUGIN_NOPAUSE=1`。
+2. 插件 bat 的**括号块内**不许裸 `)`、不放中文（`chcp 65001` 下多字节 + 块解析会炸，
+   实测 `. was unexpected at this time.` + exit 255）。
+
+## D. 端口口径（事故高发区）
+
+| 场景 | 端口 | 说明 |
+|---|---|---|
+| 开发调试 / 探针 | **8010** | 探针打 `dist`（改源码必须 `npm run build` + `_sync_dist.py`） |
+| 出货包 | **8000** | `start.bat` 全家桶自洽（后端 8000，前端 dist 由同一 uvicorn 托管） |
+| 后端/前端拼 URL | **不许写死** | 历史事故：`ai_service.py`、`Gallery.vue`、`ImageEditor.vue`、`ImageEditModal.vue`、`AiWorkflow.vue` 均硬编码过 8000/127.0.0.1:8000 → 8010 下取图全失败。**前端一律同源相对路径或 `location.origin`** |
+
+## E. 编辑器核心概念（改积木/框/撤销前必读）
+
+- **积木** = Tiptap 自定义 `section` 节点；`box`（几何/样式）+ `anim`（画板）挂 attrs，
+  **任何改动都不能破坏 `box`/`anim`/HTML 的向后兼容**（老文章必须能打开）。
+- **三模式**：`flow` / `offset`（视觉变换、占位不变）/ `free`（绝对定位、整数 px）。
+  ⚠️ `offset` **不发任何 CSS**（渲染等同 flow）；`free` 只有 `x`、`y` 都有值才真绝对定位——
+  `nestedFit.isNonFlow()` 的豁免判据必须与 `sectionTree.boxToCss()` 同口径（C6 已修正）。
+- **两套框**：实线 `#section-overlay`=变换框（跟积木转）；虚线 `#section-overlay-aabb`=占位框
+  （轴对齐，仅 rotate/flip 时出现）。显隐**必须**走组件级 `hideOverlays()`（两套一起收 + 取消在途 rAF）。
+- **撤销**：自定义快照栈 + Tiptap history 双轨，按"最近操作类型"分流；结构操作 `addToHistory:false`
+  且 `textSteps=0`；任何直接 dispatch/setNodeMarkup 的 store 函数开头都要 `pushUndo()`。
+- **诊断开关**：`?sgdebug=1` → `window.__sgStore` / `window.__sgEditor`。

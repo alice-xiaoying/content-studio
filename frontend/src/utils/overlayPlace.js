@@ -111,9 +111,31 @@ function screenInkRects(el) {
  */
 const inkCache = new WeakMap()
 
+/**
+ * 缓存 key。
+ *
+ * C5（休整批C）：原来只拼 `宽x高:文字长度:媒体数` —— **改 padding / 字号 / 字重 / 行高 / 对齐 /
+ * 字间距都不会让 key 变**，于是墨迹框继续用旧值（用户：改了内边距，蓝框还停在老地方）。
+ * 这里补上 `style` 属性与 className：本项目所有盒模型/字体变化都通过 boxToCss 写内联 style
+ * （面板改 padding、字号、颜色都走它），所以读属性串就够了，代价远低于每次 getComputedStyle。
+ *
+ * ⚠️ 但 `style` 里那几个**纯视觉变换**的声明必须先剥掉（踩过，tightframe N4.2 回归）：
+ * 旋转会把 `transform: rotate(15deg)` 写进 style 属性 → key 变 → 缓存失效 → 只好用旋转后的
+ * client rect 重新量墨迹 —— 而"旋转后 client rect 变大"正是这个缓存存在的理由。
+ * 所以 transform / transform-origin / opacity / filter / transition 一律不参与 key
+ * （它们不改变"墨迹在积木本地坐标里的位置"）。宽高/文字长度/媒体数保留：就地改文字不改 style。
+ */
+const INK_KEY_IGNORE = /(?:^|;)\s*(?:transform-origin|transform|opacity|filter|transition|will-change|z-index)\s*:[^;]*/gi
+
 function inkCacheKey(el) {
-  // 宽高变了 / 文字长度变了 → 墨迹必然变，缓存作废
-  return el.offsetWidth + 'x' + el.offsetHeight + ':' + ((el.textContent || '').length) + ':' + el.querySelectorAll('img,svg,video,canvas').length
+  const style = (el.getAttribute('style') || '').replace(INK_KEY_IGNORE, '')
+  return [
+    el.offsetWidth + 'x' + el.offsetHeight,
+    (el.textContent || '').length,
+    el.querySelectorAll('img,svg,video,canvas').length,
+    style,
+    el.className || '',
+  ].join('|')
 }
 
 /** 无变换时的精确局部墨迹框；返回 {x0,y0,x1,y1} 或 null */

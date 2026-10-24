@@ -970,3 +970,41 @@
     后 `route.path` 已是 `/ai`，高亮正确；C9（.tf-panel 不在白名单）实测两个挂载点都在
     `.rp-right` 内已被覆盖。**照单改代码会引入无意义改动**——先实测复现再动手，销项也要写进
     执行记录（附证据），不然下一轮审查会把同一项再报一遍。
+
+## 2026-10-25 · 第 29 批 C-2 / F-2（命中逆变换 / 墨迹缓存 / 嵌套豁免 / 隐藏启动 bat）实证坑
+    ① **点命中要用 AABB，但"选中"不能用 AABB**：`posAtCoords` / `getBoundingClientRect` 给的都是
+    轴对齐外接矩形。积木转 15° 后四角是空的，点那里视觉上没碰到东西却会被判成"点在积木里"。
+    判据必须把点按 `transform-origin:center` **逆变换**回本地坐标再比 `0..offsetWidth/offsetHeight`。
+    ② **探针验证逆变换要挑对点（三条硬约束）**：① 点必须在 `.ProseMirror` **内部**（AABB 常甩出
+    编辑器框，框外那一点鼠标事件根本不经过编辑器 → 点了等于没点，断言假失败）；② 点必须在积木
+    本地盒**之外**（用逆变换自检）；③ 角度别太大（15° AABB 只外扩 ~30px，30° 就出界）。
+    扫 AABB 四角往里 2..40px，取第一个"在编辑器内 + 在积木外 + `elementFromPoint` 不是积木"的点。
+    ③ **墨迹缓存 key 拼 `style` 属性会毁掉缓存本身**：旋转会把 `transform: rotate()` 写进 style →
+    key 变 → 缓存失效 → 只能用旋转后的 client rect 重量墨迹，而"旋转后 client rect 偏大"正是这个
+    缓存存在的理由（tightframe N4.2 回归实测 96 vs 74）。**拼 style 前必须剥掉纯视觉声明**
+    （transform / transform-origin / opacity / filter / transition / will-change / z-index）。
+    ④ **豁免判据必须与"实际发不发 CSS"同口径**：`nestedFit.isNonFlow()` 原来 `mode !== 'flow'`
+    一刀切，但 `boxToCss` 里 `offset` **一条 CSS 都不发**（渲染等同 flow，照样占位）、`free` 缺
+    `x`/`y` 也会退回流式。错位后果是"豁免了但实际仍流式" → 这类积木的溢出永不传导。
+    ⑤ **批量任务的"取消"要停循环，不是只清勾选**：`取消选择` 原来只清 `selectedIds`，循环仍按启动
+    时抓的 ids 跑完全部 → 用户体感"取消不掉"。加 `cancelled` 标记 + 每轮 break + 诚实提示
+    （"已取消（完成 n 张）"而不是"完成"）。
+    ⑥ **隐藏窗口拉起的 bat 里 `pause` = 僵尸进程**：`Start-Process -WindowStyle Hidden` 下 pause
+    等一个看不见的按键，cmd 永久挂着、日志里连报错都没有。统一 `if not defined CS_PLUGIN_NOPAUSE pause`
+    + 先把错误写进 `start.log`，由 start.bat 在拉起前 `set "CS_PLUGIN_NOPAUSE=1"`（直接双击仍会 pause）。
+    ⑦ **bat 括号块内不能有裸 `)`、也别放中文**：`echo ... (node\node.exe).` 里的 `)` 会提前闭合
+    整个 else 块；`chcp 65001` 下多字节注释在块内也可能炸。实测报 `. was unexpected at this time.`
+    或 `` ` was unexpected at this time. `` + **exit 255**（这次就是"改了错误文案反而把脚本改坏"）。
+    通则：错误处理块里只写 ASCII、括号用全角或干脆不写；改完用临时目录 + 缺依赖的环境真跑一遍
+    （`CS_PLUGIN_NOPAUSE=1` + 25s timeout，判退出码 1 + 日志有行 + 不挂起）。
+    ⑧ **`::` 伪标签在括号块里不可靠**：块内注释一律用 `rem`，不要用 `::`（cmd 当它是 label，
+    块解析会出问题）。
+    ⑨ **包名/冒烟里的硬编码与硬等号**：`ZipName` 写死 `v2.0` 与 `VERSION.txt=2.1.1` 漂移；
+    冒烟 `functions -ne 6` 会让"新增一个功能"直接变成构建失败（改 `-ge` 6）。PS 5.1 的 `Invoke-*`
+    走系统代理，冒烟连 127.0.0.1 会 502 假阴性 → 脚本开头
+    `[System.Net.WebRequest]::DefaultWebProxy = New-Object System.Net.WebProxy`。
+    ⑩ **四镜像要脚本化同步**：`content-studio-v2` 根 / `staging` / `sandbox-fresh` / `output/<版本>`
+    各存一份同名脚本，手工改根必然分叉。改完跑 `python _sync_v2_mirrors.py`（`--check` 只校验），
+    它按 sha256 逐文件报 ok/synced/DIFF。
+    ⑪ **跑 workbench 探针前先起 ComfyUI**：8188 离线时后端把全部工作流标 `available=false`，
+    `pick()` 直接拒选 → 详情面板不开 → 探针必挂 15 项。这是**环境条件不是回归**，别去改代码。
