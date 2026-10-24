@@ -1,0 +1,218 @@
+{
+ "1": {
+  "class_type": "CheckpointLoaderSimple",
+  "inputs": {
+   "ckpt_name": "sd_xl_base_1.0.safetensors"
+  },
+  "_note": "🧩 SDXL base 1.0（fp16 全精度，自带 CLIP 与 VAE）"
+ },
+ "3": {
+  "class_type": "VAELoader",
+  "inputs": {
+   "vae_name": "sdxl_vae.safetensors"
+  },
+  "_note": "🎨 sdxl_vae（也可用 ckpt 自带的 [unet,2]）"
+ },
+ "5": {
+  "class_type": "EmptyLatentImage",
+  "inputs": {
+   "width": 1152,
+   "height": 1536,
+   "batch_size": 1
+  }
+ },
+ "6": {
+  "class_type": "PrimitiveStringMultiline",
+  "inputs": {
+   "value": "简约插画风，造型概括但完整，平涂色块分区明确，线条简练有节奏，色彩明快干净，画面简洁而不空洞"
+  },
+  "_note": "★★★ 换风格只改这个框（和 一键版 一样）"
+ },
+ "7": {
+  "class_type": "PrimitiveStringMultiline",
+  "inputs": {
+   "value": "窗棂上新糊的白纸，一枝红梅花苞，雪地上一串脚印，远处一盏暖黄灯笼，最长夜，暖黄窗光，积雪压松，寒潭薄冰，一枝梅影，冬季氛围，竖构图，主色调 靛青 / 暖黄 / 雪白"
+  },
+  "_note": "画面内容（节气专属）：点缀物 + 背景描述 + 季节 + 主色调"
+ },
+ "8": {
+  "class_type": "PrimitiveStringMultiline",
+  "inputs": {
+   "value": "纯背景图，画面中不含任何文字、不含任何人物与吉祥物，画面须有明确的色彩层次与冷暖对比，禁止纯黑白灰单色，层次丰富、细节充分（枝叶脉络、器物纹理、雪粒与光斑清晰可辨），有明确的视觉焦点与清晰的前中后景纵深，构图避免中心对称与呆板，柔和光晕，画面底部约 15% 保持简洁：不放高对比、密集或细碎的物体，但要有环境色与柔和过渡，不要留成一块空白（该区域留给后期添加学院院标），画面上下都不要留大片空白，天空与远景也要有内容（云霞、飞鸟、远山、枝梢探入画面），主体意象贯穿画面中部、上下都要有内容（画面高度 15%~85% 都有意象：上方天空云霞、中部主体、下部环境色），避免上部空荡，细节铺满整个画幅——四个角落都要有内容，避免大片纯色平涂，色彩饱和度饱满而不刺眼、明暗层次柔和不过曝，整体明亮通透、明暗层次分明、光影对比清晰，背景肌理细腻连贯，避免高频噪点与扭曲破碎的细碎纹理，柔和光晕，"
+  }
+ },
+ "9": {
+  "class_type": "StringConcatenate",
+  "inputs": {
+   "string_a": [
+    "6",
+    0
+   ],
+   "string_b": [
+    "7",
+    0
+   ],
+   "delimiter": "，"
+  }
+ },
+ "10": {
+  "class_type": "StringConcatenate",
+  "inputs": {
+   "string_a": [
+    "9",
+    0
+   ],
+   "string_b": [
+    "8",
+    0
+   ],
+   "delimiter": "，"
+  }
+ },
+ "11": {
+  "class_type": "CLIPTextEncode",
+  "inputs": {
+   "clip": [
+    "1",
+    1
+   ],
+   "text": [
+    "10",
+    0
+   ]
+  }
+ },
+ "12": {
+  "class_type": "CLIPTextEncode",
+  "inputs": {
+   "clip": [
+    "1",
+    1
+   ],
+   "text": "文字, 水印, 签名, 人物, 卡通角色, 吉祥物, 字体, 汉字, logo, 标志, 低清, 模糊, 噪点, 过曝, 底部堆砌物体"
+  }
+ },
+ "13": {
+  "class_type": "KSampler",
+  "inputs": {
+   "model": [
+    "1",
+    0
+   ],
+   "positive": [
+    "11",
+    0
+   ],
+   "negative": [
+    "12",
+    0
+   ],
+   "latent_image": [
+    "5",
+    0
+   ],
+   "seed": 47447417949230,
+   "steps": 30,
+   "cfg": 7.5,
+   "sampler_name": "dpmpp_2m",
+   "scheduler": "karras",
+   "denoise": 1.0
+  },
+  "_note": "🌀 SDXL 采样：真 CFG 7.5 / 30 步 / dpmpp_2m+karras"
+ },
+ "14": {
+  "class_type": "VAEDecode",
+  "inputs": {
+   "samples": [
+    "13",
+    0
+   ],
+   "vae": [
+    "3",
+    0
+   ]
+  }
+ },
+ "15": {
+  "class_type": "LoadImage",
+  "inputs": {
+   "image": "jieqi_bg.png",
+   "upload": "image"
+  },
+  "_note": "自选底图。★把①整块 Ctrl+B 禁用后，节点16 会自动用这张"
+ },
+ "16": {
+  "class_type": "JieqiAutoPick",
+  "inputs": {
+   "mode": "自动（谁在就用谁）",
+   "on_false": [
+    "14",
+    0
+   ],
+   "on_true": [
+    "15",
+    0
+   ]
+  },
+  "_note": "自动二选一：谁在就用谁。禁用①→自动用自选底图；禁用15→自动用生成的"
+ },
+ "17": {
+  "class_type": "SaveImage",
+  "inputs": {
+   "images": [
+    "16",
+    0
+   ],
+   "filename_prefix": "jieqi/L_bg"
+  },
+  "_note": "背景单独存一张，方便复用或先看背景质量"
+ },
+ "18": {
+  "inputs": {
+   "images": [
+    "16",
+    0
+   ],
+   "文件名": "jieqi_bg.png"
+  },
+  "class_type": "JieqiToInput",
+  "_meta": {
+   "title": "🌉 节气自动桥接（写进 input 目录）"
+  }
+ },
+ "_note": "【工作流① · 背景版】只出背景图，不出文字/吉祥物/院标。\n分工：本工作流负责「贵的」那一步（采样），排版交给【工作流② · 排版版】。\n做完以后 18 号「自动桥接」会把背景直接写进 ComfyUI 的 input\\jieqi_bg.png，\n② 那边一点运行拿到的就是这张新背景 —— 全自动，不用敲命令。\n· 不想用生成的图：把 15 号 LoadImage 换成你的图，16 号 JieqiAutoPick 选「自选图」。\n· 只改 6/7/8 三块文字（风格描述/画面内容/固定要求）就能换画面。\n· 步数/采样器在 13 号 KSampler。种子每次不同（control_after_generate=fixed + 手动改）。",
+ "_modules": [
+  {
+   "title": "【图片】① 背景生成 —— 只改 6/7/8 三块文字就能换画面",
+   "nodes": [
+    "1",
+    "2",
+    "3",
+    "4",
+    "5",
+    "6",
+    "7",
+    "8",
+    "9",
+    "10",
+    "11",
+    "12",
+    "13",
+    "14"
+   ],
+   "color": "#3B6D8A",
+   "cols": 2
+  },
+  {
+   "title": "【图片】② 选底图 + 存盘 + 自动交接 —— 18 号把背景写进 input\\jieqi_bg.png，② 一点运行就是新背景",
+   "nodes": [
+    "15",
+    "16",
+    "17",
+    "18"
+   ],
+   "color": "#8A6D3B",
+   "cols": 2
+  }
+ ]
+}

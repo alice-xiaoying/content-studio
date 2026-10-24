@@ -1,0 +1,32 @@
+{
+ "name": "高清放大（4x）",
+ "category": "处理",
+ "desc": "传统超分模型放大 4 倍。可选 4x-UltraSharp / NMKD-Superscale / RealESRGAN。",
+ "required_nodes": [
+  "UpscaleModelLoader",
+  "ImageUpscaleWithModel"
+ ],
+ "outputs": [
+  {
+   "node": "4"
+  }
+ ],
+ "params": [
+  {
+   "key": "image",
+   "label": "图片",
+   "type": "image",
+   "node": "1",
+   "input": "image",
+   "required": true
+  },
+  {
+   "key": "model",
+   "label": "放大模型",
+   "type": "enum:upscale_models",
+   "node": "2",
+   "input": "model_name",
+   "default": "4x-UltraSharp.pth"
+  }
+ ]
+}

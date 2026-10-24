@@ -763,3 +763,22 @@
    ② ComfyUI 对 extra_model_paths 是**启动时扫描**，盘中途接回要重启 ComfyUI 才刷新
    列表（launcher.bat comfy 前先 stop 清残留）。通则：**依赖外置介质的资源，
    报错必须把"介质可能在外面"这个原因说出口**，否则用户只会以为程序坏了。
+
+## 2026-10-24 · P6-1 工作流引擎实证坑（第 23 批，真机 9/9 条流出图 + 隔离 35/0）
+
+72. **给 ComfyUI 写 API 工作流 JSON 的四连坑**：
+    ① **自定义节点的 optional widget 缺失=节点内 KeyError**，不是走默认值。
+    BiRefNetRMBG 不传 `mask_blur/background/...` 时报 `Error in image processing:
+    'mask_blur'` → 官方 core 节点会补默认，**自定义节点很多直接 `params["x"]` 取值**。
+    手写 API JSON 时把该节点 required+optional 的 widget 全显式写进 inputs。
+    ② **bnb-nf4 量化 safetensors 内置版吃不下**：flux1-dev-bnb-nf4 走 UNETLoader
+    报 `DefaultCPUAllocator: not enough memory: 79164837199872 bytes`（装 bitsandbytes
+    +重启都没用，0.39.2 内核没有 nf4 反量化路径）。本机 8GB 的正解是
+    **Flux.2 Klein Q4 GGUF（UnetLoaderGGUF，ComfyUI-GGUF 已内置）**——换流而不是硬救。
+    ③ **/object_info/{逗号列表} 只要有一个名字不存在就整体返回 {}**（不是跳过缺的）。
+    别拿它判断"某节点在不在"，用全量 /object_info 或单节点查询。
+    ④ 节气节点包字体下拉的中文名来自 **fonts.json**（label map），只拷 .ttf 不拷
+    json → 选项变成 `MaShanZheng-Regular · MaShanZheng-Regular.ttf`，工作流里烘焙的
+    `马善政毛笔楷书 · ...` 值立刻校验失败。装节点包要连**素材元数据文件**一起装。
+    另：ComfyUI 执行报错时 history 里 outputs 为空但 status.status_str=error——
+    轮询器必须读 execution_error 消息，否则任务永远卡 running（引擎已修）。

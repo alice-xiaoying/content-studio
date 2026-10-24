@@ -1,0 +1,57 @@
+{
+ "name": "无字底图 · Qwen-Image 2.1（地图/插画）",
+ "category": "生成",
+ "desc": "Qwen-Image 2.1 int8（8GB 友好）。默认提示词产「插画风地形无字底图」，改提示词可出别的主题。配 E:\\旅游地图工作流 的 PIL 标注链使用；也可直接当高质量文生图用。",
+ "required_nodes": [
+  "TextEncodeQwenImage21",
+  "LoraLoaderModelOnly",
+  "UNETLoader"
+ ],
+ "outputs": [
+  {
+   "node": "9"
+  }
+ ],
+ "max_wait": 900,
+ "params": [
+  {
+   "key": "prompt",
+   "label": "提示词",
+   "type": "textarea",
+   "node": "6",
+   "input": "prompt",
+   "required": true
+  },
+  {
+   "key": "negative",
+   "label": "负向提示词",
+   "type": "textarea",
+   "node": "6",
+   "input": "negative_prompt"
+  },
+  {
+   "key": "size",
+   "label": "尺寸",
+   "type": "size",
+   "node": "13",
+   "default": "1536x1536"
+  },
+  {
+   "key": "steps",
+   "label": "步数",
+   "type": "int",
+   "node": "3",
+   "input": "steps",
+   "default": 30,
+   "min": 4,
+   "max": 60
+  },
+  {
+   "key": "seed",
+   "label": "种子",
+   "type": "seed",
+   "node": "3",
+   "input": "seed"
+  }
+ ]
+}

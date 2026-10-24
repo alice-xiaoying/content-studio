@@ -1,0 +1,150 @@
+{
+ "name": "节气海报 ② · 排版版（秒出）",
+ "category": "节气海报",
+ "desc": "拿 ① 的背景（或 input/jieqi_bg.png 现状）贴吉祥物+大字+诗句+院标，2~6 秒/张，可反复调。四项下拉=8 选 1 分支。",
+ "required_nodes": [
+  "JieqiPick",
+  "JieqiPlanCompose",
+  "JieqiLayoutPlan",
+  "JieqiToneMatch"
+ ],
+ "outputs": [
+  {
+   "node": "65"
+  }
+ ],
+ "max_wait": 300,
+ "params": [
+  {
+   "key": "jieqi",
+   "label": "节气",
+   "type": "string",
+   "node": "49",
+   "input": "value",
+   "required": true,
+   "default": "冬至"
+  },
+  {
+   "key": "date",
+   "label": "日期",
+   "type": "string",
+   "node": "50",
+   "input": "value",
+   "default": "12 / 21"
+  },
+  {
+   "key": "lunar",
+   "label": "农历",
+   "type": "string",
+   "node": "51",
+   "input": "value",
+   "default": "农历十一月初二"
+  },
+  {
+   "key": "poem",
+   "label": "诗句",
+   "type": "textarea",
+   "node": "52",
+   "input": "value",
+   "default": "天时人事日相催，冬至阳生春又来。"
+  },
+  {
+   "key": "title_tpl",
+   "label": "标题版式",
+   "type": "enum",
+   "node": "30",
+   "input": "选择",
+   "options": [
+    "选项1",
+    "选项2",
+    "选项3",
+    "选项4",
+    "选项5",
+    "选项6",
+    "选项7",
+    "选项8"
+   ],
+   "default": "选项1"
+  },
+  {
+   "key": "date_tpl",
+   "label": "日期版式",
+   "type": "enum",
+   "node": "39",
+   "input": "选择",
+   "options": [
+    "选项1",
+    "选项2",
+    "选项3",
+    "选项4",
+    "选项5",
+    "选项6",
+    "选项7",
+    "选项8"
+   ],
+   "default": "选项1"
+  },
+  {
+   "key": "poem_tpl",
+   "label": "诗句版式",
+   "type": "enum",
+   "node": "48",
+   "input": "选择",
+   "options": [
+    "选项1",
+    "选项2",
+    "选项3",
+    "选项4",
+    "选项5",
+    "选项6",
+    "选项7",
+    "选项8"
+   ],
+   "default": "选项1"
+  },
+  {
+   "key": "mascot1",
+   "label": "吉祥物 1",
+   "type": "enum",
+   "node": "18",
+   "input": "选择",
+   "options": [
+    "选项1",
+    "选项2",
+    "选项3",
+    "选项4",
+    "选项5",
+    "选项6",
+    "选项7",
+    "选项8"
+   ],
+   "default": "选项1"
+  },
+  {
+   "key": "mascot2",
+   "label": "吉祥物 2",
+   "type": "enum",
+   "node": "19",
+   "input": "选择",
+   "options": [
+    "选项1",
+    "选项2",
+    "选项3",
+    "选项4",
+    "选项5",
+    "选项6",
+    "选项7",
+    "选项8"
+   ],
+   "default": "选项1"
+  },
+  {
+   "key": "bg",
+   "label": "背景图（默认=input 里 ① 刚出的）",
+   "type": "image",
+   "node": "1",
+   "input": "image",
+   "default": "jieqi_bg.png"
+  }
+ ]
+}

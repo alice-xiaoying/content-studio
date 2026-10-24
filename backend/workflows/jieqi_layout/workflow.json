@@ -1,0 +1,860 @@
+{
+ "1": {
+  "class_type": "LoadImage",
+  "inputs": {
+   "image": "jieqi_bg.png",
+   "upload": "image"
+  }
+ },
+ "2": {
+  "class_type": "LoadImage",
+  "inputs": {
+   "image": "jieqi_mascot_1.png",
+   "upload": "image"
+  }
+ },
+ "3": {
+  "class_type": "LoadImage",
+  "inputs": {
+   "image": "jieqi_mascot_2.png",
+   "upload": "image"
+  }
+ },
+ "4": {
+  "class_type": "LoadImage",
+  "inputs": {
+   "image": "jieqi_mascot_3.png",
+   "upload": "image"
+  }
+ },
+ "5": {
+  "class_type": "LoadImage",
+  "inputs": {
+   "image": "jieqi_mascot_4.png",
+   "upload": "image"
+  }
+ },
+ "6": {
+  "class_type": "LoadImage",
+  "inputs": {
+   "image": "jieqi_mascot_5.png",
+   "upload": "image"
+  }
+ },
+ "7": {
+  "class_type": "LoadImage",
+  "inputs": {
+   "image": "jieqi_mascot_6.png",
+   "upload": "image"
+  }
+ },
+ "8": {
+  "class_type": "LoadImage",
+  "inputs": {
+   "image": "jieqi_mascot_7.png",
+   "upload": "image"
+  }
+ },
+ "9": {
+  "class_type": "LoadImage",
+  "inputs": {
+   "image": "jieqi_mascot_8.png",
+   "upload": "image"
+  }
+ },
+ "10": {
+  "class_type": "InvertMask",
+  "inputs": {
+   "mask": [
+    "2",
+    1
+   ]
+  }
+ },
+ "11": {
+  "class_type": "InvertMask",
+  "inputs": {
+   "mask": [
+    "3",
+    1
+   ]
+  }
+ },
+ "12": {
+  "class_type": "InvertMask",
+  "inputs": {
+   "mask": [
+    "4",
+    1
+   ]
+  }
+ },
+ "13": {
+  "class_type": "InvertMask",
+  "inputs": {
+   "mask": [
+    "5",
+    1
+   ]
+  }
+ },
+ "14": {
+  "class_type": "InvertMask",
+  "inputs": {
+   "mask": [
+    "6",
+    1
+   ]
+  }
+ },
+ "15": {
+  "class_type": "InvertMask",
+  "inputs": {
+   "mask": [
+    "7",
+    1
+   ]
+  }
+ },
+ "16": {
+  "class_type": "InvertMask",
+  "inputs": {
+   "mask": [
+    "8",
+    1
+   ]
+  }
+ },
+ "17": {
+  "class_type": "InvertMask",
+  "inputs": {
+   "mask": [
+    "9",
+    1
+   ]
+  }
+ },
+ "18": {
+  "class_type": "JieqiPick",
+  "inputs": {
+   "选择": "选项1",
+   "选项1": [
+    "2",
+    0
+   ],
+   "选项2": [
+    "3",
+    0
+   ],
+   "选项3": [
+    "4",
+    0
+   ],
+   "选项4": [
+    "5",
+    0
+   ],
+   "选项5": [
+    "6",
+    0
+   ],
+   "选项6": [
+    "7",
+    0
+   ],
+   "选项7": [
+    "8",
+    0
+   ],
+   "选项8": [
+    "9",
+    0
+   ]
+  }
+ },
+ "19": {
+  "class_type": "JieqiPick",
+  "inputs": {
+   "选择": "选项1",
+   "选项1": [
+    "10",
+    0
+   ],
+   "选项2": [
+    "11",
+    0
+   ],
+   "选项3": [
+    "12",
+    0
+   ],
+   "选项4": [
+    "13",
+    0
+   ],
+   "选项5": [
+    "14",
+    0
+   ],
+   "选项6": [
+    "15",
+    0
+   ],
+   "选项7": [
+    "16",
+    0
+   ],
+   "选项8": [
+    "17",
+    0
+   ]
+  }
+ },
+ "20": {
+  "class_type": "ImageScale",
+  "inputs": {
+   "image": [
+    "18",
+    0
+   ],
+   "upscale_method": "lanczos",
+   "width": 378,
+   "height": 461,
+   "crop": "disabled"
+  }
+ },
+ "21": {
+  "class_type": "ImageCompositeMasked",
+  "inputs": {
+   "destination": [
+    "1",
+    0
+   ],
+   "source": [
+    "20",
+    0
+   ],
+   "x": 35,
+   "y": 800,
+   "resize_source": false,
+   "mask": [
+    "19",
+    0
+   ]
+  }
+ },
+ "22": {
+  "class_type": "PrimitiveStringMultiline",
+  "inputs": {
+   "value": "{节气} | 特大 | 居中 | 毛笔 | 白字金渐变 | 占宽70%"
+  }
+ },
+ "23": {
+  "class_type": "PrimitiveStringMultiline",
+  "inputs": {
+   "value": "{节气} | 大字 | 中上 | 毛笔 | 白字金渐变"
+  }
+ },
+ "24": {
+  "class_type": "PrimitiveStringMultiline",
+  "inputs": {
+   "value": "{节气} | 大字 | 左上 | 毛笔 | 墨绿"
+  }
+ },
+ "25": {
+  "class_type": "PrimitiveStringMultiline",
+  "inputs": {
+   "value": "{节气} | 大字 | 右中 | 毛笔 | 白字金渐变"
+  }
+ },
+ "26": {
+  "class_type": "PrimitiveStringMultiline",
+  "inputs": {
+   "value": "{节气} | 特大 | 中下 | 毛笔 | 白字金渐变 | 占宽72%"
+  }
+ },
+ "27": {
+  "class_type": "PrimitiveStringMultiline",
+  "inputs": {
+   "value": "{节气} | 大字 | 下中 | 毛笔 | 米白 | 距底220"
+  }
+ },
+ "28": {
+  "class_type": "PrimitiveStringMultiline",
+  "inputs": {
+   "value": "{节气} | 特大 | 居中 | 行书 | 金 | 占宽68%"
+  }
+ },
+ "29": {
+  "class_type": "PrimitiveStringMultiline",
+  "inputs": {
+   "value": "{节气} | 大字 | 右上 | 毛笔 | 白字金渐变"
+  }
+ },
+ "30": {
+  "class_type": "JieqiPick",
+  "inputs": {
+   "选择": "选项1",
+   "选项1": [
+    "22",
+    0
+   ],
+   "选项2": [
+    "23",
+    0
+   ],
+   "选项3": [
+    "24",
+    0
+   ],
+   "选项4": [
+    "25",
+    0
+   ],
+   "选项5": [
+    "26",
+    0
+   ],
+   "选项6": [
+    "27",
+    0
+   ],
+   "选项7": [
+    "28",
+    0
+   ],
+   "选项8": [
+    "29",
+    0
+   ]
+  }
+ },
+ "31": {
+  "class_type": "PrimitiveStringMultiline",
+  "inputs": {
+   "value": "{日期} | 小字 | 左上 | 黄油\n{农历} | 小字 | 右上 | 楷体"
+  }
+ },
+ "32": {
+  "class_type": "PrimitiveStringMultiline",
+  "inputs": {
+   "value": "{日期} | 小字 | 右下 | 黄油\n{农历} | 小字 | 左下 | 楷体"
+  }
+ },
+ "33": {
+  "class_type": "PrimitiveStringMultiline",
+  "inputs": {
+   "value": "{日期} | 小字 | 左下 | 黄油 | 距底60\n{农历} | 小字 | 右下 | 楷体 | 距底60"
+  }
+ },
+ "34": {
+  "class_type": "PrimitiveStringMultiline",
+  "inputs": {
+   "value": "{日期} | 小字 | 右上 | 黄油\n{农历} | 小字 | 左上 | 楷体"
+  }
+ },
+ "35": {
+  "class_type": "PrimitiveStringMultiline",
+  "inputs": {
+   "value": "{日期} | 小字 | 左上 | 黑体\n{农历} | 小字 | 左下 | 黑体"
+  }
+ },
+ "36": {
+  "class_type": "PrimitiveStringMultiline",
+  "inputs": {
+   "value": "{日期} | 小字 | 右下 | 楷体\n{农历} | 小字 | 右上 | 楷体"
+  }
+ },
+ "37": {
+  "class_type": "PrimitiveStringMultiline",
+  "inputs": {
+   "value": "{日期} | 小字 | 左中 | 黄油\n{农历} | 小字 | 左下 | 楷体 | 距底60"
+  }
+ },
+ "38": {
+  "class_type": "PrimitiveStringMultiline",
+  "inputs": {
+   "value": "{日期} | 小字 | 右上 | 黄油 | 距底60\n{农历} | 小字 | 左中 | 楷体"
+  }
+ },
+ "39": {
+  "class_type": "JieqiPick",
+  "inputs": {
+   "选择": "选项1",
+   "选项1": [
+    "31",
+    0
+   ],
+   "选项2": [
+    "32",
+    0
+   ],
+   "选项3": [
+    "33",
+    0
+   ],
+   "选项4": [
+    "34",
+    0
+   ],
+   "选项5": [
+    "35",
+    0
+   ],
+   "选项6": [
+    "36",
+    0
+   ],
+   "选项7": [
+    "37",
+    0
+   ],
+   "选项8": [
+    "38",
+    0
+   ]
+  }
+ },
+ "40": {
+  "class_type": "PrimitiveStringMultiline",
+  "inputs": {
+   "value": "{诗句} | 中字 | 右下 | 竖排 | 楷体"
+  }
+ },
+ "41": {
+  "class_type": "PrimitiveStringMultiline",
+  "inputs": {
+   "value": "{诗句} | 中字 | 左中 | 竖排 | 楷体"
+  }
+ },
+ "42": {
+  "class_type": "PrimitiveStringMultiline",
+  "inputs": {
+   "value": "{诗句} | 中字 | 下中 | 横排 | 楷体"
+  }
+ },
+ "43": {
+  "class_type": "PrimitiveStringMultiline",
+  "inputs": {
+   "value": "{诗句} | 中字 | 右中 | 竖排 | 楷体"
+  }
+ },
+ "44": {
+  "class_type": "PrimitiveStringMultiline",
+  "inputs": {
+   "value": "{诗句} | 小字 | 左下 | 横排 | 黑体"
+  }
+ },
+ "45": {
+  "class_type": "PrimitiveStringMultiline",
+  "inputs": {
+   "value": "{诗句} | 小字 | 下中 | 横排 | 宋体"
+  }
+ },
+ "46": {
+  "class_type": "PrimitiveStringMultiline",
+  "inputs": {
+   "value": "{诗句} | 中字 | 左中 | 竖排 | 行书"
+  }
+ },
+ "47": {
+  "class_type": "PrimitiveStringMultiline",
+  "inputs": {
+   "value": "{诗句} | 中字 | 右上 | 竖排 | 楷体"
+  }
+ },
+ "48": {
+  "class_type": "JieqiPick",
+  "inputs": {
+   "选择": "选项1",
+   "选项1": [
+    "40",
+    0
+   ],
+   "选项2": [
+    "41",
+    0
+   ],
+   "选项3": [
+    "42",
+    0
+   ],
+   "选项4": [
+    "43",
+    0
+   ],
+   "选项5": [
+    "44",
+    0
+   ],
+   "选项6": [
+    "45",
+    0
+   ],
+   "选项7": [
+    "46",
+    0
+   ],
+   "选项8": [
+    "47",
+    0
+   ]
+  }
+ },
+ "49": {
+  "class_type": "PrimitiveStringMultiline",
+  "inputs": {
+   "value": "冬至"
+  }
+ },
+ "50": {
+  "class_type": "PrimitiveStringMultiline",
+  "inputs": {
+   "value": "12 / 21"
+  }
+ },
+ "51": {
+  "class_type": "PrimitiveStringMultiline",
+  "inputs": {
+   "value": "农历十一月初二"
+  }
+ },
+ "52": {
+  "class_type": "PrimitiveStringMultiline",
+  "inputs": {
+   "value": "天时人事日相催，冬至阳生春又来。"
+  }
+ },
+ "53": {
+  "class_type": "JieqiPlanCompose",
+  "inputs": {
+   "节气模板": [
+    "30",
+    0
+   ],
+   "日期模板": [
+    "39",
+    0
+   ],
+   "诗句模板": [
+    "48",
+    0
+   ],
+   "节气": [
+    "49",
+    0
+   ],
+   "日期": [
+    "50",
+    0
+   ],
+   "农历": [
+    "51",
+    0
+   ],
+   "诗句": [
+    "52",
+    0
+   ]
+  }
+ },
+ "54": {
+  "class_type": "PreviewAny",
+  "inputs": {
+   "source": [
+    "53",
+    1
+   ]
+  }
+ },
+ "55": {
+  "class_type": "JieqiLayoutPlan",
+  "inputs": {
+   "background": [
+    "21",
+    0
+   ],
+   "plan": [
+    "53",
+    0
+   ],
+   "canvas_width": 1152,
+   "canvas_height": 1536,
+   "默认字体": "马善政毛笔楷书 · MaShanZheng-Regular.ttf",
+   "默认字色": "#FFFFFF",
+   "自动断句": true,
+   "底部预留": 0.15,
+   "微调1": "",
+   "微调2": "",
+   "微调3": "",
+   "微调4": "",
+   "智能避让": "避文字和主体",
+   "紧排": "自动（短标题紧排）"
+  }
+ },
+ "56": {
+  "class_type": "PreviewAny",
+  "inputs": {
+   "source": [
+    "55",
+    4
+   ]
+  }
+ },
+ "57": {
+  "class_type": "ImageCompositeMasked",
+  "inputs": {
+   "destination": [
+    "21",
+    0
+   ],
+   "source": [
+    "55",
+    0
+   ],
+   "mask": [
+    "55",
+    1
+   ],
+   "x": 0,
+   "y": 0,
+   "resize_source": false
+  }
+ },
+ "58": {
+  "class_type": "PreviewImage",
+  "inputs": {
+   "images": [
+    "57",
+    0
+   ]
+  }
+ },
+ "59": {
+  "class_type": "LoadImage",
+  "inputs": {
+   "image": "yuanbiao_lockup_blue.png",
+   "upload": "image"
+  }
+ },
+ "60": {
+  "class_type": "ImageScale",
+  "inputs": {
+   "image": [
+    "59",
+    0
+   ],
+   "upscale_method": "lanczos",
+   "width": 529,
+   "height": 110,
+   "crop": "disabled"
+  }
+ },
+ "61": {
+  "class_type": "InvertMask",
+  "inputs": {
+   "mask": [
+    "59",
+    1
+   ]
+  }
+ },
+ "62": {
+  "class_type": "ImageCompositeMasked",
+  "inputs": {
+   "destination": [
+    "57",
+    0
+   ],
+   "source": [
+    "60",
+    0
+   ],
+   "x": 312,
+   "y": 1348,
+   "resize_source": false,
+   "mask": [
+    "61",
+    0
+   ]
+  }
+ },
+ "63": {
+  "class_type": "JieqiToneMatch",
+  "inputs": {
+   "image": [
+    "62",
+    0
+   ],
+   "模式": "自动对齐参考带",
+   "强度": 1.0,
+   "目标均值": 145.0,
+   "目标标准差": 42.0,
+   "目标饱和": 115.0
+  }
+ },
+ "64": {
+  "class_type": "PreviewImage",
+  "inputs": {
+   "images": [
+    "63",
+    0
+   ]
+  }
+ },
+ "65": {
+  "class_type": "SaveImage",
+  "inputs": {
+   "images": [
+    "63",
+    0
+   ],
+   "filename_prefix": "jieqi/P_poster"
+  }
+ },
+ "_note": "【工作流② · 排版版】起点是 LoadImage(jieqi_bg.png) —— 这名字是固定的，\n【工作流①】的 🌉自动桥接 节点会把刚做好的背景直接覆盖写进去。\n★ 用法：4 个文字框填这一期的字 → 3 个下拉各选一套版式\n        → 2 个吉祥物下拉拨到同一个序号 → 点运行。\n★ 三块文字是独立的：节气版式 / 日期版式 / 诗句版式 各选各的（8×8×8=512 种组合）。\n  换节气只改「节气」那一个文字框，24 套版式模板一个字都不用动。\n★ 加排版模板：不用连线，改那些多行文本框里的字即可（格式：占位符 | 大小 | 锚点 | 字体…）。\n★ 占位符：{节气} {日期} {农历} {诗句}；某行用到的占位符没填数据，整行会被丢掉。\n★ 文字不清晰/发糊时先看 JieqiLayoutPlan 的「紧排」「微调」是不是被动了。\n★ 小象的**位置模板**还没做（用户还在定方案），现在只有一个固定的落点。",
+ "_modules": [
+  {
+   "title": "【图片】★ 起点 —— 背景图 jieqi_bg.png（由【工作流①】的 🌉自动桥接 自动覆盖，不用手动选）",
+   "nodes": [
+    "1"
+   ],
+   "color": "#4A7C59",
+   "cols": 1
+  },
+  {
+   "title": "【图片】吉祥物 8 选 1 —— ⚠下面**两个**下拉要拨到同一个序号（上一个选图、下一个选遮罩）",
+   "nodes": [
+    "2",
+    "3",
+    "4",
+    "5",
+    "6",
+    "7",
+    "8",
+    "9",
+    "10",
+    "11",
+    "12",
+    "13",
+    "14",
+    "15",
+    "16",
+    "17",
+    "18",
+    "19"
+   ],
+   "color": "#8A6D3B",
+   "cols": 4
+  },
+  {
+   "title": "【图片】吉祥物合成 —— 尺寸/落点在这里改（大小位置自由）",
+   "nodes": [
+    "20",
+    "21"
+   ],
+   "color": "#8A6D3B",
+   "cols": 2
+  },
+  {
+   "title": "【文字】① 节气版式 8 选 1 —— 只写版式，文字走下面的「节气」框",
+   "nodes": [
+    "22",
+    "23",
+    "24",
+    "25",
+    "26",
+    "27",
+    "28",
+    "29",
+    "30"
+   ],
+   "color": "#7A4A8A",
+   "cols": 2
+  },
+  {
+   "title": "【文字】② 日期+农历版式 8 选 1 —— 占位符 {日期} / {农历}",
+   "nodes": [
+    "31",
+    "32",
+    "33",
+    "34",
+    "35",
+    "36",
+    "37",
+    "38",
+    "39"
+   ],
+   "color": "#7A4A8A",
+   "cols": 2
+  },
+  {
+   "title": "【文字】③ 诗句版式 8 选 1 —— 横竖排/靠左靠右都在这",
+   "nodes": [
+    "40",
+    "41",
+    "42",
+    "43",
+    "44",
+    "45",
+    "46",
+    "47",
+    "48"
+   ],
+   "color": "#7A4A8A",
+   "cols": 2
+  },
+  {
+   "title": "【文字】★ 这一期的文字 —— 换节气只改这 4 个框，24 套版式一个字都不用动",
+   "nodes": [
+    "49",
+    "50",
+    "51",
+    "52"
+   ],
+   "color": "#B5651D",
+   "cols": 4
+  },
+  {
+   "title": "【文字】🎧 拼装（三块版式 + 四段文字 → 一个方案）+ 解析报告",
+   "nodes": [
+    "53",
+    "54"
+   ],
+   "color": "#7A4A8A",
+   "cols": 2
+  },
+  {
+   "title": "【文字】排版 —— 画布尺寸/默认字体字色/避让/微调都在这",
+   "nodes": [
+    "55"
+   ],
+   "color": "#8A6D3B",
+   "cols": 1
+  },
+  {
+   "title": "【文字】★ 排版解析报告 —— 运行完点开，能看到每一层最终落在哪",
+   "nodes": [
+    "56"
+   ],
+   "color": "#7A4A8A",
+   "cols": 1
+  },
+  {
+   "title": "【图片】文字合成 + 院标（固定底部居中）+ 色调校准 + 存盘",
+   "nodes": [
+    "57",
+    "58",
+    "59",
+    "60",
+    "61",
+    "62",
+    "63",
+    "64",
+    "65"
+   ],
+   "color": "#3B6D8A",
+   "cols": 3
+  }
+ ]
+}

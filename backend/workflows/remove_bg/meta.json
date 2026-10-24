@@ -1,0 +1,46 @@
+{
+ "name": "去背景（透明底 PNG）",
+ "category": "处理",
+ "desc": "BiRefNet 抠图，输出透明底 PNG，可直接用于海报合成。",
+ "required_nodes": [
+  "BiRefNetRMBG"
+ ],
+ "outputs": [
+  {
+   "node": "3"
+  }
+ ],
+ "params": [
+  {
+   "key": "image",
+   "label": "图片",
+   "type": "image",
+   "node": "1",
+   "input": "image",
+   "required": true
+  },
+  {
+   "key": "model",
+   "label": "抠图模型",
+   "type": "enum",
+   "node": "2",
+   "input": "model",
+   "options": [
+    "BiRefNet-general",
+    "BiRefNet-portrait",
+    "BiRefNet-matting",
+    "BiRefNet-HR",
+    "BiRefNet_dynamic"
+   ],
+   "default": "BiRefNet-general"
+  },
+  {
+   "key": "sensitivity",
+   "label": "灵敏度",
+   "type": "float",
+   "node": "2",
+   "input": "sensitivity",
+   "default": 1.0
+  }
+ ]
+}

@@ -1,0 +1,72 @@
+{
+ "name": "节气海报 ① · 背景版",
+ "category": "节气海报",
+ "desc": "三段提示词拼成 SDXL 背景图（约 3~4 分钟）。产物自动进图库；同时桥接为 ② 的输入（写进 ComfyUI input/jieqi_bg.png）。想调排版再跑 ②。",
+ "required_nodes": [
+  "JieqiAutoPick",
+  "JieqiToInput",
+  "StringConcatenate",
+  "PrimitiveStringMultiline"
+ ],
+ "outputs": [
+  {
+   "node": "17"
+  }
+ ],
+ "max_wait": 900,
+ "params": [
+  {
+   "key": "style",
+   "label": "风格段",
+   "type": "textarea",
+   "node": "6",
+   "input": "value"
+  },
+  {
+   "key": "scene",
+   "label": "意象段（具体物件+颜色）",
+   "type": "textarea",
+   "node": "7",
+   "input": "value",
+   "required": true
+  },
+  {
+   "key": "layout",
+   "label": "构图约束段",
+   "type": "textarea",
+   "node": "8",
+   "input": "value"
+  },
+  {
+   "key": "negative",
+   "label": "负向词",
+   "type": "textarea",
+   "node": "12",
+   "input": "text"
+  },
+  {
+   "key": "size",
+   "label": "尺寸",
+   "type": "size",
+   "node": "5",
+   "default": "1152x1536"
+  },
+  {
+   "key": "steps",
+   "label": "步数",
+   "type": "int",
+   "node": "13",
+   "input": "steps",
+   "default": 30,
+   "min": 10,
+   "max": 60
+  },
+  {
+   "key": "seed",
+   "label": "种子",
+   "type": "seed",
+   "node": "13",
+   "input": "seed"
+  }
+ ]
+}

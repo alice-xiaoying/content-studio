@@ -1,0 +1,31 @@
+{
+ "name": "修水印 / 局部消除（涂抹遮罩）",
+ "category": "处理",
+ "desc": "LAMA 修复：给「图片」和「遮罩」（要抹掉的区域，白色=要抹）。应用内涂鸦面板即产此遮罩。",
+ "required_nodes": [
+  "SimpleWatermarkRemover"
+ ],
+ "outputs": [
+  {
+   "node": "4"
+  }
+ ],
+ "params": [
+  {
+   "key": "image",
+   "label": "图片",
+   "type": "image",
+   "node": "1",
+   "input": "image",
+   "required": true
+  },
+  {
+   "key": "mask",
+   "label": "遮罩（白=抹掉）",
+   "type": "mask",
+   "node": "2",
+   "input": "image",
+   "required": true
+  }
+ ]
+}
