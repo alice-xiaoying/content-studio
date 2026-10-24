@@ -17,7 +17,7 @@ from fastapi import APIRouter, HTTPException, Response
 from pydantic import BaseModel
 
 from services.image_service import ImageService
-from services.safe_url import UnsafeURLError, safe_basename, safe_get
+from services.safe_url import UnsafeURLError, safe_basename, safe_get, is_wechat_url
 
 router = APIRouter(prefix="/api/contentcraft", tags=["contentcraft"])
 
@@ -178,11 +178,9 @@ async def import_article(req: ImportRequest):
     title = None
     content = None
     background = ""
-    try:
-        host = (urlparse(url).hostname or "").lower()
-    except Exception:
-        host = ""
-    if host == "mp.weixin.qq.com" or host.endswith(".mp.weixin.qq.com"):
+    # 会审补（2026-10-25）：判断收口到 services.safe_url.is_wechat_url —— 全仓唯一实现，
+    # 避免"contentcraft 精确 / library 子串"这种分叉（子串会让 mp.weixin.qq.com.evil.com 命中）。
+    if is_wechat_url(url):
         try:
             title, content, background = await fetch_wechat_raw(url)
         except Exception:

@@ -44,7 +44,15 @@ export function registerShortcuts(editor, store) {
           editor.chain().focus().redo().run()
           store.addTextStep()
           via = 'tiptap'
-        } else store.redo()
+        } else if (!store.redo() && editor.can().redo()) {
+          // 会审补（2026-10-25）：store 栈里没有可重做帧时（典型：撤完文字步 → 做了个积木操作
+          // → pushUndo 清了 redoStack），Tiptap 里其实还有可重做的文字步。回退一次，
+          // 否则 B7 仍然只修了一半（那种时序下 Ctrl+Shift+Z 依旧"按了没反应"）。
+          store.pauseTextCounting()
+          editor.chain().focus().redo().run()
+          store.addTextStep()
+          via = 'tiptap(fallback)'
+        }
       } else {
         if (useTiptap && editor.can().undo()) {
           store.pauseTextCounting()

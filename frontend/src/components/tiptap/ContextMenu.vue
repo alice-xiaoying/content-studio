@@ -138,6 +138,7 @@
 import { ref, reactive, computed, onMounted, onBeforeUnmount } from 'vue'
 import { useEditorStore } from '../../stores/editor'
 import { collectSectionTree, getByPath, removeImgBySrc, serializeSectionData } from './sectionTree.js'
+import { isPointInsideVisual } from '../../utils/overlayPlace.js'
 import { log } from '../../utils/opLog.js'
 import { isEditingInsideBlock, inlineExec } from '../../utils/inlineEdit.js'
 
@@ -274,7 +275,9 @@ function findBlockFromEvent(event) {
           const dom = ed.view.nodeDOM(resolved.before(d))
           if (dom) {
             const sec = dom.tagName === 'SECTION' ? dom : dom.closest?.('section')
-            if (sec) {
+            // C4（会审补 2026-10-25）：右键也要过逆变换 —— posAtCoords 认的是 AABB，
+            // 旋转积木外接矩形的空白角不该弹出它的菜单（左键已修，右键原先漏了）。
+            if (sec && isPointInsideVisual(sec, event.clientX, event.clientY)) {
               const path = blockPathFromEl(sec)
               return path ? { el: sec, path } : null
             }

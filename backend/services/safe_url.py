@@ -37,10 +37,26 @@ _BLOCKED_NETS = tuple(ipaddress.ip_network(n) for n in (
     "198.18.0.0/15",    # 基准测试
     "224.0.0.0/4",      # 组播
     "240.0.0.0/4",      # 保留
+    "::/128",           # 未指定
     "::1/128",          # 回环
     "fc00::/7",         # ULA
     "fe80::/10",        # 链路本地
+    "::ffff:0:0/96",    # IPv4-mapped（见 _ip_is_blocked 的递归，双保险）
+    "64:ff9b::/96",     # NAT64：64:ff9b::7f00:1 == 127.0.0.1
 ))
+
+# 微信文章域名（导入链路共用一套判断，避免"一处精确一处子串"的分叉）
+WECHAT_HOST = "mp.weixin.qq.com"
+
+
+def is_wechat_url(url: str) -> bool:
+    """hostname 精确匹配（含子域）。**不要**用 `"mp.weixin.qq.com" in url` 子串判断——
+    `http://mp.weixin.qq.com.evil.com/` 会命中，等于让后端直连攻击者主机。"""
+    try:
+        host = (urlparse(url or "").hostname or "").lower()
+    except Exception:
+        return False
+    return host == WECHAT_HOST or host.endswith("." + WECHAT_HOST)
 
 MAX_REDIRECTS = 3
 _TIMEOUT = 20
@@ -55,7 +71,15 @@ def _ip_is_blocked(ip_text: str) -> bool:
         ip = ipaddress.ip_address(ip_text)
     except ValueError:
         return True  # 解析不出的地址按拒绝处理
+    # IPv4-mapped IPv6（::ffff:127.0.0.1）必须拆出来按 v4 规则判：
+    #   `ip in IPv4Network` 对 v6 恒 False，而 v6 的 is_loopback/is_private 对映射地址
+    #   在部分 Python 版本上不成立 → 会漏（实测 8010 端口上的 [::ffff:127.0.0.1] 被判安全）。
+    # 注：Windows 默认 IPV6_V6ONLY=1 时连不出去，但 Linux/容器默认双栈能打到 v4 回环，必须修。
+    if isinstance(ip, ipaddress.IPv6Address) and ip.ipv4_mapped is not None:
+        return _ip_is_blocked(str(ip.ipv4_mapped))
     if ip.is_link_local or ip.is_unspecified or ip.is_multicast or ip.is_reserved:
+        return True
+    if ip.is_loopback or ip.is_private:
         return True
     return any(ip in net for net in _BLOCKED_NETS)
 

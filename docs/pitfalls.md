@@ -876,10 +876,13 @@
     ⑤ **start-comfyui.bat 曾是构建链单点**：只散落 output/sandbox-fresh/staging 三镜像，
     $LITE 与 v2 根都没有，build_dist.ps1 也没拷它——staging 被清重建即丢。已收编为
     v2/plugins/ComfyUI/start-comfyui.bat 受控源 + build_dist.ps1 接线 Copy-Item。
-    ⑥ **ContentCraft 的 node_modules 素材源在主仓「压缩包以及模板」目录**
-    （build_dist.ps1 里指向该目录内 wechat-article-editor-main 的 node_modules），
-    cowagent .venv 来自 D:\cowagent-dist——「清理第三方参考目录」前必须先收编这些素材，
-    否则分发包无法重建。**清理任何目录前先 grep build_dist.ps1 的素材源清单。**
+    ⑥ **ContentCraft 的 node_modules 曾是主仓「压缩包以及模板」里的第三方素材**
+    （build_dist.ps1 指向该目录内 wechat-article-editor-main 的 node_modules）；cowagent .venv
+    来自 D:\cowagent-dist——「清理第三方参考目录」前必须先收编这些素材，否则分发包无法重建。
+    **清理任何目录前先 grep build_dist.ps1 的素材源清单。**
+    ✅ 已收编（2026-10-25）：node_modules 39,375 文件/652MB 已拷进 `v2\plugins\ContentCraft\`，
+    build_dist.ps1 改指仓内副本并在缺失时 `throw`；主仓那份解压树已移出备份区。
+    通则：**打包素材必须在构建仓内**，不允许指回主仓的 gitignore 参考目录。
     ⑦ **update.ps1 的远程下载走系统代理是合理的，别乱加禁代理**：禁代理只加给
     「打本机服务」的 curl（健康检查/冒烟）；远程 URL（更新源）加旁路会连不上。
     ⑧ **OpenClaw CLI 派活前先查 auth cooldown**：`openclaw models auth list` 看到
@@ -1008,3 +1011,58 @@
     它按 sha256 逐文件报 ok/synced/DIFF。
     ⑪ **跑 workbench 探针前先起 ComfyUI**：8188 离线时后端把全部工作流标 `available=false`，
     `pick()` 直接拒选 → 详情面板不开 → 探针必挂 15 项。这是**环境条件不是回归**，别去改代码。
+
+## 2026-10-25 · 第 29 批「三方会审」发现的坑（都真踩了，最该记住的一批）
+    ① **"收口"要按攻击面扫同类入口，不是按本次改动扫**：A 批把 `proxy_image`/`download_one`
+    收了，但 `/api/images/fetch-url`（粘贴 HTML 自动抓每个 `<img src>`，而且**把内容回读**给用户）
+    和 `/api/library/import`（还留着 `"mp.weixin.qq.com" in url` 子串）两条同级入口原封不动。
+    通法：安全修复后 grep `httpx`/`requests.`/`urlopen`/`follow_redirects` 全仓，逐个判定。
+    ② **改函数签名必须 grep 全部调用点**：`download_one(sem, client, url)` → `(sem, url)` 时漏了
+    `library.py`，多传一个位置参 → `TypeError` 被外层 `except: pass` 吞掉 → 循环第一张图就中止、
+    `local_map` 全空 → **整篇导入一张图都不本地化，且没有任何日志**。改签名后必须
+    `grep -rn "函数名(" ` 全仓过一遍，并检查 except 是否吞掉了真异常。
+    ③ **IP 校验的经典漏点：IPv4-mapped IPv6 与 NAT64**：`ip in IPv4Network` 对 IPv6 恒 False，
+    而 `::ffff:127.0.0.1` 在 v6 的 `is_loopback/is_private` 上也不一定成立 → 被判"安全"。
+    Windows 因 `IPV6_V6ONLY=1` 偶然挡住，Linux/容器默认双栈就能打到 v4 回环。
+    修法：`ip.ipv4_mapped` 拆出来**递归**按 v4 判，并补 `::ffff:0:0/96`、`64:ff9b::/96` 网段。
+    ④ **`noUndo` 只表示"不压自定义栈"，不等于"这是文字操作"**：`updateBlockByPath` 的 noUndo 分支
+    直接 dispatch → `isStructural()` 为 false → 事务进 Tiptap history 且被记成文字步 →
+    画板连续同步十几帧后直接关闭，Ctrl+Z 一帧一帧撤中间态（B8 号称根除的现象换了个栈继续存在）。
+    noUndo 分支同样要 `beginStructural() + textSteps=0`。
+    ⑤ **换文章只 `resetCoalesce()` 不够，要清撤销双栈**：自定义栈是闭包变量、跨文章存活 →
+    "打开 A 改两下 → 打开 B → Ctrl+Z" 把 **A 的整页 HTML 灌回 B**（再保存就覆盖）。
+    切/建/清文章必须 `clearHistory()`（清两栈 + 计数归零 + 最近操作打成积木操作）。
+    ⑥ **`@input` 连发的面板压帧必须带 coalesceKey**：ColorPanel 的颜色/滑杆每次 input 触发一次
+    `updateActiveSectionStyle`，不带 key 时一次拖动压 30-100 帧 → UNDO_LIMIT=50 把之前的真实
+    编辑点全 `shift` 掉（"改个颜色把撤销历史清空了"）。修完"撤不掉"要顺手想想"是不是压太多"。
+    ⑦ **store 方法定义了没导出 = 4 处死守卫**：`if (store.markBlockOp) store.markBlockOp()` 这种
+    "可选守卫"在漏导出时静默跳过（拖拽/传导后的撤销路由全歪）。**自己模块里定义的 API 不要用
+    可选守卫**，直接调；导出清单要跟定义逐条对照。
+    ⑧ **`build_dist.ps1` 往不存在的目录 Copy-Item 会 DirectoryNotFoundException 直接中断**
+    （`$ErrorActionPreference='Stop'`）：构建仓的 ComfyUI 程序体没有 `models/`，
+    必须先 `New-Item -ItemType Directory -Force` 再拷模型。
+    ⑨ **清理仓库会打断"绝对路径引用"**：E 批移走 `压缩包以及模板/` 后，`launcher.bat` 的
+    `CRAFT_DIR` 仍指那里 → 默认启动链里 ContentCraft 静默缺席（只打一行 WARN）。
+    清理前必须 `grep -rn "被删目录名"` 全仓（含 .bat/.ps1/.json/文档），清理后对每个启动器
+    走一遍"路径存在性"核对表。
+    ⑩ **静态断言只比字符串会漏语义问题**：`_check_b_batch.py` 全部 `in src` 判定，B2/B4 全 PASS
+    但上面 ④⑤⑥⑦ 四条都是"代码在、语义不成立"。补行为断言（改了之后 `textStepCount()` 不变、
+    切文章后 `undoDepth()===0`、方法真的被 export）比多写十条字符串断言有用。
+    ⑪ **镜像同步清单要覆盖所有"必须一致"的文件**：只纳管 8 个脚本时，`plugins/*/plugin.json`、
+    `package.json`、`next.config.js`、`model_download_guide.md` 分叉了也不会报。把清单扩到
+    15 项 + 单独 `ADVISORY`（打包时会脱敏重写的 config.json 只报告不同步）。
+    ⑫ **"弹窗要把框藏起来"这类清单必须结构化成唯一入口**：`anyModalOpen` 逐个人肉枚举 ref，
+    结果漏了「文章背景」「链接导入」两个 n-modal（第三轮会审才抓到）。而且真正的放行点在
+    `updateOverlay()` —— 它**绕过 rAF 同步 placeOverlay**（内部整段写 `display:block`），
+    只在 rAF 侧守门等于没守。**显隐唯一出口要写成代码结构（placeOverlay 前置守卫），不是注释里的口号。**
+    ⑬ **缓存 key 要"白名单几何属性"，不是"黑名单剥视觉属性"**：C5 第一版把整串 style 拼进 key，
+    拖动时 `sg-dragging` 类 + free 的 `left/top` 都会让 key 变 → 缓存失效 → 永久退到"旋转后 rect
+    变大"的近似值（跟它要修的症状同型）。改成**只保留几何相关声明**（width/height/padding/font/
+    line-height/letter-spacing/text-align…）+ 过滤临时状态类，才既不过期也不抖动。
+    ⑭ **`readTransform()` 只认本仓写的 `rotate(Ndeg)`/`scale(a,b)`**：真实数据里有
+    `rotateZ(90deg)`、`rotateY(180deg)`、`translate3d` → 这些积木被判"无旋转"，命中判定与紧贴框
+    全按 AABB 算。想覆盖所有写法就用 `new DOMMatrixReadOnly(getComputedStyle(el).transform)`
+    反解角度（computed 一定是矩阵）；但**别顺手替换 readTransform**（它还决定蓝框朝向/镜像，
+    换解析方式会连带改动历史文章的框渲染，属另一批）。
+    ⑮ **同一段命中逻辑别写两份**：`hitInsideVisual` 埋在 `onMounted` 闭包里，右键菜单就只能各写一份
+    → C4 只修了左键。凡是"坐标 → 命中了哪块"的判定，必须提到 utils 里导出、多处共用。

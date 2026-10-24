@@ -52,9 +52,60 @@ export function readTransform(el) {
 }
 
 /**
- * 这块积木"能不能贴墨迹"—— 只有纯文字 / 纯图片才贴。
+ * 读出积木**实际生效**的旋转角度（度，逆时针为正）。
  *
- * 判据（任一成立就**不**贴，退回块框）：
+ * 会审补（2026-10-25）：`readTransform()` 只认本仓 `boxToCss` 生成的 `rotate(Ndeg)`/`scale(a,b)`，
+ * 而真实数据里存在 `rotateZ(90deg)`（article 2 的 `data-sg-path="0.3.0"`）与
+ * `rotateY(180deg)`/`translate3d` 等形态 —— 那些积木 `readTransform()` 返回 null，
+ * 于是命中判定/紧贴框都还按 AABB 算。这里用浏览器算好的 matrix（computed transform 一定是
+ * 矩阵形式，任何写法都会被归一）反解角度，覆盖所有 rotate 写法。
+ *
+ * ⚠️ 只给"命中判定"用；**不要**拿去替换 `readTransform`（后者还决定蓝框朝向与镜像，
+ * 改成矩阵解析会连带改变历史文章的框渲染，属另一批的范围）。
+ * @returns {number} 角度（度）；无旋转 / 拿不到矩阵时返回 0
+ */
+export function readRotationDeg(el) {
+  if (!el || typeof window === 'undefined') return 0
+  try {
+    const t = window.getComputedStyle(el).transform
+    if (!t || t === 'none') return 0
+    if (typeof DOMMatrixReadOnly === 'function') {
+      const m = new DOMMatrixReadOnly(t)
+      const deg = Math.atan2(m.b, m.a) * 180 / Math.PI
+      return Number.isFinite(deg) ? deg : 0
+    }
+  } catch { /* 落到正则兜底 */ }
+  const tf = readTransform(el)
+  return tf && tf.deg ? tf.deg : 0
+}
+
+/**
+ * 点是否落在积木的**视觉范围**内（而不是旋转后的外接矩形 AABB 里）。
+ *
+ * 背景：`posAtCoords` / `getBoundingClientRect` 都按轴对齐外接矩形算 —— 积木转 15° 后
+ * AABB 四角是空的，点在那里视觉上什么都没碰到，却会被判成"点在积木里"而选中它。
+ * 这里把点按 `transform-origin:center` 的逆变换旋回积木本地坐标，再判 `0..w / 0..h`。
+ * 镜像（scale ±1）关于中心把矩形映到自身 → 不影响判定，无需额外处理。
+ * 没旋转时直接放行（行为与原来完全一致）。
+ */
+export function isPointInsideVisual(el, cx, cy) {
+  const deg = readRotationDeg(el)
+  if (!deg) return true
+  const r = el.getBoundingClientRect()
+  const ox = r.left + r.width / 2
+  const oy = r.top + r.height / 2
+  const rad = (-deg * Math.PI) / 180
+  const dx = cx - ox
+  const dy = cy - oy
+  const lx = dx * Math.cos(rad) - dy * Math.sin(rad)
+  const ly = dx * Math.sin(rad) + dy * Math.cos(rad)
+  const w = el.offsetWidth || r.width   // 逆变换后应与未变换的布局盒比较
+  const h = el.offsetHeight || r.height
+  return Math.abs(lx) <= w / 2 + 1 && Math.abs(ly) <= h / 2 + 1
+}
+
+/**
+ * 这块积木"能不能贴墨迹"—— 只有纯文字 / 纯图片才贴。
  *  · 有底色 / 边框 / 阴影 / min-height → 它有视觉体积，墨迹会骗人（卡片只框住里面的字）
  *  · 内含子 section → 它是布局容器，墨迹是子块的并集，框它没意义
  *  · 既没文字也没图片 → 没有墨迹可言
@@ -116,25 +167,31 @@ const inkCache = new WeakMap()
  *
  * C5（休整批C）：原来只拼 `宽x高:文字长度:媒体数` —— **改 padding / 字号 / 字重 / 行高 / 对齐 /
  * 字间距都不会让 key 变**，于是墨迹框继续用旧值（用户：改了内边距，蓝框还停在老地方）。
- * 这里补上 `style` 属性与 className：本项目所有盒模型/字体变化都通过 boxToCss 写内联 style
- * （面板改 padding、字号、颜色都走它），所以读属性串就够了，代价远低于每次 getComputedStyle。
  *
- * ⚠️ 但 `style` 里那几个**纯视觉变换**的声明必须先剥掉（踩过，tightframe N4.2 回归）：
- * 旋转会把 `transform: rotate(15deg)` 写进 style 属性 → key 变 → 缓存失效 → 只好用旋转后的
- * client rect 重新量墨迹 —— 而"旋转后 client rect 变大"正是这个缓存存在的理由。
- * 所以 transform / transform-origin / opacity / filter / transition 一律不参与 key
- * （它们不改变"墨迹在积木本地坐标里的位置"）。宽高/文字长度/媒体数保留：就地改文字不改 style。
+ * 会审补（2026-10-25）：第一版把**整串 style + 整串 className** 拼进去，结果 key 过度敏感——
+ * 缓存**只在无 transform 时写入**，所以任何一次 key 不匹配都会永久退到"旋转后 client rect
+ * 变大"的近似值（正是这个缓存要避免的）。两类噪声：
+ *   ① `sg-dragging` / `sg-block-selected` / `sg-block-editing`（选中、开始拖动、进编辑就加）；
+ *   ② `style` 里的 `left/top`（free 积木、拖手柄预览值会直接写进 style）。
+ * 所以：style 只保留**几何相关**的白名单声明，className 过滤掉临时状态类。
  */
-const INK_KEY_IGNORE = /(?:^|;)\s*(?:transform-origin|transform|opacity|filter|transition|will-change|z-index)\s*:[^;]*/gi
+const INK_KEY_KEEP = /^(width|height|min-width|max-width|min-height|max-height|box-sizing|padding|font|line-height|letter-spacing|word-spacing|text-align|text-indent|white-space|direction|writing-mode|aspect-ratio)/i
+const INK_CLASS_TRANSIENT = /(^|\s)(sg-dragging|sg-block-selected|sg-block-editing)(?=\s|$)/g
 
 function inkCacheKey(el) {
-  const style = (el.getAttribute('style') || '').replace(INK_KEY_IGNORE, '')
+  const style = (el.getAttribute('style') || '')
+    .split(';')
+    .map((d) => d.trim())
+    .filter(Boolean)
+    .filter((d) => INK_KEY_KEEP.test(d.split(':')[0].trim()))
+    .join(';')
+  const cls = String(el.className || '').replace(INK_CLASS_TRANSIENT, ' ').replace(/\s+/g, ' ').trim()
   return [
     el.offsetWidth + 'x' + el.offsetHeight,
     (el.textContent || '').length,
     el.querySelectorAll('img,svg,video,canvas').length,
     style,
-    el.className || '',
+    cls,
   ].join('|')
 }
 

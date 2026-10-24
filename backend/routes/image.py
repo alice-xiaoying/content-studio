@@ -15,6 +15,8 @@ from services.ai_service import AiService
 from pydantic import BaseModel
 import httpx
 
+from services.safe_url import safe_get, UnsafeURLError
+
 router = APIRouter(prefix="/api/images", tags=["图片"])
 
 
@@ -24,17 +26,23 @@ class FetchUrlRequest(BaseModel):
 
 @router.post("/fetch-url")
 async def fetch_url_image(req: FetchUrlRequest, db: Session = Depends(get_db)):
-    """下载外链图片到本地（解决粘贴 HTML 时防盗链外链不显示）"""
+    """下载外链图片到本地（解决粘贴 HTML 时防盗链外链不显示）
+
+    ⚠️ 安全（第29批会审补）：这条是 **和 /api/contentcraft/proxy-image 同级的 SSRF 入口**，
+    而且更危险——它把内容**回读**给用户。原来只查 http(s) 前缀 + `follow_redirects=True`
+    直连，恶意文章里的 `<img src="http://127.0.0.1:8188/view?...">` 会被抓成本地图片；
+    非图片时返回 `非图片响应: <content-type>` 又是个服务指纹 oracle。
+    现在统一走 `safe_get()`（预检 + 每跳复检 + 禁 https→http 降级）。
+    """
     url = (req.url or "").strip()
     if not url.startswith("http://") and not url.startswith("https://"):
         raise HTTPException(400, "仅支持 http(s) 外链")
     try:
-        async with httpx.AsyncClient(timeout=30, follow_redirects=True) as client:
-            resp = await client.get(url, headers={
-                "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Chrome/120.0 Safari/537.36",
-                "Referer": "https://mp.weixin.qq.com/",
-            })
-            resp.raise_for_status()
+        resp = await safe_get(url, headers={
+            "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Chrome/120.0 Safari/537.36",
+            "Referer": "https://mp.weixin.qq.com/",
+        })
+        resp.raise_for_status()
         content = resp.content
         ct = resp.headers.get("content-type", "")
         if not ct.startswith("image/"):
@@ -55,6 +63,8 @@ async def fetch_url_image(req: FetchUrlRequest, db: Session = Depends(get_db)):
         return {"id": img.id, "url": f"/uploads/{info['filename']}", "width": info["width"], "height": info["height"]}
     except HTTPException:
         raise
+    except UnsafeURLError as e:
+        raise HTTPException(400, f"该图片地址不允许抓取：{e}")
     except Exception as e:
         raise HTTPException(502, f"下载外链图片失败: {e}")
 

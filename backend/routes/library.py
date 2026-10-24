@@ -11,11 +11,15 @@ from pydantic import BaseModel
 
 from routes.contentcraft import fetch_wechat_raw, download_one, normalize_img_url, WX_UA, UA, REFERER, EXT_MAP
 from services.image_service import ImageService
+from services.safe_url import is_wechat_url
 
 import asyncio
 import html
+import logging
 import httpx
 import urllib.parse
+
+logger = logging.getLogger(__name__)
 
 router = APIRouter(prefix="/api/library", tags=["library"])
 
@@ -423,8 +427,10 @@ async def library_import(req: LibraryImportRequest):
         raise HTTPException(400, "链接无效，请输入 http(s) 开头的公众号文章链接")
 
     # 1) 抓取（复用 contentcraft 逻辑）
+    # 第29批会审补：这里原来还是 `"mp.weixin.qq.com" in url` 子串判断（contentcraft 侧已改精确，
+    # 这处漏了）→ `http://mp.weixin.qq.com.127.0.0.1.nip.io:8188/` 能命中并让后端直连内网。
     title, content, background = None, None, ""
-    if "mp.weixin.qq.com" in url:
+    if is_wechat_url(url):
         try:
             title, content, background = await fetch_wechat_raw(url)
         except Exception:
@@ -441,19 +447,21 @@ async def library_import(req: LibraryImportRequest):
         sem = asyncio.Semaphore(5)
         local_map = {}
         try:
-            async with httpx.AsyncClient(timeout=30, follow_redirects=True) as client:
-                for raw in unique:
-                    norm = normalize_img_url(html.unescape(raw))
-                    if not norm:
-                        continue
-                    local = await download_one(sem, client, norm)
-                    if local:
-                        local_map[raw] = local
-                    else:
-                        # 下载失败 → 走图片代理（后端转取，防微信防盗链 403 → 显示"此图来自微信"）
-                        local_map[raw] = f"/api/contentcraft/proxy-image?url={urllib.parse.quote(norm, safe='')}"
-        except Exception:
-            pass
+            # 第29批会审补：download_one 在 A 批已改为内部自建 safe_get client（签名只剩
+            # (sem, url)）。这里多传一个 client 会 TypeError，且被外层 except 吞掉 →
+            # 循环第一张图就中止、local_map 全空 → 图片一张都不落地且无任何日志。
+            for raw in unique:
+                norm = normalize_img_url(html.unescape(raw))
+                if not norm:
+                    continue
+                local = await download_one(sem, norm)
+                if local:
+                    local_map[raw] = local
+                else:
+                    # 下载失败 → 走图片代理（后端转取，防微信防盗链 403 → 显示"此图来自微信"）
+                    local_map[raw] = f"/api/contentcraft/proxy-image?url={urllib.parse.quote(norm, safe='')}"
+        except Exception as e:
+            logger.warning("library 导入：图片本地化中断：%s", e)
 
         def rebuild_img(m):
             tag = m.group(0)

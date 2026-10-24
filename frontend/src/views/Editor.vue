@@ -539,7 +539,7 @@ import ScratchStudio from '../components/ScratchStudio.vue'
 import ContextToolbar from '../components/tiptap/ContextToolbar.vue'
 import { startDrag } from '../utils/dragEngine.js'
 import { clampNested } from '../utils/nestedFit.js'
-import { placeOverlay, placeAabb, readTransform, toLocalDelta, frameSize, isBareContent } from '../utils/overlayPlace.js'
+import { placeOverlay, placeAabb, readTransform, toLocalDelta, frameSize, isBareContent, isPointInsideVisual } from '../utils/overlayPlace.js'
 import PptStudio from '../components/PptStudio.vue'
 import LayersPanel from '../components/LayersPanel.vue'
 import GalleryPicker from '../components/GalleryPicker.vue'
@@ -1446,28 +1446,9 @@ const editor = useEditor({
     // 注册快捷键
     registerShortcuts(editor, editorStore)
     
-    /**
-     * C4（休整批C）：点是否真的落在积木的**视觉范围**内（而不是旋转后的外接矩形里）。
-     *
-     * posAtCoords / getBoundingClientRect 用的都是**轴对齐外接矩形（AABB）**——积木转 30° 后
-     * AABB 的四角是"空"的，点在那里视觉上什么都没碰到，却会被算成"点在积木里"而选中它。
-     * 这里把点击点按 transform-origin:center 的逆变换旋回积木本地坐标，再判 0..w / 0..h。
-     * 没旋转（或只有镜像：镜像不改变矩形范围）时直接放行，行为与原来完全一致。
-     */
-    function hitInsideVisual(el, cx, cy) {
-      const tf = readTransform(el)
-      if (!tf || !tf.deg) return true
-      const r = el.getBoundingClientRect()
-      const ox = r.left + r.width / 2
-      const oy = r.top + r.height / 2
-      const rad = (-tf.deg * Math.PI) / 180
-      const dx = cx - ox, dy = cy - oy
-      const lx = dx * Math.cos(rad) - dy * Math.sin(rad)
-      const ly = dx * Math.sin(rad) + dy * Math.cos(rad)
-      const w = el.offsetWidth || r.width   // 逆变换后应与未变换的布局盒比较
-      const h = el.offsetHeight || r.height
-      return Math.abs(lx) <= w / 2 + 1 && Math.abs(ly) <= h / 2 + 1
-    }
+    // C4（休整批C）：命中判定用公共实现 isPointInsideVisual（overlayPlace.js）——
+    // 左键（这里）与右键菜单（ContextMenu.vue）共用同一份逆变换，避免"左边修了右边漏"。
+    // 会审补（2026-10-25）：改成矩阵反解角度（readRotationDeg），覆盖 rotateZ/rotateY 等真实数据形态。
 
     // 从坐标找 section（DOM + posAtCoords 双保险）
     function findSectionFromEvent(e) {
@@ -1499,7 +1480,7 @@ const editor = useEditor({
               const sec = dom.tagName === 'SECTION' ? dom : dom.closest?.('section')
               // C4：posAtCoords 认的是 AABB —— 点旋转积木外接矩形的空白角也会命中，
               // 必须再用逆变换确认"点真的在积木身上"，否则当点空白处理（清选中）。
-              if (sec && hitInsideVisual(sec, e.clientX, e.clientY)) return sec
+              if (sec && isPointInsideVisual(sec, e.clientX, e.clientY)) return sec
             }
           }
         }
@@ -1650,6 +1631,9 @@ const editor = useEditor({
     }, 200)
     
     function updateOverlay(sectionEl) {
+      // 会审补（2026-10-25）：这条是**绕过 rAF 的同步显示路径**（定时器与选中时直接调），
+      // 只在 rAF 侧守门不够 —— 弹窗打开期间它会照旧 placeOverlay（内部整段写 display:block）。
+      if (anyModalOpen.value) { hideOverlays(); return }
       if (!sectionEl) { hideOverlays(); return }
       const rect = sectionEl.getBoundingClientRect()
       if (rect.width === 0 || rect.height === 0) return
@@ -1789,9 +1773,11 @@ function setHtml(html) {
   if (editor.value) {
     editor.value.commands.setContent(html || '')
     // B5（休整批B，DSH P1-3）：切换/新建/清空文章后清合并窗口——
-    // 否则跨文章的首写可能并入上一篇的合并帧（key 拼 path 后 root 兜底仍会碰撞），
-    // 表现为在新文章里 Ctrl+Z 撤出上一篇的内容。
-    editorStore.resetCoalesce()
+    // 否则跨文章的首写可能并入上一篇的合并帧（key 拼 path 后 root 兜底仍会碰撞）。
+    // 会审补（2026-10-25）：只清合并窗口**不够** —— 自定义撤销栈跨文章存活，
+    // "打开 A 改两下 → 打开 B → Ctrl+Z" 会把 A 的整页 HTML 灌回 B（再保存即覆盖）。
+    // clearHistory 一并清双栈 + 文字步计数，并把最近操作打成积木操作。
+    editorStore.clearHistory()
   }
 }
 
@@ -2264,7 +2250,8 @@ const imageEditPath = ref(null)
 // 那圈虚线占位框会留在弹窗上面（z-index 9995 一样盖住弹窗）。统一走 hideOverlays（两套框 + 取消在途 rAF）。
 // 注意：必须声明在所有弹窗 ref 之后（watch 创建时立即求值，前置引用会 TDZ 崩溃 → 整页空白）
 const anyModalOpen = computed(() =>
-  showAiWrite.value || showPreview.value || showCoverPicker.value || showWechatModal.value || imageEditVisible.value)
+  showAiWrite.value || showPreview.value || showCoverPicker.value || showWechatModal.value ||
+  imageEditVisible.value || showBgPicker.value || showLinkImport.value)
 watch(anyModalOpen, (open) => {
   if (open) hideOverlays()
 })

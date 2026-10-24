@@ -18,7 +18,7 @@
 | `_e2e_hunt_dragfit.mjs` | 拖手柄后的收敛 | 14/0 |
 | `_e2e_undo_probe.mjs` | 插 N 撤 N 精确匹配 + 撤空后安全停止 | 通过 |
 | `_e2e_undo4.mjs` | Delete 删积木 → Ctrl+Z 恢复 | 通过（**硬编码 5173**，需 sed 副本指 8010） |
-| `_e2e_c23_overlay_modal.mjs` | 两套框在弹窗打开/滚动/定时器下保持隐藏，关弹窗恢复 | 13/0 |
+| `_e2e_c23_overlay_modal.mjs` | 两套框在弹窗打开/滚动/定时器下保持隐藏，关弹窗恢复 | 20/0（含两个曾经漏掉的弹窗） |
 | `_e2e_c4_rotated_hit.mjs` | 旋转积木 AABB 空白角不误选（逆变换命中） | 8/0 |
 | `_e2e_folders.mjs` | 文件夹 CRUD/移动/防成环 | 20/0 |
 | `_e2e_fab_drag.mjs` | AI 浮球可拖动 | 18/0 |

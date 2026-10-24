@@ -79,6 +79,26 @@ export const useEditorStore = defineStore('editor', () => {
   function addTextStep() { textSteps++; countPaused = false }
 
   /**
+   * 清空撤销双栈 + 文字步计数（切文章 / 新建 / 清空时调用）。
+   *
+   * 会审补（2026-10-25）：B5 只在 setHtml 里 resetCoalesce —— 自定义栈是闭包变量、**跨文章存活**。
+   * 于是"打开 A 改两下 → 打开 B → Ctrl+Z"会把 **A 的整页 HTML 灌回 B**（再保存就覆盖 B），
+   * 正是 B5 注释里说要杜绝却没堵上的洞。这里把两个栈清空、计数归零，并把"最近操作"
+   * 打成积木操作 —— 切换后的第一下 Ctrl+Z 落到（空）自定义栈上安全返回 false，
+   * 不会再去 Tiptap history 里翻上一篇的旧步。
+   */
+  function clearHistory() {
+    undoStack.value = []
+    redoStack.value = []
+    resetCoalesce()
+    textSteps = 0
+    restoring = false
+    countPaused = false
+    lastBlockOpAt = Date.now()
+    lastTextOpAt = 0
+  }
+
+  /**
    * 文档发生变化时调用（Editor.vue 的 transaction 监听）。
    * 只有在"非结构、非撤销自身"时才算一次真·文字步 → 记进 textSteps。
    */
@@ -303,11 +323,15 @@ export const useEditorStore = defineStore('editor', () => {
    * 也无 beginStructural、未清 textSteps → ① 改底色/边框颜色 Ctrl+Z 撤不掉；
    * ② 该事务进 Tiptap history 而 textSteps 未清零 → 撤销路由错乱（"撤了个寂寞"）。
    * pushUndo() 内部自带压帧 + beginStructural + textSteps 清零，一处全覆盖。
+   *
+   * 会审补（2026-10-25）：**必须带 coalesceKey**。ColorPanel 的颜色/滑杆是 `@input` 连续触发，
+   * 不带 key 时每次 input 都压一帧（一次拖动 30-100 帧）→ UNDO_LIMIT=50 立刻把之前真实编辑
+   * 的撤销点全 shift 掉（"改个颜色把历史清空了"）。key 固定，1s 窗口内合并成一次拖动。
    */
   function updateActiveSectionStyle(cssString) {
     const ed = editor.value
     if (!ed) return false
-    pushUndo()
+    pushUndo({ coalesceKey: 'section-style' })
 
     const path = activeSectionPath.value
     if (path && path.length) {
@@ -719,7 +743,18 @@ export const useEditorStore = defineStore('editor', () => {
     const ed = editor.value
     if (!ed || ed.isDestroyed) return false
     if (!path || !path.length) return false
-    if (!opts || !opts.noUndo) pushUndo({ coalesceKey: opts && opts.coalesceKey })
+    if (!opts || !opts.noUndo) {
+      pushUndo({ coalesceKey: opts && opts.coalesceKey })
+    } else {
+      // 会审补（2026-10-25，B8 的漏网之鱼）：noUndo 只表示"不压自定义栈"，**不代表"是文字操作"**。
+      // 原来这里直接 dispatch → installHistoryGuard 因 isStructural()===false 不会打
+      // addToHistory:false → 事务进了 Tiptap history，且 onDocChanged 记成文字步 →
+      // 工作台画板连续同步十几帧后直接关闭，Ctrl+Z 会一帧一帧撤中间态（正是 B8 说要根除的现象）。
+      // 这里补 beginStructural + textSteps 清零，与 applyBoxAtPath 同待遇。
+      beginStructural()
+      textSteps = 0
+      suppressTextUntil = Date.now() + 400
+    }
     const tree = collectSectionTree(ed)
     const node = getByPath(tree, path)
     if (!node) return false
@@ -1004,7 +1039,8 @@ export const useEditorStore = defineStore('editor', () => {
     copyBlockByPath, cutBlockByPath,
     setClipboardBlock, getClipboardBlock,
     insertEmptyBlockByPath,
-    undo, redo, pushUndo, resetCoalesce, markTextOp, markInnerTextOp, getLastOpType, boxRevision, resizeMode,
+    undo, redo, pushUndo, resetCoalesce, clearHistory, markTextOp, markInnerTextOp, markBlockOp,
+    getLastOpType, boxRevision, resizeMode,
     clearSelection, undoDepth, textStepsDbg,
     isStructural, beginStructural, endStructural, onDocChanged, textStepCount,
     pauseTextCounting, resumeTextCounting, consumeTextStep, addTextStep,

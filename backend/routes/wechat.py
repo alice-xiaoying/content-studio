@@ -97,12 +97,17 @@ async def _upload_cover(access_token: str, image_url: str) -> str:
 
 
 def _local_to_full_url(path: str) -> str:
-    """本地图片路径→完整 URL"""
+    """本地图片路径→完整 URL
+
+    会审补（2026-10-25）：原来写死 `127.0.0.1:8000` —— 开发侧跑 8010 时把封面/正文图
+    交到微信上传会取不到（发布包 8000 碰巧正确）。改用 self_base_url()（读运行时真实端口）。
+    """
     if path.startswith("http"):
         return path
     if not path.startswith("/"):
         path = "/" + path
-    return f"http://127.0.0.1:8000{path}"
+    from services.ai_service import self_base_url
+    return f"{self_base_url()}{path}"
 
 
 async def _upload_image_to_weixin(access_token: str, image_url: str) -> str:

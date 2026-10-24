@@ -33,7 +33,8 @@ set V_PY=D:\content-studio\.venv\Scripts\python.exe
 set NODE=C:\Program Files\nodejs\node.exe
 set BACKEND_DIR=D:\content-studio\backend
 set FRONTEND_DIR=D:\content-studio\frontend
-set CRAFT_DIR=D:\content-studio\压缩包以及模板\wechat-article-editor-main\wechat-article-editor-main
+rem 会审补（2026-10-25）：原指主仓「压缩包以及模板」里解压的第三方树，E 批瘦身移走后这里永远走 [WARN] 分支 -> ContentCraft 静默缺席。改指 v2 插件源（node_modules 已收编）。
+set CRAFT_DIR=D:\content-studio-v2\plugins\ContentCraft
 set COMFY_DIR=D:\content-studio\ComfyUI
 
 rem ---- 参数分发 ----
