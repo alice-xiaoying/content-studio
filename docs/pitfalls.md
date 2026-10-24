@@ -853,3 +853,39 @@
     ⑦ **探针沙箱要能重定向一切落盘点**：model_paths 的状态文件与 yaml 都留了环境变量口
     （CS_MODEL_PATHS_STATE / CS_EXTRA_MODEL_PATHS_YAML），UI 探针才能全程不碰真
     data/ 与真 extra_model_paths.yaml（真机 add/remove 测试前先 cp 备份、测后 diff 恢复核对）。
+
+## 2026-10-25 · 第 29 批「全局休整」启动链修复实证坑（F 批执行中）
+    ① **改 .bat 必须用 Python 以 CRLF 落盘并做编码校验**：本批写脚本批量改 start.bat 时，
+    `data.encode('ascii')` 断言当场抓出插入的中文注释——start.bat 是「UTF-8 编码 + 纯 ASCII
+    内容」传统，插入内容一律英化；start-comfyui.bat 同 UTF-8。Edit 工具本次未破坏行尾
+    （CRLF 716=716 保持），但**别赌**，落盘后必须 `count(b'\r\n')==count(b'\n')` 复核。
+    ② **venv python 不需要 PYTHONPATH**：start.bat 曾设 `PYTHONPATH=%VENV%\Lib\site-packages`
+    是纯冗余（venv 解释器经 pyvenv.cfg 自动加载自己的包），且会经 Start-Process 起子进程时
+    泄漏给 cowagent/ContentCraft/ComfyUI——3.12 的包路径进 3.13 解释器 = ABI 崩且
+    **无日志**（#66 原文场景）。治本在消费者 start-comfyui.bat 开头 `set "PYTHONPATH="`
+    （三条 python 路径最终都在同一 cmd 会话跑 main.py，一行全覆盖）+ 源头删设置双保险。
+    ③ **幂等守卫放错位置 = 死代码**：v2/start.bat 的 ComfyUI「already running」守卫
+    位于 [1/6] 清理段（无条件 taskkill 8000）之后 = 永假，重复双击必杀健康后端强制冷启。
+    守卫必须插在 `:main_flow` 与清理段之间；8188 移出清理段后原守卫生效。
+    连带坑：already_running 旁路没经过 [3/6]，AI_PY 未定义 → ComfyUI 在跑也误报
+    "not started"，状态判定的 netstat 必须挪到 AI_PY 判断**之前**。
+    ④ **端口双轨 + 自拼 URL 的正确推法**：发布包 8000 / 开发侧 8010 两套自洽。后端自拼
+    自己的 URL（/uploads/... → 完整 URL 给 httpx 自拍取图）**别硬编码**，读
+    `app_updater.read_runtime()`——UpdateRuntimeMiddleware 每个请求用 ASGI scope['server']
+    校准，且 dispatch 先校正再 call_next，端点里读到的就是准的；快照未就绪兜底 8000。
+    ⑤ **start-comfyui.bat 曾是构建链单点**：只散落 output/sandbox-fresh/staging 三镜像，
+    $LITE 与 v2 根都没有，build_dist.ps1 也没拷它——staging 被清重建即丢。已收编为
+    v2/plugins/ComfyUI/start-comfyui.bat 受控源 + build_dist.ps1 接线 Copy-Item。
+    ⑥ **ContentCraft 的 node_modules 素材源在主仓「压缩包以及模板」目录**
+    （build_dist.ps1 里指向该目录内 wechat-article-editor-main 的 node_modules），
+    cowagent .venv 来自 D:\cowagent-dist——「清理第三方参考目录」前必须先收编这些素材，
+    否则分发包无法重建。**清理任何目录前先 grep build_dist.ps1 的素材源清单。**
+    ⑦ **update.ps1 的远程下载走系统代理是合理的，别乱加禁代理**：禁代理只加给
+    「打本机服务」的 curl（健康检查/冒烟）；远程 URL（更新源）加旁路会连不上。
+    ⑧ **OpenClaw CLI 派活前先查 auth cooldown**：`openclaw models auth list` 看到
+    cooldown:auth 时请求会被挂起（CLI 干等超时，像"模型很慢"）。修复：
+    key 走 stdin 的 `openclaw models auth paste-api-key --provider <p> --profile-id <p>:default`
+    （models.json 里的 key 与 default profile 可能不是同一个）。
+    ⑨ **三 Agent 交叉讨论能抓出单方漏判**：本批 C1「图库送生图」原方案被 DSH 抓出三个断点
+    （entryParam 需先选流程才诞生/自治组件不接受外部注入/imageId 与表单值类型不匹配），
+    F3 被 OC 抓出连带必改（AI_PY 顺序）——**方案级评审必须交叉，单方审查会漏**。

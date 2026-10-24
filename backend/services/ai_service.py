@@ -18,6 +18,27 @@ def _deepseek_key():
     return get_runtime_setting('deepseek_key') or DEEPSEEK_API_KEY
 
 
+def self_base_url() -> str:
+    """本机自访问基址（休整批 F1）。
+
+    原先 4 处硬编码 `http://127.0.0.1:8000` 把 `/uploads/...` 拼成完整 URL 让
+    httpx 自拍取图——发布包跑 8000 时碰巧正确，但开发侧实际跑 8010 时
+    （pitfalls:576「老 8000 已弃用」）会拼到没有服务的端口，云端修图/AI 分析
+    取图静默失败。改为读 main.py UpdateRuntimeMiddleware 用 ASGI
+    scope['server'] 校准的真实端口（每个请求进端点前已校正），快照未就绪时
+    兜底 8000（发布包端口，行为不变）。
+    """
+    try:
+        from app_updater import read_runtime
+        rt = read_runtime() or {}
+        port = int(rt.get("port") or 0)
+        if port:
+            return f"http://127.0.0.1:{port}"
+    except Exception:
+        pass
+    return "http://127.0.0.1:8000"
+
+
 def _deepseek_model():
     return get_runtime_setting('model') or DEEPSEEK_MODEL
 
@@ -278,7 +299,7 @@ class AiService:
         import mimetypes as _mime
         data_uri = image_url
         if not image_url.startswith("data:"):
-            full = image_url if image_url.startswith("http") else f"http://127.0.0.1:8000{image_url}"
+            full = image_url if image_url.startswith("http") else f"{self_base_url()}{image_url}"
             async with httpx.AsyncClient(timeout=60) as client:
                 resp = await client.get(full)
                 resp.raise_for_status()
@@ -308,7 +329,7 @@ class AiService:
 
         full_url = image_url
         if full_url.startswith("/"):
-            full_url = f"http://127.0.0.1:8000{full_url}"
+            full_url = f"{self_base_url()}{full_url}"
 
         import tempfile
         tmp = tempfile.NamedTemporaryFile(suffix=".png", delete=False)
@@ -389,7 +410,7 @@ class AiService:
 
         full_url = image_url
         if full_url.startswith("/"):
-            full_url = f"http://127.0.0.1:8000{full_url}"
+            full_url = f"{self_base_url()}{full_url}"
 
         import tempfile
         tmp = tempfile.NamedTemporaryFile(suffix=".png", delete=False)
@@ -424,7 +445,7 @@ class AiService:
 
         def fix_url(url):
             if url.startswith("/"):
-                return f"http://127.0.0.1:8000{url}"
+                return f"{self_base_url()}{url}"
             return url
 
         tmp_img = tempfile.NamedTemporaryFile(suffix=".png", delete=False)

@@ -1,7 +1,7 @@
 from fastapi import APIRouter, Depends, HTTPException
 from sqlalchemy.orm import Session
 from database import get_db
-from services.ai_service import AiService
+from services.ai_service import AiService, self_base_url
 from services.template_service import TemplateService
 from models import Article
 from pydantic import BaseModel
@@ -566,7 +566,7 @@ async def ai_auto_watermark(data: dict):
         return {"error": "No image URL"}
 
     if image_url.startswith("/"):
-        image_url = f"http://127.0.0.1:8000{image_url}"
+        image_url = f"{self_base_url()}{image_url}"
 
     # 下载图片到临时文件
     tmp = tempfile.NamedTemporaryFile(suffix=".png", delete=False)
