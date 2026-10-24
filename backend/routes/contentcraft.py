@@ -10,12 +10,14 @@ import os
 import re
 import time
 import urllib.parse
+from urllib.parse import urlparse
 
 import httpx
 from fastapi import APIRouter, HTTPException, Response
 from pydantic import BaseModel
 
 from services.image_service import ImageService
+from services.safe_url import UnsafeURLError, safe_basename, safe_get
 
 router = APIRouter(prefix="/api/contentcraft", tags=["contentcraft"])
 
@@ -45,7 +47,12 @@ def normalize_img_url(src: str) -> str:
 
 @router.get("/proxy-image")
 async def proxy_image(url: str):
-    """图片代理：下载外链图片返回字节流（解决微信图床防盗链 403），带内存缓存"""
+    """图片代理：下载外链图片返回字节流（解决微信图床防盗链 403），带内存缓存。
+
+    休整批 A1（P0 SSRF）：原来只校验 http(s) 前缀，恶意文章里的图片 URL 可把本端点
+    当任意 URL 取回器探测内网（8188/3001/9899…）。现走 safe_url.safe_get：
+    预检（协议白名单+IP 公网校验）+ follow_redirects=False 手工重定向循环（每跳复检）。
+    """
     norm = normalize_img_url(url)
     if not norm:
         raise HTTPException(400, "无效图片 URL")
@@ -53,33 +60,39 @@ async def proxy_image(url: str):
     if hit and time.time() - hit[2] < _PROXY_TTL:
         return Response(content=hit[1], media_type=hit[0])
     try:
-        async with httpx.AsyncClient(timeout=20, follow_redirects=True) as client:
-            resp = await client.get(norm, headers={"User-Agent": UA, "Referer": REFERER})
-            resp.raise_for_status()
-            ct = resp.headers.get("content-type", "image/jpeg")
-            if not ct.startswith("image/"):
-                raise HTTPException(400, f"非图片响应: {ct}")
-            _proxy_cache[norm] = (ct, resp.content, time.time())
-            if len(_proxy_cache) > 200:
-                _proxy_cache.clear()
-            return Response(content=resp.content, media_type=ct)
+        resp = await safe_get(norm, headers={"User-Agent": UA, "Referer": REFERER})
+        resp.raise_for_status()
+        ct = resp.headers.get("content-type", "image/jpeg")
+        if not ct.startswith("image/"):
+            raise HTTPException(400, f"非图片响应: {ct}")
+        _proxy_cache[norm] = (ct, resp.content, time.time())
+        if len(_proxy_cache) > 200:
+            _proxy_cache.clear()
+        return Response(content=resp.content, media_type=ct)
+    except UnsafeURLError as e:
+        raise HTTPException(400, f"图片 URL 未通过安全校验：{e}")
     except HTTPException:
         raise
     except Exception as e:
         raise HTTPException(502, f"图片代理失败: {e}")
 
 
-async def download_one(sem: asyncio.Semaphore, client: httpx.AsyncClient, norm: str):
-    """下载单张外链图片到本地，返回本地 URL；失败返回 None"""
+async def download_one(sem: asyncio.Semaphore, norm: str):
+    """下载单张外链图片到本地，返回本地 URL；失败返回 None。
+
+    休整批 A1（P0 SSRF）：不再复用外部 client（其 follow_redirects 由调用方配置、
+    无拦截点），统一走 safe_get（预检 + 手工重定向循环，每跳复检）。
+    """
     async with sem:
         try:
-            resp = await client.get(norm, headers={"User-Agent": UA, "Referer": REFERER})
+            resp = await safe_get(norm, headers={"User-Agent": UA, "Referer": REFERER})
             resp.raise_for_status()
             ct = resp.headers.get("content-type", "")
             if not ct.startswith("image/"):
                 return None
             ext = EXT_MAP.get(ct, ".jpg")
-            name = norm.split("/")[-1].split("?")[0][:40] or "remote"
+            # A1 连带（DSH 指出）：文件名原样取自 URL 字面量，清洗防路径穿越
+            name = safe_basename(norm)
             if not name.lower().endswith((".jpg", ".png", ".gif", ".webp")):
                 name += ext
             info = ImageService.save_upload(resp.content, name)
@@ -92,6 +105,25 @@ async def download_one(sem: asyncio.Semaphore, client: httpx.AsyncClient, norm: 
             except Exception:
                 pass
             return None
+
+
+# 内容匠代理 URL 前缀（插件把图片替换成自己的代理；相对路径或带 127.0.0.1:3001  origin）
+_CC_PROXY_RE = re.compile(r'^(?:https?://127\.0\.0\.1:3001)?/api/proxy-image\?url=([^&"\']+)', re.I)
+
+
+def unwrap_cc_proxy(u: str) -> str:
+    """内容匠代理 URL → 解出内层真实图片 URL；非代理 URL 原样返回。
+
+    休整批 A2：替代原来只认 `src="..."` 两种写法的还原正则——那两条漏
+    CSS `url("..")/url('..')/url(..)/url(&quot;..&quot;)` 背景图变体。
+    现在下载前统一过这里（src/背景图/实体引号全覆盖，因为提取正则已把外层
+    引号剥掉，这里只认前缀）。url= 值到 & 前截断：内容匠代理的 width 等参数
+    不属于微信 URL（HTML 里的 &amp; 未反转义时 & 同样在截断位）。
+    """
+    m = _CC_PROXY_RE.match((u or "").strip())
+    if m:
+        return urllib.parse.unquote(m.group(1))
+    return u
 
 
 class ImportRequest(BaseModel):
@@ -140,10 +172,17 @@ async def import_article(req: ImportRequest):
         raise HTTPException(400, "链接无效，请输入 http(s) 开头的公众号文章链接")
 
     # 1) 微信链接：优先直接抓原文（原始嵌套结构，比内容匠的视觉还原版更适合转积木）
+    #    休整批 A1（SSRF）：原来用域名子串匹配判断微信链接，
+    #    `http://mp.weixin.qq.com.evil.com/` 这类攻击域名会误入直抓分支（后端直连攻击者主机）。
+    #    改 hostname 精确匹配（含子域）。
     title = None
     content = None
     background = ""
-    if "mp.weixin.qq.com" in url:
+    try:
+        host = (urlparse(url).hostname or "").lower()
+    except Exception:
+        host = ""
+    if host == "mp.weixin.qq.com" or host.endswith(".mp.weixin.qq.com"):
         try:
             title, content, background = await fetch_wechat_raw(url)
         except Exception:
@@ -163,19 +202,10 @@ async def import_article(req: ImportRequest):
         title = data.get("title") or "导入文章"
         content = data.get("content") or ""
 
-    # 2) 还原内容匠代理 src → 真实图片 URL
-    # 内容匠 fetch-article 会把图片替换成它自己的代理（/api/proxy-image?url=<enc>，相对路径）
-    # 若不还原：相对路径会指向我们后端 → 404 裂图；下载逻辑也不认识（无 http 前缀）
-    def restore_cc_proxy(m):
-        enc = m.group(1)
-        u = urllib.parse.unquote(enc)
-        return f'src="{u}"' if u.startswith("http") else m.group(0)
-    # url= 参数值到裸 & 前截断（内容匠代理的 width 等参数不属于微信 URL）
-    content = re.sub(r'src="/api/proxy-image\?url=([^&"\']+)', restore_cc_proxy, content)
-    content = re.sub(r'src="http://127\.0\.0\.1:3001/api/proxy-image\?url=([^&"\']+)', restore_cc_proxy, content)
-
-    # 3) 图片处理：优先 data-src（微信懒加载，真实 URL 在 data-src，img 无 src 属性）
-    #    + CSS 背景图（background/background-image: url(...)）→ 归一化 → 并发下载
+    # 2) 图片处理：优先 data-src（微信懒加载，真实 URL 在 data-src，img 无 src 属性）
+    #    + CSS 背景图（background/background-image: url(...)）→ 解代理包装 → 归一化 → 并发下载
+    #    （休整批 A2：内容匠代理的还原从"两条 src 正则"改为下载前统一 unwrap_cc_proxy，
+    #      CSS url(..)/实体引号变体不再漏网）
     data_srcs = re.findall(r'<img\b[^>]*?\bdata-src\s*=\s*["\']([^"\']+)["\']', content, re.I)
     plain_srcs = re.findall(r'<img\b[^>]*?\bsrc\s*=\s*["\']([^"\']+)["\']', content, re.I)
     bg_urls = re.findall(r'background(?:-image)?\s*:\s*url\((?:&quot;|["\'])?(.*?)(?:&quot;|["\'])?\)', content, re.I)
@@ -186,20 +216,20 @@ async def import_article(req: ImportRequest):
     proxied = 0
     local_map = {}  # 原始 URL → 本地/代理 URL
     try:
-        async with httpx.AsyncClient(timeout=30, follow_redirects=True) as client:
-            for raw in unique:
-                norm = normalize_img_url(html.unescape(raw))  # &amp;/&quot; 等实体反转义再下载
-                if not norm:
-                    continue
-                local = await download_one(sem, client, norm)
-                if local:
-                    new_src = local
-                    downloaded += 1
-                else:
-                    # 下载失败 → 走图片代理（前端加载时后端转取，防 403）
-                    new_src = f"/api/contentcraft/proxy-image?url={urllib.parse.quote(norm, safe='')}"
-                    proxied += 1
-                local_map[raw] = new_src
+        for raw in unique:
+            # A2：先解内容匠代理包装再归一化；&amp;/&quot; 等实体反转义
+            norm = normalize_img_url(html.unescape(unwrap_cc_proxy(raw)))
+            if not norm:
+                continue
+            local = await download_one(sem, norm)
+            if local:
+                new_src = local
+                downloaded += 1
+            else:
+                # 下载失败 → 走图片代理（前端加载时后端转取，防 403）
+                new_src = f"/api/contentcraft/proxy-image?url={urllib.parse.quote(norm, safe='')}"
+                proxied += 1
+            local_map[raw] = new_src
     except Exception:
         pass
 

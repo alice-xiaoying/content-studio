@@ -889,3 +889,27 @@
     ⑨ **三 Agent 交叉讨论能抓出单方漏判**：本批 C1「图库送生图」原方案被 DSH 抓出三个断点
     （entryParam 需先选流程才诞生/自治组件不接受外部注入/imageId 与表单值类型不匹配），
     F3 被 OC 抓出连带必改（AI_PY 顺序）——**方案级评审必须交叉，单方审查会漏**。
+
+## 2026-10-25 · 第 29 批 A（内容匠图片代理 SSRF）实证坑
+    ① **「同功能两侧防护不对称」要按特征扫**：插件侧（ContentCraft remoteUrl.ts）有
+    assertSafeRemoteUrl，主 app 中转侧（contentcraft.py）只校验 http(s) 前缀——审查时
+    对每个「代理/下载/抓取」类端点，都要问一句「另一侧实现有没有而这边没有」。
+    ② **SSRF 修复不能只做预检（DSH：否则是假修）**：httpx `follow_redirects=True` 时
+    重定向由库内部跟随，预检函数**没有拦截点**。必须 `follow_redirects=False` + 手工循环，
+    每跳复检 + 跳数上限 + https→http 降级拒绝。`download_one()` 复用外部 client 的
+    （重定向策略在调用方）同样漏——双入口都要收口到同一个 safe_get。
+    ③ **域名判断别用子串 in**：`"mp.weixin.qq.com" in url` 会把
+    `http://mp.weixin.qq.com.evil.com/` 当微信链接直抓（后端直连攻击者主机）。
+    用 `urlparse(url).hostname` 精确匹配 + 子域 endswith。
+    ④ **代理 URL 还原别用少量正则猜**：内容匠把图片换成 `/api/proxy-image?url=<enc>`，
+    还原正则只认 `src="..."` 两种写法，漏 CSS `url("..")/url('..')/url(..)/url(&quot;..&quot;)`
+    和 `&amp;` 实体变体。正确做法：**下载前统一 unwrap**（认前缀解内层），替换仍按
+    提取时的原样值回填（local_map key 不变），天然全覆盖。
+    ⑤ **从 URL 取文件名要过 safe_basename**：`url.split("/")[-1]` 不防 `..`/反斜杠穿越，
+    清洗（basename+去点号+截断+剥查询串）后再拼扩展名。
+    ⑥ **push_to_comfyui 的临时图不回收是设计使然不是纯漏洞**（用户要在 ComfyUI 里用那张图），
+    落地为 `backend/scripts/cleanup_comfy_input.py`（wf_* + 超过 24h + 默认 dry-run）。
+    ⑦ **TOCTOU（DNS rebinding）是已知残余风险**：预检解析与实际连接两次 DNS 可被更换，
+    彻底防御要在 httpx transport 层绑定已校验 IP（复杂度高）；本服务监听本机、利用前提是
+    攻击者已能构造文章内容，风险可接受，已与插件侧同级记档——**记档不等于假修**，
+    重定向循环这个真拦截点必须落地。
