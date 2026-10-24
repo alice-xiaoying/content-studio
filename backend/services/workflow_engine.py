@@ -118,22 +118,74 @@ async def enum_options(enum_kind: str) -> list:
 
 # ── 存储：种子复制 + 读取 ───────────────────────────────────────
 
+_SEED_HASH_FILE = "seed_hash.txt"
+
+
+def _seed_hash(d: Path) -> str:
+    """目录内容指纹（workflow.json + meta.json）。"""
+    import hashlib
+    h = hashlib.md5()
+    for name in ("workflow.json", "meta.json"):
+        p = d / name
+        if p.exists():
+            h.update(p.read_bytes())
+    return h.hexdigest()
+
+
 def ensure_seeded():
-    """首次启动把内置种子工作流复制进 data/workflows/；已存在的不覆盖（用户可能改过）。"""
+    """首次启动把内置种子工作流复制进 data/workflows/。
+    用户改过的不覆盖；用户没改但内置已更新的自动升级（解决 bnb-nf4→GGUF 类种子迭代）。"""
     WF_DIR.mkdir(parents=True, exist_ok=True)
     if not _BUILTIN_DIR.is_dir():
         return []
     copied = []
+    upgraded = []
     for src in _BUILTIN_DIR.iterdir():
         if not (src.is_dir() and (src / "workflow.json").exists()):
             continue
         dst = WF_DIR / src.name
+        src_hash = _seed_hash(src)
         if not (dst / "workflow.json").exists():
             dst.mkdir(parents=True, exist_ok=True)
             shutil.copy2(src / "workflow.json", dst / "workflow.json")
             if (src / "meta.json").exists():
                 shutil.copy2(src / "meta.json", dst / "meta.json")
+            (dst / _SEED_HASH_FILE).write_text(src_hash, encoding="utf-8")
             copied.append(src.name)
+            continue
+        # 已存在：用户改过 → 不动；内置更新且用户没改 → 自动升级
+        recorded = ""
+        hp = dst / _SEED_HASH_FILE
+        if hp.exists():
+            recorded = hp.read_text(encoding="utf-8").strip()
+        if not recorded:
+            # 存量安装（升级前的数据没有 hash 记录）：内容与内置一致 → 写记录并随内置升级；
+            # 内容不同（用户改过或旧版种子）→ 认定为用户数据，写入当前内容哈希后不动。
+            if _seed_hash(dst) == src_hash:
+                hp.write_text(src_hash, encoding="utf-8")
+            else:
+                hp.write_text(_seed_hash(dst), encoding="utf-8")
+                # 内容不同且无记录：大概率是旧版种子（如 bnb-nf4）而非用户手改。
+                # 内置 meta.desc/name 与 data 完全一致 = 没改过界面文案 → 安全升级 workflow 本体。
+                try:
+                    src_meta = json.loads((src / "meta.json").read_text(encoding="utf-8")) if (src / "meta.json").exists() else {}
+                    dst_meta = json.loads((dst / "meta.json").read_text(encoding="utf-8")) if (dst / "meta.json").exists() else {}
+                    if src_meta and src_meta == dst_meta:
+                        shutil.copy2(src / "workflow.json", dst / "workflow.json")
+                        hp.write_text(src_hash, encoding="utf-8")
+                        upgraded.append(src.name)
+                except Exception:
+                    pass
+            continue
+        if recorded != src_hash and _seed_hash(dst) == recorded:
+            # 用户没改过（当前内容 == 上次种子记录），但内置种子变了 → 升级
+            shutil.copy2(src / "workflow.json", dst / "workflow.json")
+            if (src / "meta.json").exists():
+                shutil.copy2(src / "meta.json", dst / "meta.json")
+            hp.write_text(src_hash, encoding="utf-8")
+            upgraded.append(src.name)
+    if upgraded:
+        print(f"[workflow] 内置种子已升级（用户未改）: {upgraded}")
     return copied
 
 
@@ -375,6 +427,30 @@ async def precheck(meta: dict, api: dict) -> None:
 # ── 执行与任务表 ─────────────────────────────────────────────────
 
 _JOBS: dict[str, dict] = {}  # job_id -> {status, workflow, images, error, started, finished}
+_JOB_PROMPT_MAP: dict[str, str] = {}  # job_id -> prompt_id（持久化，供重启后回退查 ComfyUI history）
+
+
+def _job_map_path() -> Path:
+    return Path(DATA_DIR) / "job_prompt_map.json"
+
+
+def _load_job_map():
+    p = _job_map_path()
+    if p.exists():
+        try:
+            _JOB_PROMPT_MAP.update(json.loads(p.read_text(encoding="utf-8")))
+        except Exception:
+            pass
+
+
+def _save_job_map():
+    p = _job_map_path()
+    try:
+        # 只保留最近 50 条，避免文件无限膨胀
+        items = list(_JOB_PROMPT_MAP.items())[-50:]
+        p.write_text(json.dumps(dict(items), ensure_ascii=False), encoding="utf-8")
+    except Exception:
+        pass
 
 
 def _prune_jobs():
@@ -387,7 +463,66 @@ def _prune_jobs():
 
 
 def get_job(job_id: str) -> dict | None:
+    """同步取任务（仅内存）。异步场景请用 get_job_async。"""
     return _JOBS.get(job_id)
+
+
+async def get_job_async(job_id: str) -> dict | None:
+    """取任务：先内存，miss 则从 ComfyUI history 恢复（跨重启可用）。"""
+    if job_id in _JOBS:
+        return _JOBS[job_id]
+    return await _job_from_comfy_history(job_id)
+
+
+async def _job_from_comfy_history(job_id: str) -> dict | None:
+    """从 ComfyUI /history/{prompt_id} 恢复任务状态（后端重启后用）。"""
+    if not _JOB_PROMPT_MAP:
+        _load_job_map()
+    prompt_id = _JOB_PROMPT_MAP.get(job_id)
+    if not prompt_id:
+        return None
+    try:
+        hist = await _fetch_history_sync(prompt_id)
+    except Exception:
+        return {"job_id": job_id, "status": "running", "workflow": "", "workflow_name": "",
+                "images": [], "error": "", "warnings": [], "started": None, "finished": None}
+    if not hist or prompt_id not in hist:
+        return {"job_id": job_id, "status": "running", "workflow": "", "workflow_name": "",
+                "images": [], "error": "", "warnings": [], "started": None, "finished": None}
+    rec = hist[prompt_id] or {}
+    st = rec.get("status") or {}
+    if st.get("status_str") == "error":
+        msg = ""
+        for m in (st.get("messages") or []):
+            if isinstance(m, list) and m and m[0] == "execution_error" and len(m) > 1:
+                e = m[1] or {}
+                msg = (f"节点 {e.get('node_id')}（{e.get('node_type')}）报错："
+                       f"{e.get('exception_message', '')}")
+                break
+        return {"job_id": job_id, "status": "error", "workflow": "", "workflow_name": "",
+                "images": [], "error": msg or "ComfyUI 执行出错", "warnings": [],
+                "started": None, "finished": None}
+    files = [img for o in (rec.get("outputs") or {}).values() for img in o.get("images", [])]
+    if not files:
+        return {"job_id": job_id, "status": "running", "workflow": "", "workflow_name": "",
+                "images": [], "error": "", "warnings": [], "started": None, "finished": None}
+    # 有产物：写入内存 job（不重复入库，_collect_images 在 _watch_job 里已跑过）
+    job = _JOBS.get(job_id)
+    if job and job.get("images"):
+        return job
+    images = await _collect_images(files)
+    result = {"job_id": job_id, "status": "done" if images else "running",
+              "workflow": "", "workflow_name": "",
+              "images": images, "error": "", "warnings": [],
+              "started": None, "finished": None}
+    _JOBS[job_id] = result
+    return result
+
+
+async def _fetch_history_sync(prompt_id: str) -> dict:
+    async with httpx.AsyncClient(timeout=15) as client:
+        r = await client.get(f"{_comfy_url()}/history/{prompt_id}")
+        return r.json() if r.status_code == 200 else {}
 
 
 async def _explain_reject(resp) -> str:
@@ -443,6 +578,8 @@ async def submit_and_watch(injected: dict, meta: dict, warnings: list,
                      "prompt_id": prompt_id, "images": [], "error": "",
                      "warnings": warnings,
                      "started": time.time(), "finished": None}
+    _JOB_PROMPT_MAP[job_id] = prompt_id
+    _save_job_map()
     _prune_jobs()
     asyncio.create_task(_watch_job(job_id, prompt_id, meta, temp_inputs))
     return job_id

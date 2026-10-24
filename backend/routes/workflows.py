@@ -67,7 +67,7 @@ async def get_enum(kind: str):
 
 @router.get("/jobs/{job_id}")
 async def job_status(job_id: str):
-    job = we.get_job(job_id)
+    job = await we.get_job_async(job_id)
     if not job:
         raise HTTPException(404, "任务不存在（可能已被系统清理）")
     return {k: v for k, v in job.items() if k != "prompt_id"}
