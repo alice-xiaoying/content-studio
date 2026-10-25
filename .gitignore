@@ -100,3 +100,13 @@ backend/comfyui_path.txt
 
 # 开发统一启动器（用户拍板留源码仓进 GitHub，2026-10-24）
 !/launcher.bat
+
+# ===== 发版链路：这些必须入库 =====
+# 背景（第 30 批盘点）：上面的 `/*.py` 与 `/*.txt` 把 **版本真相源 VERSION.txt 和全部发版脚本**
+# 一起忽略了 —— 克隆仓库后既没有版本号、也复现不出发版流程（后端只能退回 DEFAULT_APP_VERSION）。
+# 只白名单下面这几个，其余根目录一次性脚本继续忽略。
+!/VERSION.txt
+!/_make_release.py
+!/_sync_version.py
+!/_sync_dist.py
+!/_gen_update_manifest.py

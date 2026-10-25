@@ -1155,3 +1155,30 @@
     四类硬拒绝（占位地址 / sha256 非 64 位十六进制 / size 非正 / 版本不高于当前）+
     comfy 的 `git_ref` 必须是 SHA。实测拿现有两份演示清单跑 → 各报 3–4 条不合格，
     正是"如果就这么发出去会怎样"的答案。
+
+## 2026-10-25 · 第 30 批-C「依赖升级」实证坑
+
+    ① **Tiptap 家族必须整族同步升，而且 `@tiptap/core` 要显式声明**：本项目 `Section.js`、
+    `StyleExtension.js` 直接 `import { Node } from '@tiptap/core'`，但 package.json 里没有它
+    （靠 npm 扁平化"碰巧"能跑）。只升 19 个 extension 时 npm 直接 ERESOLVE ——
+    因为 `@tiptap/core@3.29.2` 被 starter-kit 的几十个子包严格 peer 钉住。
+    正解：**package.json 里所有 `@tiptap/*` 统一成同一 caret 版本** + 显式加
+    `@tiptap/core` / `@tiptap/pm` / `@tiptap/extensions`，然后 `rm -rf node_modules/@tiptap
+    package-lock.json && npm install`（只删 lock 没用：node_modules 里的旧版本仍会让 npm 保序）。
+
+    ② **没被 import 的依赖会偷偷拖进第二份框架**：`tiptap-extension-{section,hr,image}`
+    （第三方包，声明 `@tiptap/core: ^2.2.3`）在每个包里各带一份 **@tiptap/core@2.27.3**，
+    而它们在全仓 `src/` 里 **0 命中**（Section 节点是我们自己的 `src/components/tiptap/Section.js`）。
+    即"三份 Tiptap v2 + 一份 v3"共存 —— 谁哪天 import 错一个，就会拿到 v2 的 `Node` 基类，
+    报错信息还极其隐蔽（"node type already exists" / schema 不兼容）。
+    通则：升级框架前先 `grep -rn "包名" src`，**没用到就直接删依赖**，比升版本更彻底。
+
+    ③ **`npm audit` 要按"有没有真入口"分级，不是按 severity 盲修**：
+    本次 20 条里有 8 条来自 `fabric@5.5.2`（"stored XSS via SVG export"、severity=high），
+    但全仓 0 引用 → 删依赖即解决，`npm audit fix --force` 会把 fabric 拉到 7.x（破坏性大版本）
+    纯属自找麻烦。删完 4 个死依赖：**20 → 4 条**。
+
+    ④ **不修的必须有书面理由，否则下一轮审查会重复报**：剩下 4 条 =
+    `esbuild <=0.24.2`（仅 vite 开发服务器；我们开发态是后端 8010 托管 dist，不对外暴露 dev server）
+    + `zod <4.6.6`（来自 `@imgly/background-removal` 的浏览器端校验，输入不是不可信 schema）。
+    两条都要求 `--force` 拉大版本，收益低于回归风险 —— 写进文档，别再当"待办"。
