@@ -16,6 +16,7 @@
 | `_e2e_tightframe.mjs` | 紧贴墨迹框（含**旋转后仍用缓存** N4.2 —— 改 inkCache 必跑） | 11/0 |
 | `_e2e_hunt_nestedfit.mjs` | nestedFit 嵌套传导（改 `isNonFlow`/`clampNested` 必跑） | 23/0 |
 | `_e2e_hunt_dragfit.mjs` | 拖手柄后的收敛 | 14/0 |
+| `_e2e_nested3.mjs` | **≥3 层嵌套**链式传导：规则1/3 二选一、无振荡、无串层、一步撤销 | 22/0 |
 | `_e2e_undo_probe.mjs` | 插 N 撤 N 精确匹配 + 撤空后安全停止 | 通过 |
 | `_e2e_undo4.mjs` | Delete 删积木 → Ctrl+Z 恢复 | 通过（**硬编码 5173**，需 sed 副本指 8010） |
 | `_e2e_c23_overlay_modal.mjs` | 两套框在弹窗打开/滚动/定时器下保持隐藏，关弹窗恢复 | 20/0（含两个曾经漏掉的弹窗） |

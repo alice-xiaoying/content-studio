@@ -1087,3 +1087,32 @@
     才用 `self_base_url()` 自访问。否则加了 safe_get 之后自己把自己拦了。
     ⑥ **"成功提示"要跟返回值走**：`applyToArticle` 忽略 `applyNow()` 的 false 仍弹
     「✅ 已应用到文章」——用户以为存了、其实没写。凡是"弹成功"的地方都要先看返回值。
+
+## 2026-10-25 · 第 29 批「≥3 层嵌套探针」踩坑（探针方法论，不是产品 bug）
+    ① **`setActiveSectionBox()` 不会触发 nestedFit 传导**：传导入口是**拖手柄松手**那一刻
+    （`clampNested` 在 drag end 里调）。用 store API 直接设 w=900 测"会不会被钳"永远测不出来，
+    只会得到"没钳制"的假失败。要测传导必须真拖 `#section-overlay [data-h="e"]`。
+    ② **`data-sg-path` 不能用来推 DOM 元素**：它的编号口径与图层路径（`.lp-layer[data-path]`）
+    不是一一对应（顶层 section 也带 `data-sg-path="0"`，嵌套又是另一套），按"全路径匹配 →
+    去掉顶层前缀再匹配"两段兜底时，4 层结构里内层会**误命中父容器**（父/子读到同一个元素，
+    宽度一模一样 → 断言全错）。**正解：用 `#section-overlay` 的 rect + `store.getBoxByPath()`
+    两条独立来源交叉验证**（overlay 天然跟着当前选中块走，零歧义）。
+    ③ **规则 1 与规则 3 是 MECE，断言不能只认一条**：nestedFit 里"内层变宽"有两条合法出路 ——
+    规则 1（外层**有**显式尺寸 → **外层长大**，实测容器 300 → 720）或规则 3（外层自适应 →
+    内层被钳回）。写成"内层必须被钳到 300"会必挂。正确的不变量是 **内层 ≤ 容器内容宽**，
+    以及"两次采样不变（无振荡）"。
+    ④ **撤销后选中会被清空**（文档重建的既有行为）：撤销后要先**重新选中**再读宽度，
+    否则读到的是 `activeSectionPath=[]` + overlay 隐藏，误判成"撤销没恢复"。
+
+## 2026-10-25 · 第 29 批「打包冒烟失败」实证坑（venv 可移植性）
+    ① **复制出来的 venv 必须重写 `pyvenv.cfg` 的 `home`**：venv 不认"自己在哪"，只认 cfg 里那条
+    绝对路径。把 `.venv` 从素材源 copy 进 staging 后，`home` 仍指向**构建机**的 runtime ——
+    本次实测指向一个早已被删除的 `output\ContentStudio-v2.0-…-20260908\runtime`，启动直接
+    `No Python at '...'`，冒烟报"后端未启动"（start.bat 里虽然会修，但那是在冒烟**之后**）。
+    修法：build_dist 复制完 runtime+venv 后，把 staging 的 cfg `home` 改写成 `$Staging\runtime`。
+    ② **素材源自己也可能被污染**：`$LITE\.venv\pyvenv.cfg` 就是被历史某次打包改坏的（指向已删目录），
+    build 只是把它原样复制了一遍。所以除了"修 staging"，**还要自检素材源**：
+    用素材源 venv 跑一句 `python -c "print(1)"`，报 `No Python at` 就说明源坏了。
+    ③ **PowerShell 的 `$HOME` 是只读常量**：写成 `$home = ...` 不会中断脚本，而是**赋值失败**，
+    后续用它的地方拿到的是用户目录（本次把 cfg 写成 `home = C:\Users\xxx`，比原问题更彻底地弄坏了 venv）。
+    变量名避开 `$HOME` / `$PID` / `$HOST` / `$PSHOME`。
