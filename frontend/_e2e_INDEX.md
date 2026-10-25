@@ -31,6 +31,7 @@
 | `_e2e_workbench_panel.mjs` | 工作台：工作流/流程画廊、分步表单、入口图、执行按钮 | 37/0 ⚠️ **先起 ComfyUI 8188**，离线必挂 15 项（环境非回归） |
 | `_e2e_c1_send2gen.mjs` | 图库「去生图」→ 预选 img2img + 预填原图（桩：`/api/workflows` available 强制 true） | 14/0 |
 | `_e2e_usersettings.mjs` | 设置页（AI Key / 模型 / 更新 tab / 备份） | 14/0 |
+| `_e2e_update_panel.mjs` | 设置页「📦 更新」的诚实性：演示清单不许报「有新版本」/不许出下载按钮 | 14/0 |
 | `_e2e_gallery3.mjs` / `_e2e_gallery*.mjs` | 图库列表/详情/批量 | 历史 |
 | `_e2e_update_ui.mjs` | 更新检查 UI | 历史 |
 | `_e2e_comfy_ui.mjs` / `_e2e_modelpaths.mjs` | ComfyUI 枚举与模型路径 | 历史 |

@@ -15,8 +15,14 @@ E 盘 StableDiffusionWebUILauncher.dll 得到）：
 
 清单来源（按优先级，永不 500）：
   1. 环境变量 COMFY_MANIFEST_URL：指向托管的 comfy 清单 JSON（产品分发后使用）。
-  2. 后端目录下的 comfy_manifest.json：本地清单（开发 / 演示用）。
-  3. 都没有 → has_update=False、source="none"。
+     显式 off/none/0/false → 禁用联网（离线环境）。
+  2. DEFAULT_COMFY_MANIFEST_URL 常量：正式发布源（GitHub Release latest 附件）。
+  3. 后端目录下的 comfy_manifest.json：本地清单（开发 / 演示用）。
+  4. 都没有 → has_update=False、source="none"。
+
+⚠️ 「演示清单不算更新」（第 30 批修复）：comfy_manifest.json 里 packs 的 url 是
+   example.com 占位、git_ref 写着 "DEMO-…（占位）" 时，**绝不能**报"有新版 0.39.3"——
+   用户点下载必然失败。这类清单 source="placeholder"、demo=True、has_update=False。
 
 清单 JSON 字段：
   {
@@ -39,7 +45,7 @@ import urllib.request
 from pathlib import Path
 
 from version import APP_NAME, APP_VERSION
-from update_check import version_compare
+from update_check import version_compare, is_placeholder_url, is_usable_url, resolve_manifest_url
 
 try:
     from config import COMFYUI_DIR
@@ -50,6 +56,25 @@ BACKEND_DIR = Path(__file__).parent
 
 # 内置 ComfyUI 的国内 Gitee 加速镜像（绘世同款；github.com 的 git 智能协议在国内易被掐断）
 DEFAULT_COMFY_GIT_REMOTE = "https://gitee.com/AIGODLIKE/ComfyUI"
+
+# 域 B 正式发布源（与 app 同策略：清单挂 Release latest 附件，URL 不变）
+DEFAULT_COMFY_MANIFEST_URL = (
+    "https://github.com/alice-xiaoying/content-studio/releases/latest/download/comfy_manifest.json"
+)
+
+
+def is_demo_git_ref(ref) -> bool:
+    """锁定 ref 是否是演示占位（真实发版必须是 40 位 commit SHA）。
+
+    历史占位写法：'DEMO-锁定并经联测的 commit SHA（占位，勿用于真实切换）'。
+    """
+    r = (ref or "").strip()
+    if not r:
+        return True
+    up = r.upper()
+    if "DEMO" in up or "占位" in r or "TODO" in up:
+        return True
+    return not re.fullmatch(r"[0-9a-fA-F]{7,40}", r)
 
 
 def read_local_comfy_version():
@@ -91,8 +116,12 @@ def _fetch_remote(url, timeout=5):
 
 
 def load_comfy_manifest():
-    """返回 (manifest_dict_or_None, source)。source ∈ {'remote','local','none'}。"""
-    url = os.environ.get("COMFY_MANIFEST_URL", "").strip()
+    """返回 (manifest_dict_or_None, source)。
+
+    source ∈ {'remote','local','placeholder','none'}；判据与 app 侧同口径：
+    packs 里 comfy-core 的下载地址是占位（example.com 等）→ placeholder。
+    """
+    url = resolve_manifest_url("COMFY_MANIFEST_URL", DEFAULT_COMFY_MANIFEST_URL)
     if url:
         data = _fetch_remote(url)
         if data:
@@ -100,9 +129,13 @@ def load_comfy_manifest():
     local = BACKEND_DIR / "comfy_manifest.json"
     if local.exists():
         try:
-            return json.loads(local.read_text(encoding="utf-8")), "local"
+            data = json.loads(local.read_text(encoding="utf-8"))
         except Exception:
             return None, "none"
+        core = ((data.get("packs") or {}).get("comfy-core") or {})
+        if is_placeholder_url(core.get("url")):
+            return data, "placeholder"
+        return data, "local"
     return None, "none"
 
 
@@ -121,6 +154,9 @@ def build_comfy_update_info():
         "packs": {},
         "plugins": [],
         "source": source,
+        "demo": False,
+        "demo_reason": None,
+        "can_download": False,
     }
     if not manifest:
         base.update(latest=current, has_update=False)
@@ -129,7 +165,23 @@ def build_comfy_update_info():
         return base
     comfy = manifest.get("comfyui") or {}
     latest = str(comfy.get("version", current or ""))
-    has_update = bool(current) and version_compare(latest, current) > 0
+    packs = manifest.get("packs") or {}
+    core = packs.get("comfy-core") or {}
+
+    # 演示清单判定：core 包下载地址占位（= 下载必失败）；git_ref 占位只作提示，不阻断升级
+    demo_reason = None
+    if source == "placeholder" or is_placeholder_url(core.get("url")):
+        demo_reason = "清单里的下载地址是演示占位（example.com 等），没有真实发布包"
+    elif not core.get("url"):
+        demo_reason = "清单没有 comfy-core 下载地址"
+    elif is_demo_git_ref(comfy.get("git_ref")):
+        demo_reason = None  # 走包升级不依赖 git ref；只在下文用 git_ref_demo 提示
+
+    demo = bool(demo_reason)
+    can_download = bool(is_usable_url(core.get("url"))) and not demo
+    # 演示清单不算更新（否则用户点"下载"必然失败）
+    has_update = (not demo) and bool(current) and version_compare(latest, current) > 0
+
     notes = manifest.get("notes") or []
     if isinstance(notes, str):
         notes = [notes]
@@ -141,8 +193,14 @@ def build_comfy_update_info():
         notes=notes,
         git_remote=comfy.get("git_remote", DEFAULT_COMFY_GIT_REMOTE),
         git_ref=comfy.get("git_ref"),
+        git_ref_demo=is_demo_git_ref(comfy.get("git_ref")),
         requirements_changed=bool(comfy.get("requirements_changed", False)),
-        packs=manifest.get("packs") or {},
+        packs=packs,
         plugins=manifest.get("plugins") or [],
+        demo=demo,
+        demo_reason=demo_reason,
+        can_download=can_download,
+        # sha256 缺失 = 能下但无法校验（发布前必须补）
+        verifiable=bool(core.get("sha256")),
     )
     return base

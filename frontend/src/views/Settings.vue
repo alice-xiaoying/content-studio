@@ -79,12 +79,20 @@
             </div>
             <n-button size="small" type="primary" :loading="checking" @click="checkUpdate">检查更新</n-button>
             <n-tag v-if="updateInfo.source === 'none'" type="default" size="small">未配置更新源</n-tag>
+            <n-tag v-else-if="updateInfo.source === 'placeholder' || updateInfo.demo" type="default" size="small">演示清单（未配置发布源）</n-tag>
             <n-tag v-else-if="!updateInfo.has_update" type="success" size="small">已是最新</n-tag>
             <n-tag v-else type="warning" size="small">有新版本</n-tag>
           </div>
 
           <n-alert v-if="updateError" type="error" :show-icon="false" style="margin-top:12px; font-size:12px;">
             {{ updateError }}
+          </n-alert>
+
+          <!-- 演示清单：诚实说明，绝不谎报"发现新版本"（否则用户点下载必然失败） -->
+          <n-alert v-else-if="updateInfo.demo" type="default" :show-icon="false" style="margin-top:12px; font-size:12px;">
+            <div style="font-weight:bold; margin-bottom:4px;">未配置正式发布源</div>
+            本地清单是演示数据（版本 {{ updateInfo.latest }}，当前 {{ updateInfo.current }}），下载地址是占位域名，
+            所以这里<b>不提供</b>在线升级。正式发版后由发布清单提供真实下载地址即可用。
           </n-alert>
 
           <n-alert v-else-if="updateInfo.has_update" type="warning" :show-icon="false" style="margin-top:12px;">
@@ -110,7 +118,7 @@
             </div>
           </n-alert>
 
-          <n-alert v-else-if="checked && updateInfo.source !== 'none'" type="success" :show-icon="false" style="margin-top:12px; font-size:12px;">
+          <n-alert v-else-if="checked && updateInfo.source !== 'none' && !updateInfo.demo" type="success" :show-icon="false" style="margin-top:12px; font-size:12px;">
             已是最新版本（{{ updateInfo.current }}）。
           </n-alert>
 
@@ -131,9 +139,19 @@
             </div>
             <n-button size="small" :loading="checkingComfy" @click="checkComfyUpdate">检查 ComfyUI 更新</n-button>
             <n-tag v-if="comfyUpdateInfo.source === 'none'" type="default" size="small">未配置 ComfyUI 更新源</n-tag>
+            <n-tag v-else-if="comfyUpdateInfo.source === 'placeholder' || comfyUpdateInfo.demo" type="default" size="small">演示清单（未配置发布源）</n-tag>
             <n-tag v-else-if="!comfyUpdateInfo.has_update" type="success" size="small">已是最新</n-tag>
             <n-tag v-else type="warning" size="small">有新版本</n-tag>
           </div>
+
+          <!-- 演示清单：说明为什么不能点升级（包地址是 example.com 占位） -->
+          <n-alert v-if="comfyUpdateInfo.demo" type="default" :show-icon="false" style="margin-top:12px; font-size:12px;">
+            <div style="font-weight:bold; margin-bottom:4px;">未配置 ComfyUI 正式发布源</div>
+            清单里内核版本是 {{ comfyUpdateInfo.latest }}（当前 {{ comfyUpdateInfo.current }}），但
+            {{ comfyUpdateInfo.demo_reason || '下载地址不可用' }}，因此不提供在线升级。
+            <span v-if="comfyUpdateInfo.git_ref_demo">清单里的「锁定 ref」也是演示占位，真实发版必须是经联测的 commit SHA。</span>
+            离线升级可用启动器整包替换（见 `model_download_guide.md`）。
+          </n-alert>
 
           <n-alert v-if="comfyUpdateInfo.has_update" type="warning" :show-icon="false" style="margin-top:12px;">
             <div style="font-weight:bold; margin-bottom:6px;">
