@@ -2,6 +2,9 @@ from fastapi import APIRouter, Depends, HTTPException
 from sqlalchemy.orm import Session
 from database import get_db
 from services.ai_service import AiService, self_base_url
+from services.safe_url import safe_get, UnsafeURLError
+from config import UPLOAD_DIR
+from pathlib import Path
 from services.template_service import TemplateService
 from models import Article
 from pydantic import BaseModel
@@ -348,7 +351,7 @@ async def ai_apply_template(data: ApplyTemplateRequest):
 
 async def _download_remote_images(html: str) -> str:
     """把 HTML 里的远程图片（非本地 uploads）下载转存到本地，src 换成 /uploads/xxx；失败保留原 src"""
-    import re as _re, hashlib, os, httpx as _httpx
+    import re as _re, hashlib, os
     from config import UPLOAD_DIR
     if not html:
         return html
@@ -360,42 +363,23 @@ async def _download_remote_images(html: str) -> str:
         src = m.group(1)
         if not src or src.startswith('/') or src.startswith('data:'):
             return m.group(0)
-        if 'localhost' in src or '127.0.0.1' in src:
-            return m.group(0)
+        # 第29批会审补（SSRF 同族）：原来只有一句 "localhost/127.0.0.1 就跳过" 的字符串判断，
+        # 挡不住 10.x / 192.168.x / 169.254.169.254 / [::ffff:127.0.0.1] 等写法 ——
+        # 而这段会对 AI 生成/模板 HTML 里的**每一个** <img src> 发请求（攻击面很大）。
+        # 统一走 safe_get：内网/回环/元数据地址直接拒绝（保留原 src，不阻断整篇生成）。
         try:
             fn = hashlib.md5(src.encode()).hexdigest()[:16] + '.png'
             dest = os.path.join(UPLOAD_DIR, fn)
             if not os.path.exists(dest):
-                async with _httpx.AsyncClient(timeout=20, follow_redirects=True) as client:
-                    resp = await client.get(src, headers={"User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Chrome/126 Safari/537.36"})
-                    if resp.status_code != 200:
-                        return m.group(0)
-                    os.makedirs(UPLOAD_DIR, exist_ok=True)
-                    with open(dest, 'wb') as f:
-                        f.write(resp.content)
+                resp = await safe_get(src, headers={"User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Chrome/126 Safari/537.36"})
+                if resp.status_code != 200:
+                    return m.group(0)
+                os.makedirs(UPLOAD_DIR, exist_ok=True)
+                with open(dest, 'wb') as f:
+                    f.write(resp.content)
             return f'<img src="/uploads/{fn}"{m.group(2)}'
-        except Exception as e:
-            print(f"[apply-template] 图片下载失败 {src[:60]}: {str(e)[:80]}")
-            return m.group(0)
-
-    async def _replace(m):
-        src = m.group(1)
-        if not src or src.startswith('/') or src.startswith('data:'):
-            return m.group(0)
-        if 'localhost' in src or '127.0.0.1' in src:
-            return m.group(0)
-        try:
-            fn = hashlib.md5(src.encode()).hexdigest()[:16] + '.png'
-            dest = os.path.join(UPLOAD_DIR, fn)
-            if not os.path.exists(dest):
-                async with _httpx.AsyncClient(timeout=20, follow_redirects=True) as client:
-                    resp = await client.get(src, headers={"User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Chrome/126 Safari/537.36"})
-                    if resp.status_code != 200:
-                        return m.group(0)
-                    os.makedirs(UPLOAD_DIR, exist_ok=True)
-                    with open(dest, 'wb') as f:
-                        f.write(resp.content)
-            return f'<img src="/uploads/{fn}"{m.group(2)}'
+        except UnsafeURLError:
+            return m.group(0)   # 内网/非法地址：保留原 URL（前端显示不出来也不会连内网）
         except Exception as e:
             print(f"[apply-template] 图片下载失败 {src[:60]}: {str(e)[:80]}")
             return m.group(0)
@@ -565,17 +549,38 @@ async def ai_auto_watermark(data: dict):
     if not image_url:
         return {"error": "No image URL"}
 
+    # ⚠️ 安全（第29批会审补）：`image_url` 是客户端可传的任意地址，原来 httpx 直连 →
+    # 又一条 SSRF 入口（把内网返回的内容当图片处理再返回结果）。
+    # 分两种来源，**本机资源不走 safe_get**（否则会被"内网拒绝"误伤）：
+    #   ① `/uploads/...`：直接读盘（最快，也不产生自发 HTTP）
+    #   ② 其它本机 API（如 `/api/images/{id}/raw`）：自访问 self_base_url，可信
+    #   ③ 外链：走 safe_get（预检 + 每跳复检 + 体积上限）
+    img_bytes = None
     if image_url.startswith("/"):
-        image_url = f"{self_base_url()}{image_url}"
+        rel = image_url.split("?")[0].split("#")[0].lstrip("/")
+        if rel.startswith("uploads/"):
+            try:
+                img_bytes = (Path(UPLOAD_DIR) / rel[len("uploads/"):]).read_bytes()
+            except Exception:
+                img_bytes = None
+        if img_bytes is None:
+            async with httpx.AsyncClient(timeout=30) as client:
+                r = await client.get(f"{self_base_url()}{image_url}")
+                r.raise_for_status()
+                img_bytes = r.content
+    else:
+        try:
+            r = await safe_get(image_url)
+            r.raise_for_status()
+            img_bytes = r.content
+        except UnsafeURLError as e:
+            raise HTTPException(400, f"图片地址不允许抓取：{e}")
 
-    # 下载图片到临时文件
+    # 写临时文件
     tmp = tempfile.NamedTemporaryFile(suffix=".png", delete=False)
     try:
-        async with httpx.AsyncClient(timeout=30) as client:
-            resp = await client.get(image_url)
-            resp.raise_for_status()
-            tmp.write(resp.content)
-            tmp.close()
+        tmp.write(img_bytes)
+        tmp.close()
 
         # 自动检测水印生成蒙版
         mask_path = detect_watermark_mask(tmp.name)

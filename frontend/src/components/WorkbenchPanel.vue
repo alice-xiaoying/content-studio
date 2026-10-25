@@ -186,7 +186,9 @@ const props = defineProps({
   initialWorkflowId: { type: [String, Number], default: '' },
   initialImageId: { type: [String, Number], default: '' },
 })
-let initialConsumed = false  // 只消费一次（mode 切换/重复进页面不重复预选）
+// 会审补（2026-10-25）：原来用一次性布尔，同路由只改 query（图库改成抽屉/弹层后就会出现）
+// 时组件被复用 → 第二次「去生图」静默无效。改成按"workflowId|imageId"签名去重。
+let lastConsumedSig = ''
 const mode = ref('workflow')
 const loading = ref(false)
 const comfyRunning = ref(true)
@@ -210,6 +212,8 @@ const pk = (step, p) => `${step.step}::${p.key}`
 onMounted(() => { loadAll() })
 onBeforeUnmount(() => { if (pollTimer) clearInterval(pollTimer) })
 watch(mode, () => { if (selected.value) deselect() })
+// query（props）变化 → 重新消费一次（签名相同则跳过，避免重复压帧/重复预填）
+watch(() => `${props.initialWorkflowId || ''}|${props.initialImageId || ''}`, () => { consumeInitial() })
 
 async function loadAll() {
   loading.value = true
@@ -241,9 +245,10 @@ function findImageSlot() {
 
 // C1：消费一次「图库送生图」的预选/预填（在列表就绪后）
 async function consumeInitial() {
-  if (initialConsumed) return
   if (!props.initialWorkflowId) return
-  initialConsumed = true
+  const sig = `${props.initialWorkflowId || ''}|${props.initialImageId || ''}`
+  if (sig === lastConsumedSig) return
+  lastConsumedSig = sig
   const it = workflows.value.find(x => String(x.id) === String(props.initialWorkflowId))
   if (!it) {
     message.warning('指定的工作流不存在：' + props.initialWorkflowId)

@@ -41,7 +41,7 @@ async def list_wf():
     else:
         try:
             import httpx
-            comfy_ok = (await httpx.AsyncClient(timeout=3).get(we._comfy_url() + "/system_stats")).status_code == 200
+            comfy_ok = (await httpx.AsyncClient(timeout=3).get(we._comfy_url() + "/system_stats")).status_code == 200  # ssrf-ok: 固定本机 ComfyUI
         except Exception:
             comfy_ok = False
     out = []

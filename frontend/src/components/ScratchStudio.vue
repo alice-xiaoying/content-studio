@@ -1061,7 +1061,14 @@ function applyToArticle() {
     // B8：先记工作台历史帧（force），再以 allowUndo 同步——整个工作台会话
     // 只在"应用到文章"这一刻往编辑器撤销栈压一帧。
     recordBeforeChange(true)
-    applyNow(true)
+    // 会审补（2026-10-25）：applyNow 在"没有选中积木/SET 失败"时返回 false，
+    // 原来忽略返回值照样弹「✅ 已应用到文章」→ 用户以为存上了、其实什么都没写。
+    const ok = applyNow(true)
+    if (!ok) {
+      message.warning('没有找到可应用的目标积木 —— 请先在编辑器里选中一块，或从图层里选一层')
+      log('SCRATCH_APPLY_NO_TARGET', {})
+      return
+    }
     emit('applied')
     message.success('✅ 已应用到文章')
   } catch (err) {

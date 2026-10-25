@@ -1,6 +1,7 @@
 from fastapi import APIRouter, HTTPException
 from pydantic import BaseModel
 from services.image_service import ImageService
+from services.safe_url import safe_get, UnsafeURLError
 import httpx
 import re
 from urllib.parse import quote
@@ -18,11 +19,14 @@ class ScrapeRequest(BaseModel):
 @router.post("/discover")
 async def discover_images(data: ScrapeRequest):
     headers = {"User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36"}
+    # 第29批会审补（SSRF 同族收口）：这是"用户主动抓某个页面"，语义上允许外网抓取，
+    # 但**绝不允许**打内网/回环/云元数据（否则它就是一条现成的内网探测通道）。
     try:
-        async with httpx.AsyncClient(timeout=30, follow_redirects=True) as client:
-            resp = await client.get(data.url, headers=headers)
-            resp.raise_for_status()
-            html = resp.text
+        resp = await safe_get(data.url, headers=headers)
+        resp.raise_for_status()
+        html = resp.text
+    except UnsafeURLError as e:
+        raise HTTPException(400, f"该地址不允许抓取：{e}")
     except Exception as e:
         raise HTTPException(400, f"获取页面失败: {str(e)}")
 
@@ -44,19 +48,21 @@ async def discover_images(data: ScrapeRequest):
 @router.post("/download")
 async def download_images(urls: list[str], auto_filter: bool = False, filter_keywords: str = ""):
     results = []
-    async with httpx.AsyncClient(timeout=30, follow_redirects=True) as client:
-        for url in urls[:10]:
-            try:
-                resp = await client.get(url)
-                resp.raise_for_status()
-                filename = url.split("/")[-1].split("?")[0]
-                if not filename or "." not in filename:
-                    filename = f"scraped_{len(results)}.jpg"
-                content = resp.content
-                info = ImageService.save_upload(content, filename)
-                results.append({"url": url, "status": "success", "file": info["filename"]})
-            except Exception as e:
-                results.append({"url": url, "status": "failed", "error": str(e)})
+    for url in urls[:10]:
+        try:
+            # 每个图片地址同样过 safe_get（外链图片也可能被指向内网服务）
+            resp = await safe_get(url)
+            resp.raise_for_status()
+            filename = url.split("/")[-1].split("?")[0]
+            if not filename or "." not in filename:
+                filename = f"scraped_{len(results)}.jpg"
+            content = resp.content
+            info = ImageService.save_upload(content, filename)
+            results.append({"url": url, "status": "success", "file": info["filename"]})
+        except UnsafeURLError as e:
+            results.append({"url": url, "status": "failed", "error": f"地址不允许抓取：{e}"})
+        except Exception as e:
+            results.append({"url": url, "status": "failed", "error": str(e)})
     return {"results": results}
 
 

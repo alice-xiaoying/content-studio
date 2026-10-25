@@ -19,7 +19,7 @@ async def ai_status():
     comfy_ok = False
     if comfy_installed:
         try:
-            r = httpx.get("http://127.0.0.1:8188/system_stats", timeout=2)
+            r = httpx.get("http://127.0.0.1:8188/system_stats", timeout=2)  # ssrf-ok: 固定本机 ComfyUI，无外部输入
             comfy_ok = r.status_code == 200
         except Exception:
             comfy_ok = False

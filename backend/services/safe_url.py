@@ -60,6 +60,8 @@ def is_wechat_url(url: str) -> bool:
 
 MAX_REDIRECTS = 3
 _TIMEOUT = 20
+# 单次抓取允许的最大响应体（默认 40MB，够 4K 图与整页 HTML；防"恶意大文件把内存吃爆"）
+MAX_BYTES_DEFAULT = 40 * 1024 * 1024
 
 
 class UnsafeURLError(Exception):
@@ -119,13 +121,14 @@ def is_safe_remote_url(url: str) -> tuple[bool, str]:
     return True, "ok"
 
 
-async def safe_get(url: str, headers: dict | None = None, max_redirects: int = MAX_REDIRECTS):
-    """带 SSRF 防护的 GET：预检 + 禁内部跟随 + 手工重定向循环（每跳复检）。
+async def safe_get(url: str, headers: dict | None = None, max_redirects: int = MAX_REDIRECTS,
+                   max_bytes: int = MAX_BYTES_DEFAULT):
+    """带 SSRF 防护的 GET：预检 + 禁内部跟随 + 手工重定向循环（每跳复检）+ 响应体上限。
 
     返回 httpx.Response（已 raise_for_status 由调用方决定；本函数只保证「连上了」）。
     用法：
         resp = await safe_get(url, headers={...})
-    抛 UnsafeURLError（预检/复检失败或跳数超限）。
+    抛 UnsafeURLError（预检/复检失败、跳数超限、或响应体超过 max_bytes）。
     """
     import httpx  # 延迟 import，模块可被无 httpx 环境单测
 
@@ -152,6 +155,17 @@ async def safe_get(url: str, headers: dict | None = None, max_redirects: int = M
                     raise UnsafeURLError("拒绝 https→http 降级重定向")
                 cur = nxt
                 continue
+            # 体积上限：先用 content-length 预检（能在下载前就拒掉），再按实际字节复核
+            # （有些服务不给 content-length / 给假值）。残余：httpx 非流式读取，
+            # 恶意方无 content-length 时仍会先落内存再被拒——本服务只监听本机，接受该残余。
+            try:
+                declared = int(resp.headers.get("content-length") or 0)
+            except (TypeError, ValueError):
+                declared = 0
+            if declared and declared > max_bytes:
+                raise UnsafeURLError(f"响应体过大（{declared // 1024 // 1024}MB > 上限 {max_bytes // 1024 // 1024}MB）")
+            if len(resp.content or b"") > max_bytes:
+                raise UnsafeURLError(f"响应体过大（> 上限 {max_bytes // 1024 // 1024}MB）")
             return resp
 
 

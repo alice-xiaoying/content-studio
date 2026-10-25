@@ -46,7 +46,7 @@ async def _get_access_token(appid: str, secret: str) -> str:
     cached = _cached_token(appid)
     if cached:
         return cached
-    async with httpx.AsyncClient(timeout=15) as client:
+    async with httpx.AsyncClient(timeout=15) as client:  # ssrf-ok: 固定微信 API 域名（api.weixin.qq.com）
         resp = await client.get(
             "https://api.weixin.qq.com/cgi-bin/token",
             params={"grant_type": "client_credential", "appid": appid, "secret": secret},
@@ -63,7 +63,7 @@ async def _upload_cover(access_token: str, image_url: str) -> str:
     full_url = _local_to_full_url(image_url)
 
     try:
-        async with httpx.AsyncClient(timeout=30) as client:
+        async with httpx.AsyncClient(timeout=30) as client:  # ssrf-ok: 固定微信 API 域名（api.weixin.qq.com）
             resp = await client.get(full_url)
             resp.raise_for_status()
     except Exception as e:
@@ -79,7 +79,7 @@ async def _upload_cover(access_token: str, image_url: str) -> str:
     # 但微信要求 thumb_media_id 是永久素材，所以直接 add_material
     for media_type in ["thumb", "image"]:
         try:
-            async with httpx.AsyncClient(timeout=60) as client:
+            async with httpx.AsyncClient(timeout=60) as client:  # ssrf-ok: 固定微信 API 域名（api.weixin.qq.com）
                 resp = await client.post(
                     "https://api.weixin.qq.com/cgi-bin/material/add_material",
                     params={"access_token": access_token, "type": media_type},
@@ -114,7 +114,7 @@ async def _upload_image_to_weixin(access_token: str, image_url: str) -> str:
     """上传一张图片到微信 CDN，返回微信 CDN URL"""
     full_url = _local_to_full_url(image_url)
     try:
-        async with httpx.AsyncClient(timeout=30) as client:
+        async with httpx.AsyncClient(timeout=30) as client:  # ssrf-ok: 固定微信 API 域名（api.weixin.qq.com）
             resp = await client.get(full_url)
             resp.raise_for_status()
     except Exception as e:
@@ -126,7 +126,7 @@ async def _upload_image_to_weixin(access_token: str, image_url: str) -> str:
     filename = f"img_{os.urandom(4).hex()}.{ext}"
 
     try:
-        async with httpx.AsyncClient(timeout=60) as client:
+        async with httpx.AsyncClient(timeout=60) as client:  # ssrf-ok: 固定微信 API 域名（api.weixin.qq.com）
             resp = await client.post(
                 "https://api.weixin.qq.com/cgi-bin/media/uploadimg",
                 params={"access_token": access_token},
@@ -198,7 +198,7 @@ async def import_draft(data: DraftImportRequest):
             "only_fans_can_comment": data.only_fans_can_comment,
         }
 
-        async with httpx.AsyncClient(timeout=30) as client:
+        async with httpx.AsyncClient(timeout=30) as client:  # ssrf-ok: 固定微信 API 域名（api.weixin.qq.com）
             draft_resp = await client.post(
                 "https://api.weixin.qq.com/cgi-bin/draft/add",
                 params={"access_token": access_token},

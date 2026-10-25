@@ -42,19 +42,40 @@ async def _get_image(image_url: str) -> np.ndarray:
     if image_url in _image_cache:
         return _image_cache[image_url]
 
+    # 第29批会审补：image_url 由前端传入 → 外链必须过 safe_get（原来直连 = 又一条 SSRF）；
+    # 本机 `/uploads/...` 直接读盘，其它本机 API 走 self_base_url。
+    data_bytes = None
     if image_url.startswith("/"):
-        full_url = f"http://127.0.0.1:8000{image_url}"
+        rel = image_url.split("?")[0].lstrip("/")
+        if rel.startswith("uploads/"):
+            try:
+                from config import UPLOAD_DIR
+                from pathlib import Path as _P
+                data_bytes = (_P(UPLOAD_DIR) / rel[len("uploads/"):]).read_bytes()
+            except Exception:
+                data_bytes = None
+        if data_bytes is None:
+            try:
+                from services.ai_service import self_base_url
+                base = self_base_url()
+            except Exception:
+                base = "http://127.0.0.1:8000"
+            async with httpx.AsyncClient(timeout=30) as client:
+                resp = await client.get(f"{base}{image_url}")
+                resp.raise_for_status()
+                data_bytes = resp.content
     else:
-        full_url = image_url
-
-    try:
-        async with httpx.AsyncClient(timeout=30) as client:
-            resp = await client.get(full_url)
+        try:
+            from services.safe_url import safe_get, UnsafeURLError
+            resp = await safe_get(image_url)
             resp.raise_for_status()
-    except Exception as e:
-        raise HTTPException(400, f"图片下载失败: {e}")
+            data_bytes = resp.content
+        except UnsafeURLError as e:
+            raise HTTPException(400, f"图片地址不允许抓取：{e}")
+        except Exception as e:
+            raise HTTPException(400, f"图片下载失败: {e}")
 
-    img = Image.open(io.BytesIO(resp.content))
+    img = Image.open(io.BytesIO(data_bytes))
     if img.mode != "RGB":
         img = img.convert("RGB")
     arr = np.array(img)

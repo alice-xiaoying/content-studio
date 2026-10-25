@@ -4,10 +4,13 @@ from database import get_db
 from models import AiGenerationHistory
 from pydantic import BaseModel
 from datetime import datetime, timezone
-import httpx
 from pathlib import Path
+import logging
 import uuid
 from config import UPLOAD_DIR
+from services.safe_url import safe_get
+
+logger = logging.getLogger(__name__)
 
 router = APIRouter(prefix="/api/ai-history", tags=["AI 生成历史"])
 
@@ -39,13 +42,18 @@ def list_history(db: Session = Depends(get_db)):
 
 
 @router.post("")
-def save_history(data: HistoryCreate, db: Session = Depends(get_db)):
-    """保存 AI 生成历史（并自动下载图片到本地）"""
+async def save_history(data: HistoryCreate, db: Session = Depends(get_db)):
+    """保存 AI 生成历史（并自动下载图片到本地）
+
+    ⚠️ 安全（第29批会审补）：`image_url` 是**客户端可传的任意地址**，原来 httpx 直连 +
+    follow_redirects=True → 又一条 SSRF 入口（能把内网返回的内容落到 uploads/ 再读出来）。
+    现在统一走 safe_get（预检 + 每跳复检 + 体积上限）；失败就退回"只存远程 URL"的旧行为。
+    """
     local_path = None
 
     # 尝试下载到本地
     try:
-        resp = httpx.get(data.image_url, timeout=30, follow_redirects=True)
+        resp = await safe_get(data.image_url)
         if resp.status_code == 200:
             ext = "png"
             filename = f"ai_{uuid.uuid4().hex}.{ext}"
@@ -54,8 +62,8 @@ def save_history(data: HistoryCreate, db: Session = Depends(get_db)):
             filepath = save_dir / filename
             filepath.write_bytes(resp.content)
             local_path = str(filepath)
-    except Exception:
-        pass  # 下载失败就用远程 URL
+    except Exception as e:
+        logger.warning("ai-history 图片本地化跳过（%s）：%s", data.image_url[:80], e)  # 下载失败就用远程 URL
 
     record = AiGenerationHistory(
         prompt=data.prompt,

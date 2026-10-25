@@ -133,10 +133,11 @@ class ImportRequest(BaseModel):
 async def fetch_wechat_raw(url: str):
     """直接抓取微信原文 HTML（原始 js_content 结构，原汁原味），返回 (title, content)"""
     url = (url or '').strip()
-    async with httpx.AsyncClient(timeout=60, follow_redirects=True) as client:
-        resp = await client.get(url, headers={"User-Agent": WX_UA})
-        resp.raise_for_status()
-        html = resp.text
+    # 纵深防御（第29批会审补）：调用方已用 is_wechat_url 判过，但这里也过 safe_get ——
+    # 万一将来有别的调用点直接传 URL，也不会变成内网探测器。
+    resp = await safe_get(url, headers={"User-Agent": WX_UA})
+    resp.raise_for_status()
+    html = resp.text
     # 提取 js_content（微信正文容器，后面紧跟 <script）
     m = re.search(r'<div[^>]*id="js_content"[^>]*>(.*?)</div>\s*<script', html, re.S)
     if not m:
