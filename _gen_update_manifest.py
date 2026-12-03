@@ -18,8 +18,8 @@
     python _make_release.py --notes "..." 
     # 2) 生成应用更新清单（download_url 指向该 Release 的附件）
     python _gen_update_manifest.py --kind app \
-        --asset dist-release/app-2.2.0.zip \
-        --base-url https://github.com/alice-xiaoying/content-studio/releases/download/v2.2.0/ \
+        --asset dist-release/app-3.0.0.zip \
+        --base-url https://github.com/alice-xiaoying/content-studio/releases/download/v3.0.0/ \
         --notes-file notes.md \
         --out dist-release/update_manifest.json
 
@@ -28,7 +28,7 @@
         --comfy-version 0.39.3 --git-ref <40位commit SHA> \
         --core-zip dist-release/comfy-core-0.39.3.zip \
         --plugins-zip dist-release/comfy-plugins-2026-10-25.zip \
-        --base-url https://github.com/.../releases/download/v2.2.0/ \
+        --base-url https://github.com/.../releases/download/v3.0.0/ \
         --notes "内核 0.39.2 → 0.39.3" \
         --out dist-release/comfy_manifest.json
 
@@ -119,9 +119,13 @@ def parse_notes(args):
 def build_app(args) -> int:
     asset = Path(args.asset) if args.asset else None
     if asset is None:
-        cands = sorted((ROOT / "dist-release").glob("app-*.zip"))
+        # 只认 `app-<版本>.zip`。以前是 glob("app-*.zip")：模型包 app-models-1.zip
+        # 和字体包 app-fonts-1.zip 也会命中，字典序还排在最后 —— 不带 --asset 时
+        # 版本号会被读成 "models-1"，version_tuple() 直接崩，或者把模型包当 app 发。
+        cands = sorted(p for p in (ROOT / "dist-release").glob("app-*.zip")
+                       if re.fullmatch(r"app-\d[\d.]*\.zip", p.name))
         if not cands:
-            return fail("dist-release 下没有 app-*.zip；先跑 _make_release.py 或显式 --asset")
+            return fail("dist-release 下没有 app-<版本>.zip；先跑 _make_release.py 或显式 --asset")
         asset = cands[-1]
     if not asset.exists():
         return fail(f"产物不存在：{asset}")
@@ -135,7 +139,7 @@ def build_app(args) -> int:
         )
     base = (args.base_url or "").strip()
     if not base:
-        return fail("必须给 --base-url（该 Release 附件目录，例如 .../releases/download/v2.2.0/）")
+        return fail("必须给 --base-url（该 Release 附件目录，例如 .../releases/download/v3.0.0/）")
     if is_placeholder_url(base):
         return fail("--base-url 是占位地址（example.com 等），不能用来发布")
     if not base.endswith("/"):
@@ -266,8 +270,14 @@ def check_manifest(path: str) -> int:
             bad.append("size 缺失或非正数")
         if not d.get("version"):
             bad.append("缺 version")
-        elif version_tuple(d["version"]) <= version_tuple(current_app_version()) and not d.get("_allow_equal"):
-            bad.append(f"清单版本 {d['version']} 不高于 VERSION.txt={current_app_version()}")
+        else:
+            try:
+                version_tuple(d["version"])
+            except Exception:
+                bad.append(f"version 不是合法版本号：{d['version']!r}")
+        # 说明：发布期「清单版本必须高于已装版本」的语义由 build_app 在生成时
+        # 用 --allow-equal 控制（本地 VERSION.txt 已是新版本，不能拿它当基线，
+        # 否则任何一次正常发版 --check 都会误判失败）。此处只校验格式合法性。
         if not d.get("notes"):
             bad.append("缺 notes")
         print(f"[check] app 清单：version={d.get('version')}  size={d.get('size')}  source_url={str(d.get('download_url'))[:70]}")
