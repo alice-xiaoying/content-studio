@@ -41,7 +41,8 @@ async def list_wf():
     else:
         try:
             import httpx
-            comfy_ok = (await httpx.AsyncClient(timeout=3).get(we._comfy_url() + "/system_stats")).status_code == 200  # ssrf-ok: 固定本机 ComfyUI
+            async with httpx.AsyncClient(timeout=3) as _c:  # ssrf-ok: 固定本机 ComfyUI
+                comfy_ok = (await _c.get(we._comfy_url() + "/system_stats")).status_code == 200
         except Exception:
             comfy_ok = False
     out = []
@@ -51,7 +52,10 @@ async def list_wf():
                     "available": not miss,
                     "missing_nodes": miss,
                     "comfyui_running": comfy_ok})
-    return {"workflows": out, "comfyui_running": comfy_ok}
+    # 第 59 批 F4：把 ComfyUI 的真实基址一并返回。
+    # 前端「在 ComfyUI 中打开」「发送到 ComfyUI 后跳转」原来写死 127.0.0.1:8188，
+    # 端口一改（或走局域网）就打开一个空白页，而用户会以为"ComfyUI 挂了"。
+    return {"workflows": out, "comfyui_running": comfy_ok, "comfyui_url": we._comfy_url()}
 
 
 @router.get("/enums/{kind}")

@@ -117,13 +117,32 @@ def missing_dist_names(dists, req_file):
 
 
 def missing_modules(py, mods):
-    miss = []
-    for m in mods:
-        rc, _ = run(py, "import importlib.util,sys;"
-                        "sys.exit(0 if importlib.util.find_spec('%s') else 3)" % m, timeout=90)
-        if rc != 0:
-            miss.append(m)
-    return miss
+    """一次子进程查完所有模块。
+
+    旧实现是 `for m in mods: run(py, "importlib.util.find_spec(...)")` ——
+    COMFY_PROBE 有 10 个模块、每个候选环境都要查一遍，而每次 `run` 都要冷启动
+    一个 Python 解释器（0.5~1.5s）。6 个候选环境 = 60 次进程启动，
+    用户在面板上点「环境自检」要干等半分钟，很容易被当成卡死。
+    """
+    mods = list(mods or [])
+    if not mods:
+        return []
+    code = (
+        "import importlib.util as u\n"
+        "ms=%r\n"
+        "def miss(m):\n"
+        "    try:\n"
+        "        return not u.find_spec(m)\n"
+        "    except Exception:\n"
+        "        return True\n"
+        "print('MISS:'+','.join(m for m in ms if miss(m)))\n"
+    ) % (mods,)
+    rc, out = run(py, code, timeout=90)
+    for line in out.splitlines():
+        if line.startswith("MISS:"):
+            return [x for x in line[5:].split(",") if x]
+    # 解释器都跑不起来 / 输出被别的报错冲掉 → 全部按缺失处理（保守，宁可多报）
+    return mods
 
 
 def env_usable(py):
@@ -441,8 +460,9 @@ def main() -> int:
         ok("系统 ffmpeg: %s" % sys_ff)
     else:
         warn("没有 ffmpeg（视频相关功能不可用，图片功能不受影响）")
-    for label, d, probe in (("AI 助手 cowagent", root / "plugins" / "cowagent", "venv"),
-                            ("内容匠 ContentCraft", root / "plugins" / "ContentCraft", "node")):
+    # 第 79 批：外接 CowAgent(9899) 已摘掉，助手改由内置 Agent 内核承担（无需外部服务）
+    ok("工作室助手 = 内置 Agent 内核（不依赖 9899 端口）")
+    for label, d, probe in (("内容匠 ContentCraft", root / "plugins" / "ContentCraft", "node"),):
         if not d.exists():
             warn("没有 %s 插件" % label)
             continue

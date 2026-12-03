@@ -29,6 +29,12 @@ def _store_token(appid: str, token: str, expires_in: int):
     _token_cache[appid] = {"token": token, "expires_at": __import__("time").time() + expires_in - 60}
 
 
+class SanitizeRequest(BaseModel):
+    """第 55 批 C1：只体检不上传（前端「微信体检」按钮 / 工作流节点用）"""
+    content: str = ""
+    keep_html: bool = False  # True 时返回清洗后的 HTML（默认只给报告，避免误覆盖编辑器内容）
+
+
 class DraftImportRequest(BaseModel):
     appid: str
     appsecret: str
@@ -169,6 +175,22 @@ async def _process_content_images(access_token: str, content: str) -> str:
     return content
 
 
+@router.post("/check")
+async def check_content(data: SanitizeRequest):
+    """微信体检：告诉我这篇发到公众号会掉什么、还剩几个动画真的能播。
+
+    不联网、不花钱（纯正则）。默认不改内容，只返回报告 —— 因为编辑器里
+    CSS 动画是能看的，只有在「发出去」这一刻才需要降级。
+    """
+    from services.wechat_sanitize import sanitize
+    src = data.content or ""
+    res = sanitize(src)
+    out = {"report": res["report"]}
+    if data.keep_html:
+        out["html"] = res["html"]
+    return out
+
+
 @router.post("/import-draft")
 async def import_draft(data: DraftImportRequest):
     """将文章导入微信公众号草稿箱"""
@@ -183,8 +205,21 @@ async def import_draft(data: DraftImportRequest):
         else:
             raise HTTPException(400, "请先设置封面图")
 
+        # 2.5 第 55 批 C1：主动降级，别让微信静默剥（以前是直接交出去，
+        # 结果 CSS 动画被吃掉、opacity:0 的元素变空白，用户以为"发出去了但白屏"）
+        from services.wechat_sanitize import sanitize
+        _clean = sanitize(data.content or "")
+        content = _clean["html"]
+        wx_report = _clean["report"]
+        logger.info(
+            "微信清洗：剥掉 %s；降级 %s；存活动画 %s 个；%.1fKB",
+            [f"{x['kind']}×{x['count']}" for x in wx_report["stripped"]],
+            [f"{x['kind']}×{x['count']}" for x in wx_report["downgraded"]],
+            wx_report["anim_alive"], wx_report["size_kb"],
+        )
+
         # 3. 处理文章中的图片（上传到微信 CDN）
-        content = await _process_content_images(access_token, data.content)
+        content = await _process_content_images(access_token, content)
 
         # 4. 创建草稿
         article = {
@@ -207,7 +242,9 @@ async def import_draft(data: DraftImportRequest):
             draft_data = draft_resp.json()
 
         if "media_id" in draft_data:
-            return {"success": True, "media_id": draft_data["media_id"], "message": "已成功导入公众号草稿箱（图片已自动上传）"}
+            return {"success": True, "media_id": draft_data["media_id"],
+                    "report": wx_report,
+                    "message": "已成功导入公众号草稿箱（图片已自动上传）"}
         else:
             raise HTTPException(400, f"创建草稿失败: {draft_data.get('errmsg', '未知错误')}")
 

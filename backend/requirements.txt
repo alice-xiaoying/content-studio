@@ -7,3 +7,12 @@ pydantic>=2.0
 python-multipart
 opencv-python>=4.0
 numpy>=1.24
+# 安全补丁（2026-10-25）：TLS CA 信任库锁定到已审阅版本，避免 transitive 漂移到旧证书
+certifi==2026.10.23
+lxml>=5.0
+# 第 82 批：助手读文档（PDF / Excel）。docx/pptx 用 zip+正则，不额外引库。
+pypdf>=5.0
+openpyxl>=3.1
+# 第 83 批：把文档渲染成页图（像人一样看扫描件/版式）。Word/PPT/Excel 走本机 Office COM。
+pymupdf>=1.24
+pywin32>=306; sys_platform == "win32"

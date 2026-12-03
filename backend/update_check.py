@@ -19,9 +19,9 @@
 清单 JSON 字段：
   {
     "name": "Content Studio",
-    "version": "2.2.0",
+    "version": "3.0.0",
     "channel": "stable",
-    "published_at": "2026-10-23",
+    "published_at": "2026-11-01",
     "notes": ["更新点 1", "更新点 2"],
     "download_url": "https://...",
     "sha256": "（远程发布包必带；app_updater.download_stage 靠它防篡改）",

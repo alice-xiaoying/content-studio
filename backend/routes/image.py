@@ -1,19 +1,16 @@
+from timeutil import iso_utc
 from fastapi import APIRouter, Depends, UploadFile, File, Form, HTTPException
 from sqlalchemy.orm import Session
 from database import get_db
 from models import Image, Tag
 from services.image_service import ImageService
+from pathlib import Path
+from config import UPLOAD_DIR, MAX_IMAGE_SIZE_MB
 from services.ai_service import AiService
 from pydantic import BaseModel
 
-from fastapi import APIRouter, Depends, UploadFile, File, Form, HTTPException, Body
-from sqlalchemy.orm import Session
-from database import get_db
-from models import Image, Tag
-from services.image_service import ImageService
-from services.ai_service import AiService
-from pydantic import BaseModel
 import httpx
+from fastapi import Body
 
 from services.safe_url import safe_get, UnsafeURLError
 
@@ -104,7 +101,7 @@ def list_images(
             "source": img.source,
             "description": img.ai_description,
             "tags": [t.name for t in img.tags],
-            "created_at": img.created_at.isoformat(),
+            "created_at": iso_utc(img.created_at),
         }
         for img in images
     ]
@@ -128,7 +125,7 @@ def get_image(image_id: int, db: Session = Depends(get_db)):
         "source": img.source,
         "description": img.ai_description,
         "tags": [t.name for t in img.tags],
-        "created_at": img.created_at.isoformat(),
+        "created_at": iso_utc(img.created_at),
     }
 
 
@@ -170,6 +167,55 @@ async def upload_image(
     db.commit()
     db.refresh(img)
     return {"id": img.id, "url": f"/uploads/{info['filename']}", "width": info["width"], "height": info["height"], "message": "上传成功"}
+
+
+@router.put("/{image_id}/content")
+async def replace_image_content(
+    image_id: int,
+    file: UploadFile = File(...),
+    db: Session = Depends(get_db),
+):
+    """用新图**覆盖原图**：id / 文件名 / URL 全部不变，只换内容与尺寸。
+
+    为什么需要：图片编辑页原来只有"保存到图库"一条路（上传成一张新图），
+    于是同一张图在库里有两份，用户改完还得自己认哪张是新的；如果本来就没改动，
+    还会平白多出一张。覆盖路径不变，文章里引用这张图的地方也自动跟着更新。
+    """
+    img = db.query(Image).filter(Image.id == image_id).first()
+    if not img:
+        raise HTTPException(404, "图片不存在")
+
+    content = await file.read()
+    if not content:
+        raise HTTPException(400, "空文件")
+    if len(content) > MAX_IMAGE_SIZE_MB * 1024 * 1024:
+        raise HTTPException(400, f"文件过大，最大 {MAX_IMAGE_SIZE_MB}MB")
+
+    from io import BytesIO
+    from PIL import Image as PILImage
+    try:
+        with PILImage.open(BytesIO(content)) as probe:
+            probe.verify()          # 只验"是不是真图片"，不信任后缀
+    except Exception:
+        raise HTTPException(400, "不是有效的图片文件")
+
+    target = Path(UPLOAD_DIR) / Path(img.filepath).name
+    if not target.exists():
+        # 原文件被人从磁盘删了：拒绝，别造出"有记录没文件"的坏数据
+        raise HTTPException(409, "原图文件已不存在，请改用「另存为新图」")
+
+    target.write_bytes(content)
+    with PILImage.open(target) as im:
+        img.width, img.height = im.size
+    img.file_size = len(content)
+    if file.content_type:
+        img.mime_type = file.content_type
+    db.commit()
+    db.refresh(img)
+    return {
+        "id": img.id, "width": img.width, "height": img.height,
+        "file_size": img.file_size, "message": "已覆盖原图",
+    }
 
 
 @router.post("/ai-analyze/{image_id}")

@@ -115,27 +115,34 @@ def _fetch_remote(url, timeout=5):
         return None
 
 
-def load_comfy_manifest():
+def load_comfy_manifest(allow_remote: bool = True):
     """返回 (manifest_dict_or_None, source)。
 
     source ∈ {'remote','local','placeholder','none'}；判据与 app 侧同口径：
     packs 里 comfy-core 的下载地址是占位（example.com 等）→ placeholder。
+
+    ⚠️ 顺序铁律（第 59 批）：**本地清单优先**，远程只做补充。
+    旧实现先打远程（`DEFAULT_COMFY_MANIFEST_URL` 指向的 GitHub Release 在当前构建里并不存在），
+    每次「检查 ComfyUI 更新」都要白等 5s 超时才回退本地 —— 设置页点一下按钮，转 5~6 秒才出结果，
+    用户以为卡死了（实测 5.1s / 5.1s / 1.3s 波动）。离线包场景本来也拿不到 GitHub，
+    更没有理由为它阻塞界面。
     """
-    url = resolve_manifest_url("COMFY_MANIFEST_URL", DEFAULT_COMFY_MANIFEST_URL)
-    if url:
-        data = _fetch_remote(url)
-        if data:
-            return data, "remote"
     local = BACKEND_DIR / "comfy_manifest.json"
     if local.exists():
         try:
             data = json.loads(local.read_text(encoding="utf-8"))
         except Exception:
-            return None, "none"
-        core = ((data.get("packs") or {}).get("comfy-core") or {})
-        if is_placeholder_url(core.get("url")):
-            return data, "placeholder"
-        return data, "local"
+            data = None
+        if data:
+            core = ((data.get("packs") or {}).get("comfy-core") or {})
+            return data, ("placeholder" if is_placeholder_url(core.get("url")) else "local")
+        # 本地清单坏掉：继续往下试远程，别直接判 none
+    if allow_remote:
+        url = resolve_manifest_url("COMFY_MANIFEST_URL", DEFAULT_COMFY_MANIFEST_URL)
+        if url:
+            data = _fetch_remote(url)
+            if data:
+                return data, "remote"
     return None, "none"
 
 

@@ -490,18 +490,45 @@ def rerun_requirements() -> dict:
     return {"ok": True, "message": "已开始重装依赖（可能需要几分钟），进度见状态行"}
 
 
+# CUDA 敏感依赖（torch 家族）由 start.bat 的专用 cu130 轮子步骤单独安装，
+# 绝不能被普通 `pip install -r requirements.txt` 触碰——否则会把 cu130 换成
+# PyPI 默认 CUDA/CPU 构建，直接废掉 RTX 5070 上的 ComfyUI。
+# 这里镜像 start.bat 的 findstr /v /x 语义：跳过整行正好是 torch/torchvision/torchaudio 的行
+# （torchsde 等非 CUDA 依赖保留，与 start.bat 行为一致）。
+_TORCH_ONLY_LINES = {"torch", "torchvision", "torchaudio"}
+
+
+def _strip_torch_requirements(req_path: Path, logf):
+    """返回去掉 torch 家族整行后的临时需求文件；原文件不动。"""
+    kept, dropped = [], []
+    for line in req_path.read_text(encoding="utf-8").splitlines():
+        bare = line.split("#", 1)[0].strip().lower()
+        if bare in _TORCH_ONLY_LINES:
+            dropped.append(line)
+            continue
+        kept.append(line)
+    tmp = req_path.with_name(req_path.stem + ".notorch" + req_path.suffix)
+    tmp.write_text("\n".join(kept) + "\n", encoding="utf-8")
+    if dropped:
+        logf.write(f"[req-strip] 跳过 CUDA 敏感依赖（由专用 torch 安装步骤处理，不在重跑范围内）: {dropped}\n")
+    return tmp
+
+
 def _requirements_worker(py: Path, comfy: Path, reqs):
     global _REQ_RUNNING
     write_status("installing", "正在重装 Python 依赖（下载量大时可能需要几分钟）…")
     env = dict(os.environ)
     env.pop("PYTHONPATH", None)
-    cmd = [str(py), "-m", "pip", "install"]
-    for r in reqs:
-        cmd += ["-r", str(r)]
+    tmp_reqs = []
     try:
         STAGING.mkdir(parents=True, exist_ok=True)
+        cmd = [str(py), "-m", "pip", "install"]
         with open(LOG_FILE, "a", encoding="utf-8") as logf:
             logf.write(f"\n===== requirements 重跑 {datetime.now().isoformat(timespec='seconds')} =====\n")
+            for r in reqs:
+                tmp = _strip_torch_requirements(Path(r), logf)
+                tmp_reqs.append(tmp)
+                cmd += ["-r", str(tmp)]
             r = subprocess.run(cmd, cwd=str(comfy), env=env, stdin=subprocess.DEVNULL,
                                stdout=logf, stderr=logf,
                                creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
@@ -512,6 +539,11 @@ def _requirements_worker(py: Path, comfy: Path, reqs):
     except Exception as e:
         write_status("error", f"依赖重装异常: {e}")
     finally:
+        for t in tmp_reqs:
+            try:
+                t.unlink()
+            except OSError:
+                pass
         with _REQ_LOCK:
             _REQ_RUNNING = False
 

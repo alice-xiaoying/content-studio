@@ -474,10 +474,12 @@ def write_yaml(entries: list[dict]) -> dict:
     block = _render_block(entries)
     had_block = False
     created = not yp.exists()
+    original = None
     if created:
         text = block            # 全新文件 = 只有托管块（bug 修复：首建时曾写 0 字节）
     else:
-        text = yp.read_text(encoding="utf-8")
+        original = yp.read_text(encoding="utf-8")
+        text = original
         if BLOCK_BEGIN in text:
             had_block = True
             head, _, rest = text.partition(BLOCK_BEGIN)
@@ -489,13 +491,18 @@ def write_yaml(entries: list[dict]) -> dict:
             text = (text + "\n\n" if text else "") + block
     tmp = yp.with_suffix(".yaml.tmp")
     tmp.write_text(text, encoding="utf-8")
-    os.replace(tmp, yp)
-    # 写完自检：必须是合法 yaml，否则回滚（避免把用户 ComfyUI 启动搞挂）
+    # 先校验、再落地：旧实现是 # 先 os.replace 再校验，失败时抛「已放弃本次修改」
+    # 但文件**早被覆盖了** —— 用户拿到一句假话，ComfyUI 下次启动直接读不进配置。
     try:
         import yaml as _yaml
-        _yaml.safe_load(yp.read_text(encoding="utf-8"))
+        _yaml.safe_load(text)
     except Exception as e:
-        raise MpError(f"写入后 yaml 校验失败，已放弃本次修改：{e}")
+        try:
+            tmp.unlink(missing_ok=True)
+        except Exception:
+            pass
+        raise MpError(f"生成的 yaml 不合法，本次修改没有落盘（原配置文件未动）：{e}")
+    os.replace(tmp, yp)
     return {"created": created, "had_block": had_block, "path": str(yp)}
 
 
@@ -531,6 +538,10 @@ def add_path(path_str: str, label: str = "", mode: str = "map", auto_classify: b
     path_str = (path_str or "").strip().strip('"')
     if not path_str:
         raise MpError("路径为空")
+    mode = (mode or "map").strip().lower()
+    if mode not in ("map", "copy"):
+        # 旧写法不校验：传 "MAP"/"foo" 都会静默按 map 走（用户以为选了直放，其实改了别人的 yaml）
+        raise MpError(f"未知的添加模式：{mode}（只能是 map 或 copy）")
     root = Path(path_str)
     if not root.is_absolute():
         raise MpError(f"请用绝对路径：{path_str}")

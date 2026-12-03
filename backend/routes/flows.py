@@ -47,7 +47,7 @@ async def list_flows():
         miss = [n for n in (f.get("required_nodes") or []) if n not in have]
         out.append({**f, "available": not miss, "missing_nodes": miss,
                     "comfyui_running": comfy_ok})
-    return {"flows": out, "comfyui_running": comfy_ok}
+    return {"flows": out, "comfyui_running": comfy_ok, "comfyui_url": we._comfy_url()}
 
 
 @router.get("/modules")

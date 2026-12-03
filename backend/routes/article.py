@@ -4,6 +4,7 @@ from database import get_db
 from models import Article, Tag, Image
 from pydantic import BaseModel
 from datetime import datetime, timezone
+from timeutil import iso_utc
 
 router = APIRouter(prefix="/api/articles", tags=["文章"])
 
@@ -56,8 +57,8 @@ def list_articles(folder_id: int | None = None, include_all: bool = True, db: Se
             "cover_media_id": a.cover_media_id or "",
             "folder_id": a.folder_id,
             "tags": [t.name for t in a.tags],
-            "updated_at": a.updated_at.isoformat(),
-            "created_at": a.created_at.isoformat(),
+            "updated_at": iso_utc(a.updated_at),
+            "created_at": iso_utc(a.created_at),
         }
         for a in articles
     ]
@@ -89,8 +90,8 @@ def get_article(article_id: int, db: Session = Depends(get_db)):
         "background": article.background or "",
         "folder_id": article.folder_id,
         "tags": [t.name for t in article.tags],
-        "updated_at": article.updated_at.isoformat(),
-        "created_at": article.created_at.isoformat(),
+        "updated_at": iso_utc(article.updated_at),
+        "created_at": iso_utc(article.created_at),
     }
 
 
@@ -207,3 +208,69 @@ def publish_article(article_id: int, db: Session = Depends(get_db)):
     article.updated_at = datetime.now(timezone.utc)
     db.commit()
     return {"message": "发布成功"}
+
+
+# ════════════════════════════════════════════════
+# HTML 导入（第 62 批 · 2026-11-29）
+# ════════════════════════════════════════════════
+
+class ImportHtmlRequest(BaseModel):
+    html: str = ""
+    title: str = ""
+    # dry_run=True 只做清洗和体检，不落库（前端可先预览）
+    dry_run: bool = False
+    # 是否按顶层 section 拆成多个块（用于"存为一组组件"）
+    split: bool = False
+
+
+@router.post("/import-html")
+def import_html(data: ImportHtmlRequest, db: Session = Depends(get_db)):
+    """
+    把外部 HTML（秀米/135/公众号后台扒出来的）导入成编辑器正文。
+
+    为什么需要它：编辑器原来只能从空白页开始搭，用户已经排好的东西没法拿进来。
+
+    清洗做什么（保守，只做安全的）：
+      - 剥 html/body/div 外壳，只留平铺 section
+      - 拆 <svg><foreignObject>（秀米拿它做等比容器，拆开内容才能编辑）
+      - 删 1×1 占位 svg（实测 58 万字符的文件里有 109 个）
+      - svg 背景容器 → section（svg 只为承载 background-image 时）
+      - 去掉 3D transform / box-sizing 等无用属性
+      - 删空壳 section
+    不清洗什么：不改图片 URL、不重排结构、不改字号颜色。
+    """
+    from services import html_import as _hi
+
+    raw = data.html or ""
+    if not raw.strip():
+        raise HTTPException(400, "HTML 内容为空")
+
+    if len(raw) > 3_000_000:
+        raise HTTPException(400, f"内容过大（{len(raw)//1000}KB），上限 3MB")
+
+    cleaned, rep = _hi.clean(raw)
+    if rep.get("error"):
+        raise HTTPException(400, rep["error"])
+
+    result = {"report": rep, "content": cleaned}
+
+    if data.split:
+        blocks = _hi.split_into_blocks(cleaned)
+        result["blocks"] = blocks
+        result["block_count"] = len(blocks)
+
+    if not data.dry_run:
+        title = (data.title or "").strip()
+        if not title:
+            # 从 HTML 里抓第一个像标题的文字
+            import re as _re
+            m = _re.search(r">([^<>]{2,40})<", cleaned)
+            title = (m.group(1).strip() if m else "") or "导入的文章"
+        art = Article(title=title[:80], content=cleaned, template_id=1)
+        db.add(art)
+        db.commit()
+        db.refresh(art)
+        result["id"] = art.id
+        result["title"] = art.title
+
+    return result

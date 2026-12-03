@@ -6,12 +6,83 @@ if _venv_site.exists():
     sys.path.insert(0, str(_venv_site))
 
 import httpx
-import json
+import os
+import re
+import shutil
 import uuid
 import asyncio
 from config import UPLOAD_DIR, COMFYUI_DIR, COMFYUI_DEFAULT_MODEL
 
 COMFYUI_URL = "http://127.0.0.1:8188"
+
+
+def _comfy_url() -> str:
+    """ComfyUI 基址（每次读环境变量）。
+
+    旧代码把 `COMFYUI_URL` 写死成 127.0.0.1:8188：用户改了端口、或探针要指向
+    假服务器时，这个模块会闷头连错端口，报出来的却是"ComfyUI 没启动"。
+    与 services/workflow_engine.py::_comfy_url 保持同一套 env（COMFYUI_URL / COMFYUI_PORT）。
+    """
+    env = os.environ.get("COMFYUI_URL", "").strip()
+    if env:
+        return env.rstrip("/")
+    return f"http://127.0.0.1:{os.environ.get('COMFYUI_PORT', '8188')}"
+
+
+async def _submit(workflow: dict, model_name: str = "") -> str:
+    """提交工作流，返回 prompt_id；被拒时抛带 ComfyUI 真实原因的可读错误。"""
+    async with httpx.AsyncClient(timeout=120) as client:
+        resp = await client.post(f"{_comfy_url()}/prompt",
+                                 json={"prompt": workflow, "client_id": "content-studio"})
+        if resp.status_code != 200:
+            # 旧代码在 img2img / upscale / inpaint 里用的是 raise_for_status()，
+            # 400 的 body（node_errors 里有真正原因）被吞成 "Client error '400'"。
+            raise RuntimeError(_explain_prompt_reject(resp, model_name))
+        try:
+            return resp.json()["prompt_id"]
+        except Exception:
+            raise RuntimeError("ComfyUI 返回里没有 prompt_id（接口版本不匹配？）")
+
+
+async def _wait_first_image(prompt_id: str, tries: int = 60, interval: float = 2.0):
+    """轮询 /history 直到出现第一张产物，返回文件名；超时返回 None。
+
+    原先四个方法各抄了一份完全相同的 40 行轮询（generate_image / img2img /
+    upscale / inpaint），改一处漏三处 —— 现在只有这一份。
+    """
+    for _ in range(tries):
+        await asyncio.sleep(interval)
+        try:
+            async with httpx.AsyncClient(timeout=30) as client:
+                resp = await client.get(f"{_comfy_url()}/history/{prompt_id}")
+        except Exception:
+            continue
+        if resp.status_code != 200:
+            continue
+        try:
+            rec = (resp.json() or {}).get(prompt_id) or {}
+        except Exception:
+            continue
+        for node_output in (rec.get("outputs") or {}).values():
+            for img in (node_output.get("images") or []):
+                if img.get("filename"):
+                    return img["filename"]
+    return None
+
+
+def _persist_output(filename: str, prefix: str) -> str:
+    """"ComfyUI output/xxx.png" → 拷进 uploads 并返回可访问 URL（拷不到就回退 /view）。"""
+    if COMFYUI_DIR is None:
+        return f"{_comfy_url()}/view?filename={filename}"
+    output_path = _comfyui_path("output") / filename
+    upload_dir = Path(UPLOAD_DIR)
+    upload_dir.mkdir(exist_ok=True)
+    new_filename = f"{prefix}_{uuid.uuid4().hex}.png"
+    new_path = upload_dir / new_filename
+    if output_path.exists():
+        shutil.copy2(str(output_path), str(new_path))
+        return f"/uploads/{new_filename}"
+    return f"{_comfy_url()}/view?filename={filename}"
 
 
 def _comfyui_path(*parts) -> Path:
@@ -54,7 +125,7 @@ class ComfyUIClient:
     async def is_available() -> bool:
         try:
             async with httpx.AsyncClient(timeout=5) as client:
-                r = await client.get(f"{COMFYUI_URL}/system_stats")
+                r = await client.get(f"{_comfy_url()}/system_stats")
                 return r.status_code == 200
         except Exception:
             return False
@@ -98,7 +169,7 @@ class ComfyUIClient:
         """
         try:
             async with httpx.AsyncClient(timeout=5) as client:
-                r = await client.get(f"{COMFYUI_URL}/object_info")
+                r = await client.get(f"{_comfy_url()}/object_info")
                 if r.status_code != 200:
                     return []
                 info = r.json()
@@ -117,7 +188,7 @@ class ComfyUIClient:
         """查询 ComfyUI 可用放大模型列表。"""
         try:
             async with httpx.AsyncClient(timeout=5) as client:
-                r = await client.get(f"{COMFYUI_URL}/object_info")
+                r = await client.get(f"{_comfy_url()}/object_info")
                 if r.status_code != 200:
                     return []
                 info = r.json()
@@ -205,10 +276,15 @@ class ComfyUIClient:
         size: str = "1024x1024",
         negative_prompt: str = "",
     ) -> str:
+        # 尺寸解析：旧写法 `int(parts[1])` 遇到 "1024x"/"1024X768x2" 直接 ValueError → 500，
+        # 也没有上限（8GB 显存上要 4096x4096 会把 ComfyUI 拖死）。这里夹到 256~2048 并按 8 对齐。
         width, height = 1024, 1024
-        if size and "x" in size:
-            parts = size.split("x")
-            width, height = int(parts[0]), int(parts[1])
+        if size:
+            m = re.match(r"^\s*(\d+)\s*[xX*×]\s*(\d+)\s*$", str(size))
+            if m:
+                width, height = int(m.group(1)), int(m.group(2))
+        width = min(2048, max(256, width - width % 8))
+        height = min(2048, max(256, height - height % 8))
 
         model_name = await ComfyUIClient._resolve_checkpoint(model or "")
         is_turbo = "turbo" in model_name.lower()
@@ -241,48 +317,10 @@ class ComfyUIClient:
             "9": {"class_type": "SaveImage", "inputs": {"filename_prefix": "content_studio", "images": ["8", 0]}},
         }
 
-        async with httpx.AsyncClient(timeout=30) as client:
-            resp = await client.post(f"{COMFYUI_URL}/prompt", json={"prompt": workflow, "client_id": "content-studio"})
-            if resp.status_code != 200:
-                # ComfyUI 的 400 body 里有真正的拒绝原因（模型缺失/节点报错），
-                # 不能只 raise_for_status 把它吞成 "Response 400"。
-                raise RuntimeError(_explain_prompt_reject(resp, model_name))
-            data = resp.json()
-            prompt_id = data["prompt_id"]
-
-        filename = None
-        for _ in range(60):
-            await asyncio.sleep(2)
-            try:
-                async with httpx.AsyncClient(timeout=30) as client:
-                    resp = await client.get(f"{COMFYUI_URL}/history/{prompt_id}")
-            except Exception:
-                continue
-            if resp.status_code != 200:
-                continue
-            history = resp.json()
-            if prompt_id in history:
-                outputs = history[prompt_id].get("outputs", {})
-                for node_id, node_output in outputs.items():
-                    for img_data in node_output.get("images", []):
-                        filename = img_data.get("filename")
-                        break
-                if filename:
-                    break
-
+        prompt_id = await _submit(workflow, model_name)
+        filename = await _wait_first_image(prompt_id)
         if filename:
-            import shutil
-            if COMFYUI_DIR is None:
-                return f"http://127.0.0.1:8188/view?filename={filename}"
-            output_path = _comfyui_path("output") / filename
-            upload_dir = Path(UPLOAD_DIR)
-            upload_dir.mkdir(exist_ok=True)
-            new_filename = f"txt2img_{uuid.uuid4().hex}.png"
-            new_path = upload_dir / new_filename
-            if output_path.exists():
-                shutil.copy2(str(output_path), str(new_path))
-                return f"/uploads/{new_filename}"
-            return f"http://127.0.0.1:8188/view?filename={filename}"
+            return _persist_output(filename, "txt2img")
         raise Exception("Image generation timed out or failed")
 
     @staticmethod
@@ -301,10 +339,11 @@ class ComfyUIClient:
             steps, cfg, sampler, scheduler = 25, 7.0, "euler", "normal"
 
         from PIL import Image
-        import shutil
+        import tempfile
         img = Image.open(input_image_path)
         w, h = img.size
         max_dim = 1024
+        src_path = input_image_path
         if w > max_dim or h > max_dim:
             if w > h:
                 new_w, new_h = max_dim, int(h * max_dim / w)
@@ -313,13 +352,23 @@ class ComfyUIClient:
             new_w -= new_w % 8
             new_h -= new_h % 8
             img = img.resize((new_w, new_h), Image.LANCZOS)
-            img.save(input_image_path, "PNG")
+            # 不能写回 input_image_path：调用方传进来的可能是用户原图/原件，
+            # 原地 save 会把原图永久降采样（旧实现就是原地覆盖，纯靠"碰巧传的是临时文件"才没出事）。
+            _tmp = tempfile.NamedTemporaryFile(suffix=".png", delete=False)
+            _tmp.close()
+            (img.convert("RGB") if img.mode not in ("RGB", "RGBA") else img).save(_tmp.name, "PNG")
+            src_path = _tmp.name
         img.close()
 
         input_dir = _comfyui_path("input")
         input_dir.mkdir(parents=True, exist_ok=True)
         input_filename = f"input_{uuid.uuid4().hex}.png"
-        shutil.copy2(input_image_path, str(input_dir / input_filename))
+        shutil.copy2(src_path, str(input_dir / input_filename))
+        if src_path != input_image_path:
+            try:
+                os.unlink(src_path)     # 缩放用的临时副本，拷进 input/ 后就没用了
+            except Exception:
+                pass
 
         workflow = {
             "1": {"class_type": "LoadImage", "inputs": {"image": input_filename}},
@@ -342,31 +391,9 @@ class ComfyUIClient:
             "9": {"class_type": "SaveImage", "inputs": {"filename_prefix": "content_studio_img2img", "images": ["8", 0]}},
         }
 
-        async with httpx.AsyncClient(timeout=120) as client:
-            resp = await client.post(f"{COMFYUI_URL}/prompt", json={"prompt": workflow, "client_id": "content-studio"})
-            resp.raise_for_status()
-            data = resp.json()
-            prompt_id = data["prompt_id"]
-
+        prompt_id = await _submit(workflow, model_name)
         filename = None
-        for _ in range(60):
-            await asyncio.sleep(2)
-            try:
-                async with httpx.AsyncClient(timeout=30) as client:
-                    resp = await client.get(f"{COMFYUI_URL}/history/{prompt_id}")
-            except Exception:
-                continue
-            if resp.status_code != 200:
-                continue
-            history = resp.json()
-            if prompt_id in history:
-                outputs = history[prompt_id].get("outputs", {})
-                for node_id, node_output in outputs.items():
-                    for img_data in node_output.get("images", []):
-                        filename = img_data.get("filename")
-                        break
-                if filename:
-                    break
+        filename = await _wait_first_image(prompt_id)
 
         try:
             (input_dir / input_filename).unlink(missing_ok=True)
@@ -374,21 +401,11 @@ class ComfyUIClient:
             pass
 
         if filename:
-            import shutil
-            output_path = _comfyui_path("output") / filename
-            upload_dir = Path(UPLOAD_DIR)
-            upload_dir.mkdir(exist_ok=True)
-            new_filename = f"img2img_{uuid.uuid4().hex}.png"
-            new_path = upload_dir / new_filename
-            if output_path.exists():
-                shutil.copy2(str(output_path), str(new_path))
-                return f"/uploads/{new_filename}"
-            return f"http://127.0.0.1:8188/view?filename={filename}"
+            return _persist_output(filename, "img2img")
         raise Exception("Image-to-image generation timed out or failed")
 
     @staticmethod
     async def upscale(input_image_path: str, upscale_model: str = "") -> str:
-        import shutil
         model_name = await ComfyUIClient._resolve_model(upscale_model or "", "upscale")
         input_dir = _comfyui_path("input")
         input_dir.mkdir(parents=True, exist_ok=True)
@@ -402,31 +419,8 @@ class ComfyUIClient:
             "4": {"class_type": "SaveImage", "inputs": {"filename_prefix": "content_studio_upscale", "images": ["3", 0]}},
         }
 
-        async with httpx.AsyncClient(timeout=120) as client:
-            resp = await client.post(f"{COMFYUI_URL}/prompt", json={"prompt": workflow, "client_id": "content-studio"})
-            resp.raise_for_status()
-            data = resp.json()
-            prompt_id = data["prompt_id"]
-
-        filename = None
-        for _ in range(60):
-            await asyncio.sleep(2)
-            try:
-                async with httpx.AsyncClient(timeout=30) as client:
-                    resp = await client.get(f"{COMFYUI_URL}/history/{prompt_id}")
-            except Exception:
-                continue
-            if resp.status_code != 200:
-                continue
-            history = resp.json()
-            if prompt_id in history:
-                outputs = history[prompt_id].get("outputs", {})
-                for node_id, node_output in outputs.items():
-                    for img_data in node_output.get("images", []):
-                        filename = img_data.get("filename")
-                        break
-                if filename:
-                    break
+        prompt_id = await _submit(workflow, model_name)
+        filename = await _wait_first_image(prompt_id)
 
         try:
             (input_dir / input_filename).unlink(missing_ok=True)
@@ -434,15 +428,7 @@ class ComfyUIClient:
             pass
 
         if filename:
-            output_path = _comfyui_path("output") / filename
-            upload_dir = Path(UPLOAD_DIR)
-            upload_dir.mkdir(exist_ok=True)
-            new_filename = f"upscale_{uuid.uuid4().hex}.png"
-            new_path = upload_dir / new_filename
-            if output_path.exists():
-                shutil.copy2(str(output_path), str(new_path))
-                return f"/uploads/{new_filename}"
-            return f"http://127.0.0.1:8188/view?filename={filename}"
+            return _persist_output(filename, "upscale")
         raise Exception("Image upscale timed out or failed")
 
     @staticmethod
@@ -457,7 +443,6 @@ class ComfyUIClient:
         else:
             steps, cfg, sampler, scheduler = 25, 7.0, "euler", "normal"
 
-        import shutil
         input_dir = _comfyui_path("input")
         input_dir.mkdir(parents=True, exist_ok=True)
         img_filename = f"inpaint_img_{uuid.uuid4().hex}.png"
@@ -472,31 +457,8 @@ class ComfyUIClient:
             "4": {"class_type": "SaveImage", "inputs": {"filename_prefix": "content_studio_inpaint", "images": ["3", 0]}},
         }
 
-        async with httpx.AsyncClient(timeout=120) as client:
-            resp = await client.post(f"{COMFYUI_URL}/prompt", json={"prompt": workflow, "client_id": "content-studio"})
-            resp.raise_for_status()
-            data = resp.json()
-            prompt_id = data["prompt_id"]
-
-        filename = None
-        for _ in range(60):
-            await asyncio.sleep(2)
-            try:
-                async with httpx.AsyncClient(timeout=30) as client:
-                    resp = await client.get(f"{COMFYUI_URL}/history/{prompt_id}")
-            except Exception:
-                continue
-            if resp.status_code != 200:
-                continue
-            history = resp.json()
-            if prompt_id in history:
-                outputs = history[prompt_id].get("outputs", {})
-                for node_id, node_output in outputs.items():
-                    for img_data in node_output.get("images", []):
-                        filename = img_data.get("filename")
-                        break
-                if filename:
-                    break
+        prompt_id = await _submit(workflow, model_name)
+        filename = await _wait_first_image(prompt_id)
 
         try:
             (input_dir / img_filename).unlink(missing_ok=True)
@@ -505,13 +467,5 @@ class ComfyUIClient:
             pass
 
         if filename:
-            output_path = _comfyui_path("output") / filename
-            upload_dir = Path(UPLOAD_DIR)
-            upload_dir.mkdir(exist_ok=True)
-            new_filename = f"inpaint_{uuid.uuid4().hex}.png"
-            new_path = upload_dir / new_filename
-            if output_path.exists():
-                shutil.copy2(str(output_path), str(new_path))
-                return f"/uploads/{new_filename}"
-            return f"http://127.0.0.1:8188/view?filename={filename}"
+            return _persist_output(filename, "inpaint")
         raise Exception("Inpainting timed out or failed")

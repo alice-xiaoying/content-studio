@@ -450,16 +450,17 @@ async def library_import(req: LibraryImportRequest):
             # 第29批会审补：download_one 在 A 批已改为内部自建 safe_get client（签名只剩
             # (sem, url)）。这里多传一个 client 会 TypeError，且被外层 except 吞掉 →
             # 循环第一张图就中止、local_map 全空 → 图片一张都不落地且无任何日志。
-            for raw in unique:
+            # 并发下载：Semaphore(5) 就是为此准备的，但旧实现是 for + await（串行）→
+            # 一篇 30 张图的文章要 30×单张耗时，导链接时看着像卡死；信号量也形同虚设。
+            async def _one(raw):
                 norm = normalize_img_url(html.unescape(raw))
                 if not norm:
-                    continue
+                    return
                 local = await download_one(sem, norm)
-                if local:
-                    local_map[raw] = local
-                else:
-                    # 下载失败 → 走图片代理（后端转取，防微信防盗链 403 → 显示"此图来自微信"）
-                    local_map[raw] = f"/api/contentcraft/proxy-image?url={urllib.parse.quote(norm, safe='')}"
+                # 下载失败 → 走图片代理（后端转取，防微信防盗链 403 → 显示"此图来自微信"）
+                local_map[raw] = local or f"/api/contentcraft/proxy-image?url={urllib.parse.quote(norm, safe='')}"
+
+            await asyncio.gather(*[_one(r) for r in unique], return_exceptions=True)
         except Exception as e:
             logger.warning("library 导入：图片本地化中断：%s", e)
 

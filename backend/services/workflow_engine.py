@@ -109,8 +109,7 @@ async def enum_options(enum_kind: str) -> list:
     node = _ENUM_NODE.get(enum_kind)
     if not node:
         return []
-    field = {"checkpoints": "ckpt_name", "diffusion_models": "unet_name", "vae": "vae_name",
-             "clip": "clip_name", "loras": "lora_name", "upscale_models": "model_name"}[enum_kind]
+    field = _ENUM_FIELD[enum_kind]   # 与 inject_params 共用一张表，避免两处各写一份漂移
     info = await _object_info([node])
     spec = info.get(node, {}).get("input", {}).get("required", {})
     return _combo_options(spec, field)
@@ -271,16 +270,12 @@ def _set_path(api: dict, node: str, field: str, value):
     if not isinstance(n, dict):
         raise WfError(f"注入失败：工作流里没有节点 {node}（工作流 JSON 与 meta 不匹配）")
     inputs = n.setdefault("inputs", {})
-    if field not in inputs and field not in _node_widget_fields(api, str(node)):
-        # 允许写不存在的 widget 字段？不允许——拼错 meta 会静默无效，必须炸出来
+    # 旧写法是 `field not in inputs and field not in _node_widget_fields(api, node)`，
+    # 而那个 helper 返回的就是 inputs.keys() —— 恒等于 `field not in inputs`（半个死条件）。
+    # API 格式里所有 widget 值本来都在 inputs 里，所以这里只需判一处。
+    if field not in inputs:
         raise WfError(f"注入失败：节点 {node}({n.get('class_type')}) 没有输入字段 {field}")
     inputs[field] = value
-
-
-def _node_widget_fields(api: dict, node: str) -> set:
-    """节点的现有输入键集合（连线+值），用于校验注入字段存在。"""
-    n = api.get(str(node)) or {}
-    return set((n.get("inputs") or {}).keys())
 
 
 def _resolve_upload(value: str) -> str | Path:
@@ -316,8 +311,15 @@ async def inject_params(wf_id: str, meta: dict, api: dict, values: dict, warning
         ptype = p.get("type", "string")
         val = values.get(key, p.get("default"))
         if ptype == "seed":
-            _set_path(out, p["node"], p.get("input", "seed"),
-                      uuid.uuid4().int & (2**32 - 1) if val in (None, "", "random") else int(val))
+            if val in (None, "", "random"):
+                _set_path(out, p["node"], p.get("input", "seed"), uuid.uuid4().int & (2**32 - 1))
+            else:
+                try:
+                    seed_val = int(val)
+                except (TypeError, ValueError):
+                    # 旧代码直接 int(val)：表单里填了非数字 → 未捕获 ValueError → 500 堆栈
+                    raise WfError(f"「{p.get('label', key)}」需要整数种子，收到 {val!r}")
+                _set_path(out, p["node"], p.get("input", "seed"), seed_val)
             continue
         if val in (None, ""):
             if p.get("required"):
@@ -366,10 +368,12 @@ async def inject_params(wf_id: str, meta: dict, api: dict, values: dict, warning
                                   f"可选：{', '.join(opts[:10])}")
             _set_path(out, p["node"], p.get("input", _ENUM_FIELD[kind]), str(val))
             continue
-        if ptype == "int":
-            val = int(val)
-        elif ptype == "float":
-            val = float(val)
+        if ptype in ("int", "float"):
+            # 同上：非数字输入要给可读错误，不能把 ValueError 漏成 500
+            try:
+                val = int(val) if ptype == "int" else float(val)
+            except (TypeError, ValueError):
+                raise WfError(f"「{p.get('label', key)}」需要{'整数' if ptype == 'int' else '数字'}，收到 {val!r}")
         elif ptype == "bool":
             val = str(val).lower() in ("true", "1", "yes", "on")
         elif ptype == "enum":
@@ -578,8 +582,9 @@ async def push_to_comfyui(api: dict, name: str) -> str:
     """把 API 工作流写进 ComfyUI 的 userdata/workflows/content_studio/<name>.json（覆盖同名）。
     ComfyUI 前端侧边栏 Workflows → content_studio 文件夹里即可看到并打开
     （前端 1.53 会自动识别 API 格式）。返回写入后的工作流名。
-    文件名做安全消毒（userdata 路径不允许 :\\/*?\"<>| ）。"""
-    safe = re.sub(r'[:\\/*?"<>|\s]+', "_", str(name)).strip("_") or "workflow"
+    文件名做安全消毒（userdata 路径不允许 :\\/*?\"<>| ；`#` 会被当 URL 片段、`%` 会被当转义，
+    两者都会让 URL 指到别处，所以一起换掉）。"""
+    safe = re.sub(r'[:\\/*?"<>|\s#%]+', "_", str(name)).strip("_") or "workflow"
     fname = f"workflows/content_studio/{safe}.json"
     quoted = "workflows%2Fcontent_studio%2F" + safe + ".json"
     async with httpx.AsyncClient(timeout=15) as client:

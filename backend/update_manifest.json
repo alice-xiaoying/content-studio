@@ -1,13 +1,14 @@
 {
   "name": "Content Studio",
-  "version": "2.2.0",
+  "version": "3.0.0",
   "channel": "stable",
-  "published_at": "2026-10-23",
+  "published_at": "2026-11-01",
   "notes": [
-    "应用内更新检测上线（设置页「更新」可检查新版本）",
-    "内置 ComfyUI 升级至 0.39.2（文生图 / 去水印 / 修复更快）",
-    "属性面板按选中对象上下文分组（文字 / 图片 / 容器 / 文章）",
-    "自由定位、旋转、图层增强等编辑器能力完善"
+    "AI 模型面板重做：云端 / 本地分组，Ollama · LM Studio · llama.cpp · vLLM 可直接接入（本地无需 Key）",
+    "设置页收敛为 3 个页签（AI 模型 / 生图后端 / 更新与备份），删掉 6 个重复的功能配置面板",
+    "学习库并入风格库：版式由编译器量出来（组件分布 / 参数区间 / 骨架共识），不再用 AI 写文字描述",
+    "风格画像接进 AI 生成：写作时注入标题与段落约束，装配后由编译器统一版式",
+    "版本号单一来源（VERSION.txt）与升级包诚实化，修掉若干已知问题"
   ],
   "download_url": "https://example.com/content-studio/download",
   "homepage": "https://example.com/content-studio"

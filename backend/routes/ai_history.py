@@ -1,3 +1,4 @@
+from timeutil import iso_utc
 from fastapi import APIRouter, Depends, HTTPException
 from sqlalchemy.orm import Session
 from database import get_db
@@ -35,7 +36,7 @@ def list_history(db: Session = Depends(get_db)):
             "model": r.model,
             "size": r.size,
             "tool_type": r.tool_type or "",
-            "created_at": r.created_at.isoformat(),
+            "created_at": iso_utc(r.created_at),
         }
         for r in records
     ]
@@ -81,7 +82,7 @@ async def save_history(data: HistoryCreate, db: Session = Depends(get_db)):
         "id": record.id,
         "prompt": record.prompt,
         "image_url": data.image_url if not local_path else f"/uploads/{Path(local_path).name}",
-        "created_at": record.created_at.isoformat(),
+        "created_at": iso_utc(record.created_at),
     }
 
 

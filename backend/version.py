@@ -18,7 +18,7 @@ from pathlib import Path
 APP_NAME = "Content Studio"
 
 # 仅当 VERSION.txt 缺失/读不到时使用（例如被单独拷走的 backend/）。正常以 VERSION.txt 为准。
-DEFAULT_APP_VERSION = "2.1.1"
+DEFAULT_APP_VERSION = "3.0.0"
 
 # VERSION.txt 位于项目根目录：backend/ 的上一级。
 # 目标目录（app/backend + app/VERSION.txt）相对结构相同，无需改这里。
