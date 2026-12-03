@@ -9,6 +9,18 @@ PYTHON_VENV = Path(__file__).parent.parent / ".venv" / "Lib" / "site-packages"
 if PYTHON_VENV.exists():
     sys.path.insert(1, str(PYTHON_VENV))
 
+# 自升级哨兵（第 82 批）—— 必须在导入 routes 之前跑：
+# 上一次升级如果让进程起不来，这里会在下一次启动时把代码还原，
+# 之后所有 import 读到的就是旧文件。main.py 自身的语法错误由 apply 前的
+# py_compile 拦住，所以不会出现"连哨兵都进不去"的死锁。
+try:
+    from services.selfupgrade import boot_check as _upgrade_boot_check
+    _UPGRADE_BOOT = _upgrade_boot_check()
+    if _UPGRADE_BOOT.get("action") not in (None, "none", "first_boot", "confirmed"):
+        print(f"[upgrade] {_UPGRADE_BOOT}")
+except Exception as _e:      # 哨兵坏了不能拖垮主程序
+    _UPGRADE_BOOT = {"action": "error", "error": str(_e)}
+
 from fastapi import FastAPI
 from fastapi.staticfiles import StaticFiles
 from fastapi.middleware.cors import CORSMiddleware
@@ -35,8 +47,27 @@ import os
 from routes import settings as settings_router
 from routes import user_settings as user_settings_router
 from routes import backup as backup_router
+from routes import style_library as style_router
 
 app = FastAPI(title=APP_NAME, version=APP_VERSION)
+
+
+@app.on_event("startup")
+async def _confirm_upgrade_boot():
+    """启动成功 → 把升级哨兵标成 ok；下次启动就会收掉（不再回滚）。"""
+    try:
+        from services.selfupgrade import confirm_boot
+        confirm_boot()
+    except Exception as e:
+        print(f"[upgrade] 确认启动失败（不影响使用）：{e}")
+    # 文档页图会攒很多 PNG（一页 200~800KB），启动时清掉 7 天前的
+    try:
+        from services.agent_core import docvision
+        n = docvision.cleanup(7)
+        if n:
+            print(f"[docs] 清理旧页图 {n} 个")
+    except Exception as e:
+        print(f"[docs] 清理页图失败（不影响使用）：{e}")
 
 
 class CacheControlMiddleware(BaseHTTPMiddleware):
@@ -89,7 +120,11 @@ app.add_middleware(UpdateRuntimeMiddleware)
 
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=["*"],
+    # 只放本机来源。以前是 ["*"] —— 意味着任何网页都能跨域 POST 到
+    # 127.0.0.1:8000 的 /api/ai/agent-upgrade/*（那条接口会写 backend/*.py
+    # 并在重启后执行），等于"打开一个网页就能改你硬盘上的代码"。
+    # 打包版和 dev 都是 localhost / 127.0.0.1，用正则覆盖端口即可。
+    allow_origin_regex=r"^https?://(localhost|127\.0\.0\.1|\[::1\])(:\d+)?$",
     allow_credentials=True,
     allow_methods=["*"],
     allow_headers=["*"],
@@ -103,7 +138,7 @@ miniPaint_path = Path(__file__).parent / "miniPaint"
 if miniPaint_path.exists():
     app.mount("/minipaint", StaticFiles(directory=str(miniPaint_path), html=True), name="minipaint")
 
-from routes import article, image, ai, tag, scraper, image_editor, ai_history, ai_status, wechat, contentcraft, library, templates, comfyui_models
+from routes import article, image, ai, tag, scraper, image_editor, ai_history, ai_status, wechat, contentcraft, library, comfyui_models
 from routes import folder as folder_routes
 from routes import ai_config as ai_config_routes
 from routes import workflows as workflows_router
@@ -344,12 +379,12 @@ def _load_sam():
 
 _load_sam()
 app.include_router(wechat.router)
-app.include_router(templates.router)
 app.include_router(workflows_router.router)
 app.include_router(flows_router.router)
 app.include_router(settings_router.router)
 app.include_router(user_settings_router.router)
 app.include_router(backup_router.router)
+app.include_router(style_router.router)
 
 @app.get("/api/health")
 def health():
