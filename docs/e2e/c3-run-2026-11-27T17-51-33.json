@@ -1,0 +1,42 @@
+{
+  "at": "2026-11-27T17:51:33.887Z",
+  "topic": "优秀班集体答辩",
+  "seconds": 92.4,
+  "states": {
+    "topic": "done",
+    "theme": "done",
+    "write": "done",
+    "image": "done",
+    "assemble": "done",
+    "preview": "done",
+    "export": "done"
+  },
+  "animateRequested": true,
+  "anim": {
+    "requested": true,
+    "inserted": [
+      "banner",
+      "divider",
+      "signature"
+    ],
+    "anim_alive": 7,
+    "note": ""
+  },
+  "wxReport": {
+    "stripped": [],
+    "downgraded": [],
+    "anim_alive": 7,
+    "size_kb": 24.7,
+    "notes": [
+      "保留 7 个 SMIL 动画节点（微信支持，点击/时间触发均可）"
+    ]
+  },
+  "nAnim": 5,
+  "nAnimT": 2,
+  "aliveAfter": 7,
+  "writeCjk": 1882,
+  "asmCjk": 2088,
+  "V2": 1.1094580233793836,
+  "exportId": 140,
+  "wxIssues": []
+}

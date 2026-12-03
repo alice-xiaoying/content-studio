@@ -97,6 +97,7 @@ if not exist "%FRONTEND_DIR%\package.json" (
     echo   [ERROR] 找不到前端目录：%FRONTEND_DIR%
     goto :eof
 )
+set "API_PROXY_TARGET=http://127.0.0.1:%BACKEND_PORT%"
 start "content-studio-frontend" /B /MIN /D "%FRONTEND_DIR%" npx.cmd vite --port %FRONTEND_PORT% --host 127.0.0.1
 echo   [前端] 已启动（端口 %FRONTEND_PORT%）
 goto :eof

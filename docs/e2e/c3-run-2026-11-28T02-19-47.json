@@ -1,0 +1,43 @@
+{
+  "at": "2026-11-28T02:19:47.199Z",
+  "topic": "优秀班集体答辩",
+  "seconds": 120.6,
+  "states": {
+    "topic": "done",
+    "theme": "done",
+    "write": "done",
+    "image": "done",
+    "assemble": "done",
+    "preview": "done",
+    "export": "done"
+  },
+  "animateRequested": true,
+  "anim": {
+    "requested": true,
+    "inserted": [
+      "banner",
+      "divider",
+      "signature"
+    ],
+    "anim_alive": 7,
+    "note": ""
+  },
+  "wxReport": {
+    "stripped": [],
+    "downgraded": [],
+    "anim_alive": 7,
+    "size_kb": 26.8,
+    "notes": [
+      "仍有 2 处 position:absolute：微信里容易错位，必要时改成 SVG 的 x/y 定位",
+      "保留 7 个 SMIL 动画节点（微信支持，点击/时间触发均可）"
+    ]
+  },
+  "nAnim": 5,
+  "nAnimT": 2,
+  "aliveAfter": 7,
+  "writeCjk": 1791,
+  "asmCjk": 1982,
+  "V2": 1.106644332774986,
+  "exportId": 216,
+  "wxIssues": []
+}

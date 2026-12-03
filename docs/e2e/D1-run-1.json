@@ -1,0 +1,56 @@
+{
+  "run": 1,
+  "at": "2026-11-27T17:26:02.163Z",
+  "topic": "优秀班集体答辩",
+  "seconds": 90.3,
+  "marks": {
+    "topic": 2,
+    "theme": 6,
+    "write": 18,
+    "image": 20,
+    "assemble": 90,
+    "preview": 90,
+    "export": 90
+  },
+  "waitMs": 18,
+  "states": {
+    "topic": "done",
+    "theme": "done",
+    "write": "done",
+    "image": "done",
+    "assemble": "done",
+    "preview": "done",
+    "export": "done"
+  },
+  "writeCjk": 2250,
+  "asmCjk": 2566,
+  "exportCjk": 2566,
+  "V1": 1.1404444444444444,
+  "V2": 1.1404444444444444,
+  "V3": 0,
+  "retention": {
+    "before": 2246,
+    "after": 2566,
+    "rate": 1,
+    "raw_rate": 1.1425,
+    "paragraphs": 41,
+    "missing": [
+      {
+        "index": 31,
+        "text": "提问环节，一位评委问：你们班的凝聚力，是靠班委撑起来的吗？",
+        "coverage": 0.556
+      }
+    ],
+    "missing_count": 1,
+    "backfilled": 1,
+    "backfilled_texts": [
+      "吵到最后，班长说了一句让我们都停下来：“如果只讲好的一面，我"
+    ],
+    "recheck": 1
+  },
+  "wxIssues": [],
+  "exportId": 134,
+  "exportTitle": "AI 生成文章",
+  "pass": 13,
+  "fail": 0
+}

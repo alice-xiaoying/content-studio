@@ -1,0 +1,28 @@
+{
+  "profile": {
+    "id": "cbd5ff398f",
+    "name": "B1 复学样本（六维）",
+    "paraMedian": 19,
+    "hint": "段落长度中位 19 字，最长不超过 179 字；短段落多、节奏快，避免大段连续文字\n不要写总结式结尾；不要用『首先/其次/总之』这类连接词堆叠"
+  },
+  "results": [
+    {
+      "topic": "班级读书会怎么组织",
+      "title": "组织一场班级读书会，最难的不是读书",
+      "titleLen": 16,
+      "voiceApplied": true,
+      "paras": 70,
+      "paraMedian": 18,
+      "chars": 1375
+    },
+    {
+      "topic": "期末复习的三个笨办法",
+      "title": "期末复习别急着刷题，先把这三个笨办法做满一周",
+      "titleLen": 21,
+      "voiceApplied": true,
+      "paras": 96,
+      "paraMedian": 15,
+      "chars": 1554
+    }
+  ]
+}

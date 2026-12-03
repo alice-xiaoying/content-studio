@@ -1,0 +1,46 @@
+{
+  "run": 2,
+  "at": "2026-11-27T17:27:50.434Z",
+  "topic": "优秀班集体答辩",
+  "seconds": 98.3,
+  "marks": {
+    "topic": 2,
+    "theme": 6,
+    "write": 28,
+    "image": 30,
+    "assemble": 98,
+    "preview": 98,
+    "export": 98
+  },
+  "waitMs": 28,
+  "states": {
+    "topic": "done",
+    "theme": "done",
+    "write": "done",
+    "image": "done",
+    "assemble": "done",
+    "preview": "done",
+    "export": "done"
+  },
+  "writeCjk": 1780,
+  "asmCjk": 1870,
+  "exportCjk": 1870,
+  "V1": 1.050561797752809,
+  "V2": 1.050561797752809,
+  "V3": 0,
+  "retention": {
+    "before": 1778,
+    "after": 1870,
+    "rate": 1,
+    "raw_rate": 1.0517,
+    "paragraphs": 30,
+    "missing": [],
+    "missing_count": 0,
+    "backfilled": 0
+  },
+  "wxIssues": [],
+  "exportId": 135,
+  "exportTitle": "AI 生成文章",
+  "pass": 13,
+  "fail": 0
+}

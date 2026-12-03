@@ -29,6 +29,9 @@ COMFY_DIR = ROOT / "ComfyUI"
 COMFY_VERSION_PY = COMFY_DIR / "comfyui_version.py"
 COMFY_VERSION_TXT = COMFY_DIR / "comfyui_version.txt"
 
+# 启动器/打包树（无 git，独立于本仓）——只校验，不回写。
+LAUNCHER_VERSION_FILE = ROOT.parent / "content-studio-v2" / "VERSION.txt"
+
 
 def read_text(p):
     try:
@@ -75,6 +78,24 @@ def sync_comfy_version_txt(check_only):
     return True, f"comfyui_version.txt {old} → {ver}"
 
 
+def check_launcher_tree(version):
+    """校验启动器树（D:\\content-studio-v2）的 VERSION.txt 是否与真相源一致。
+
+    2026-11-28 F7 新增：启动器树**不在**本脚本原来的校验范围内，而 build_dist.ps1 的
+    zip 名、gen_launcher.ps1 的 exe ProductVersion、panel.ps1 的版本标签分别从它取值。
+    两棵树一旦漂移（当时 SRC=3.0.0 / V2=3.1.0），就会产出"文件名与包内版本对不上"的包，
+    而且全程不报错。这里只**报警**不自动改 —— 版本号是发版决定，不能由同步脚本擅自写。
+    """
+    if not LAUNCHER_VERSION_FILE.exists():
+        return True, "启动器树不存在，跳过"
+    other = read_text(LAUNCHER_VERSION_FILE)
+    other = other.strip() if other else None
+    if other == version:
+        return True, f"启动器树一致（{other}）"
+    return False, (f"启动器树 VERSION.txt={other} 与真相源={version} 不一致 → "
+                   f"build_dist 的 zip 名 / 启动器 exe 版本会跟着漂，发版前必须统一")
+
+
 def main():
     check_only = "--check" in sys.argv[1:]
     ver = read_text(VERSION_FILE)
@@ -88,6 +109,7 @@ def main():
     for fn, label in (
         (lambda: sync_package_json(ver, check_only), "域A package.json"),
         (lambda: sync_comfy_version_txt(check_only), "域B comfyui_version.txt"),
+        (lambda: check_launcher_tree(ver), "启动器树 VERSION.txt"),
     ):
         good, msg = fn()
         print(f"  [{'OK' if good else 'FAIL'}] {label}: {msg}")

@@ -1,0 +1,56 @@
+{
+  "run": 6,
+  "at": "2026-11-27T17:44:20.789Z",
+  "topic": "优秀班集体答辩",
+  "seconds": 102.4,
+  "marks": {
+    "topic": 2,
+    "theme": 6,
+    "write": 18,
+    "image": 20,
+    "assemble": 102,
+    "preview": 102,
+    "export": 102
+  },
+  "waitMs": 18,
+  "states": {
+    "topic": "done",
+    "theme": "done",
+    "write": "done",
+    "image": "done",
+    "assemble": "done",
+    "preview": "done",
+    "export": "done"
+  },
+  "writeCjk": 1866,
+  "asmCjk": 2152,
+  "exportCjk": 2152,
+  "V1": 1.1532690246516613,
+  "V2": 1.1532690246516613,
+  "V3": 0,
+  "retention": {
+    "before": 1860,
+    "after": 2152,
+    "rate": 1,
+    "raw_rate": 1.157,
+    "paragraphs": 38,
+    "missing": [
+      {
+        "index": 20,
+        "text": "他们代表说了一句：“我们班没有放弃过任何一个掉队的人。”",
+        "coverage": 0.529
+      }
+    ],
+    "missing_count": 1,
+    "backfilled": 1,
+    "backfilled_texts": [
+      "”"
+    ],
+    "recheck": 1
+  },
+  "wxIssues": [],
+  "exportId": 139,
+  "exportTitle": "AI 生成文章",
+  "pass": 17,
+  "fail": 0
+}

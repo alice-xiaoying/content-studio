@@ -1,0 +1,49 @@
+{
+  "run": 4,
+  "at": "2026-11-27T17:32:12.109Z",
+  "topic": "优秀班集体答辩",
+  "seconds": 104.4,
+  "marks": {
+    "topic": 2,
+    "theme": 6,
+    "write": 22,
+    "image": 24,
+    "assemble": 102,
+    "preview": 102,
+    "export": 104
+  },
+  "waitMs": 22,
+  "states": {
+    "topic": "done",
+    "theme": "done",
+    "write": "done",
+    "image": "done",
+    "assemble": "done",
+    "preview": "done",
+    "export": "done"
+  },
+  "writeCjk": 1726,
+  "asmCjk": 1955,
+  "exportCjk": 1955,
+  "V1": 1.1326767091541134,
+  "V2": 1.1326767091541134,
+  "V3": 0,
+  "retention": {
+    "before": 1724,
+    "after": 1955,
+    "rate": 1,
+    "raw_rate": 1.134,
+    "paragraphs": 36,
+    "missing": [],
+    "missing_count": 0,
+    "backfilled": 1,
+    "backfilled_texts": [
+      "砍掉的是最舍不得的部分：两个学弟的感谢视频，一段班级读书会的"
+    ]
+  },
+  "wxIssues": [],
+  "exportId": 137,
+  "exportTitle": "AI 生成文章",
+  "pass": 14,
+  "fail": 0
+}

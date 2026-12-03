@@ -1,0 +1,82 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<title>README 主视觉横幅 — 4 选 1</title>
+<style>
+  * { box-sizing: border-box; }
+  body { font-family: "Microsoft YaHei UI", "Segoe UI", sans-serif; background: #0f1116; margin: 0; padding: 30px 26px 60px; color: #e6e8f0; }
+  h1 { font-size: 22px; margin: 0 0 6px; }
+  .sub { color: #9aa2b8; font-size: 13.5px; line-height: 1.7; max-width: 900px; margin-bottom: 8px; }
+  .sub b { color: #f0c86a; }
+  .note { background: #181b24; border: 1px solid #262a38; border-radius: 12px; padding: 14px 18px; font-size: 13px; line-height: 1.8; color: #b8bfd2; margin: 16px 0 26px; }
+  .note b { color: #f0c86a; }
+  .card { background: #14161d; border: 1px solid #232733; border-radius: 16px; padding: 18px 20px 22px; margin-bottom: 26px; }
+  .card.sel { border-color: #d6a84a; box-shadow: 0 0 0 2px rgba(214,168,74,.25); }
+  .card h2 { font-size: 16px; margin: 0 0 4px; display: flex; align-items: center; gap: 10px; }
+  .tag { font-size: 11px; padding: 2px 9px; border-radius: 20px; background: #2a2f3d; color: #9aa2b8; font-weight: 400; }
+  .tag.on { background: #d6a84a; color: #1a1408; font-weight: 700; }
+  .card p { font-size: 12.5px; color: #8b93a8; margin: 4px 0 14px; line-height: 1.6; }
+  .full { width: 100%; border-radius: 10px; display: block; box-shadow: 0 6px 22px rgba(0,0,0,.5); }
+  .gh { max-width: 1012px; margin: 14px auto 0; }
+  .ghcap { font-size: 11px; color: #6b7386; text-align: center; margin-top: 6px; }
+  .metrics { display: flex; gap: 18px; flex-wrap: wrap; margin-top: 12px; font-size: 11.5px; color: #7c849a; }
+  .metrics span b { color: #cfd5e4; }
+</style>
+</head>
+<body>
+<h1>README 主视觉横幅 · 4 选 1</h1>
+<div class="sub">
+  你说「把最底下的图放到上面，那张有点空」。我照做了——但<b>没有原样搬</b>：底部那张是纯 AI 生图，
+  有效内容只有 16%、顶部区域仅 8%，搬上去还是空。所以我把「搬上来」和「填满信息」一起做了。
+</div>
+<div class="note">
+  <b>为什么现在不空了：</b>横幅上叠的是<b>真实文字</b>（不是 AI 画的假字）——标题「内容工作室 / Content Studio」、
+  一句话卖点、6 个特性徽章（AI 写作 · 原子积木排版 · SVG 动画 · 模板库 · 本地 AI 生图 · 公众号一键导入）、
+  技术栈页脚，外加你的黑金图标 + 金色光晕。<br>
+  <b>已量化验证：</b>文字对比度 226（近满分）· GitHub 实际宽度下主标题 50px、副标题/徽章 ≥14px 全清晰 · 文字带 6 处全部命中。<br>
+  <b>下面每张都给你两种宽度：</b>大图 = 源尺寸；下面窄图 = GitHub 真实渲染宽度 1012px（缩小后是否还清楚，看这个）。
+</div>
+
+<div class="card sel">
+  <h2><span class="tag on">当前采用</span> A · 黑金原图 + 信息层（最底下那张搬上来）</h2>
+  <p>就是你说的「最底下那张」banner-alt（暗调黑金），叠上真实文字。最贴合你的原话，也最配 4C 黑金图标。</p>
+  <img class="full" src="hero-alt.jpg">
+  <div class="gh"><img class="full" src="hero-alt.jpg" width="1012"></div>
+  <div class="ghcap">↑ GitHub 实际渲染宽度 1012px</div>
+  <div class="metrics"><span>118 KB</span><span>2048×864</span><span>对比度 <b>226</b></span></div>
+</div>
+
+<div class="card">
+  <h2><span class="tag">备选</span> B · 程序化黑金（纯净版）</h2>
+  <p>背景不是 AI 图，是程序画的黑金渐变 + 光斑 + 星尘，更干净、更「设计感」，和图标同色系。左侧刻意压暗给文字让位。</p>
+  <img class="full" src="hero.jpg">
+  <div class="gh"><img class="full" src="hero.jpg" width="1012"></div>
+  <div class="ghcap">↑ GitHub 实际渲染宽度 1012px</div>
+  <div class="metrics"><span>157 KB</span><span>2048×864</span><span>对比度 <b>228</b></span></div>
+</div>
+
+<div class="card">
+  <h2><span class="tag">备选</span> C · 程序化冷调（蓝黑金）</h2>
+  <p>同 B 的画法，换成偏冷的蓝黑底 + 金光，科技感更强一点。</p>
+  <img class="full" src="hero_cool.jpg">
+  <div class="gh"><img class="full" src="hero_cool.jpg" width="1012"></div>
+  <div class="ghcap">↑ GitHub 实际渲染宽度 1012px</div>
+  <div class="metrics"><span>155 KB</span><span>2048×864</span><span>对比度 <b>229</b></span></div>
+</div>
+
+<div class="card">
+  <h2><span class="tag">备选</span> D · 亮调原图（最上面那张搬下来做底）</h2>
+  <p>用原来的顶部 banner（亮调）做底 + 信息层。如果你想要浅色/明亮风格选这个；但和 4C 黑金图标不如 A/B 搭。</p>
+  <img class="full" src="hero_light.jpg">
+  <div class="gh"><img class="full" src="hero_light.jpg" width="1012"></div>
+  <div class="ghcap">↑ GitHub 实际渲染宽度 1012px</div>
+  <div class="metrics"><span>158 KB</span><span>2048×864</span><span>对比度 <b>205</b></span></div>
+</div>
+
+<div class="note" style="margin-top:8px">
+  <b>怎么挑：</b>默认已用 <b>A</b>（最符合你原话「把最底下那张放上面」）。想要更纯净高级 → <b>B</b>；更科技冷调 → <b>C</b>；要明亮 → <b>D</b>。
+  告诉我 A/B/C/D，我把 README 指过去即可（4 张都已生成好在 docs/images/）。
+</div>
+</body>
+</html>

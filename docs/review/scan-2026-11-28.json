@@ -1,0 +1,1352 @@
+{
+  "scope": {
+    "files": 150,
+    "lines": 52928,
+    "frontend_files": 79,
+    "backend_files": 71,
+    "frontend_lines": 33828,
+    "backend_lines": 19100
+  },
+  "zero_ref_files": [
+    {
+      "file": "frontend/src/stores/app.js",
+      "lines": 19
+    },
+    {
+      "file": "frontend/src/utils/dragCancel.js",
+      "lines": 18
+    }
+  ],
+  "dead_exports": [
+    {
+      "file": "frontend/src/assets/icons.js",
+      "symbol": "ALL_ICON_NAMES",
+      "kind": "const",
+      "scope": "nowhere"
+    },
+    {
+      "file": "frontend/src/components/animPresets.js",
+      "symbol": "layerInnerHtml",
+      "kind": "function",
+      "scope": "in_file"
+    },
+    {
+      "file": "frontend/src/components/animPresets.js",
+      "symbol": "scratchToHtml",
+      "kind": "function",
+      "scope": "nowhere"
+    },
+    {
+      "file": "frontend/src/components/animPresets.js",
+      "symbol": "sceneLayerToHtml",
+      "kind": "function",
+      "scope": "in_file"
+    },
+    {
+      "file": "frontend/src/components/animPresets.js",
+      "symbol": "sceneLayersToHtml",
+      "kind": "function",
+      "scope": "in_file"
+    },
+    {
+      "file": "frontend/src/components/animPresets.js",
+      "symbol": "sceneStyleBlock",
+      "kind": "function",
+      "scope": "in_file"
+    },
+    {
+      "file": "frontend/src/components/animPresets.js",
+      "symbol": "gsapEase",
+      "kind": "function",
+      "scope": "in_file"
+    },
+    {
+      "file": "frontend/src/components/animPresets.js",
+      "symbol": "animToGsap",
+      "kind": "function",
+      "scope": "nowhere"
+    },
+    {
+      "file": "frontend/src/components/animPresets.js",
+      "symbol": "normalizeKeyframes",
+      "kind": "function",
+      "scope": "in_file"
+    },
+    {
+      "file": "frontend/src/components/animPresets.js",
+      "symbol": "groupKeyframes",
+      "kind": "function",
+      "scope": "in_file"
+    },
+    {
+      "file": "frontend/src/components/animPresets.js",
+      "symbol": "interpolateProp",
+      "kind": "function",
+      "scope": "in_file"
+    },
+    {
+      "file": "frontend/src/components/animPresets.js",
+      "symbol": "keyframePropsToCss",
+      "kind": "function",
+      "scope": "in_file"
+    },
+    {
+      "file": "frontend/src/components/animPresets.js",
+      "symbol": "customAnimToCss",
+      "kind": "function",
+      "scope": "in_file"
+    },
+    {
+      "file": "frontend/src/components/animPresets.js",
+      "symbol": "animToWaapi",
+      "kind": "function",
+      "scope": "nowhere"
+    },
+    {
+      "file": "frontend/src/components/animPresets.js",
+      "symbol": "BOARD_TRANSITIONS",
+      "kind": "const",
+      "scope": "nowhere"
+    },
+    {
+      "file": "frontend/src/components/animPresets.js",
+      "symbol": "ANIM_PROPS",
+      "kind": "const",
+      "scope": "nowhere"
+    },
+    {
+      "file": "frontend/src/components/blockDefs.js",
+      "symbol": "catName",
+      "kind": "function",
+      "scope": "nowhere"
+    },
+    {
+      "file": "frontend/src/components/blockDefs.js",
+      "symbol": "TRIGGER_AREAS",
+      "kind": "const",
+      "scope": "in_file"
+    },
+    {
+      "file": "frontend/src/components/booleanOps.js",
+      "symbol": "shapeToPolygon",
+      "kind": "function",
+      "scope": "in_file"
+    },
+    {
+      "file": "frontend/src/components/booleanOps.js",
+      "symbol": "pathDToPolygon",
+      "kind": "function",
+      "scope": "in_file"
+    },
+    {
+      "file": "frontend/src/components/booleanOps.js",
+      "symbol": "polygonsToPathD",
+      "kind": "function",
+      "scope": "in_file"
+    },
+    {
+      "file": "frontend/src/components/compileScript.js",
+      "symbol": "wrapLayerHtml",
+      "kind": "function",
+      "scope": "nowhere"
+    },
+    {
+      "file": "frontend/src/components/sceneSmil.js",
+      "symbol": "keyframesToSmil",
+      "kind": "function",
+      "scope": "in_file"
+    },
+    {
+      "file": "frontend/src/components/tiptap/Section.js",
+      "symbol": "SCRATCH_EMPTY_HINT",
+      "kind": "const",
+      "scope": "in_file"
+    },
+    {
+      "file": "frontend/src/components/tiptap/sectionTree.js",
+      "symbol": "canVerticalCenter",
+      "kind": "function",
+      "scope": "in_file"
+    },
+    {
+      "file": "frontend/src/components/tiptap/sectionTree.js",
+      "symbol": "pickLayoutCss",
+      "kind": "function",
+      "scope": "in_file"
+    },
+    {
+      "file": "frontend/src/components/tiptap/sectionTree.js",
+      "symbol": "borderRadiusCss",
+      "kind": "function",
+      "scope": "in_file"
+    },
+    {
+      "file": "frontend/src/components/tiptap/sectionTree.js",
+      "symbol": "applyBoxFitImgs",
+      "kind": "function",
+      "scope": "in_file"
+    },
+    {
+      "file": "frontend/src/components/tiptap/sectionTree.js",
+      "symbol": "serializeSectionNode",
+      "kind": "function",
+      "scope": "nowhere"
+    },
+    {
+      "file": "frontend/src/components/tiptap/sectionTree.js",
+      "symbol": "findPathByUid",
+      "kind": "function",
+      "scope": "in_file"
+    },
+    {
+      "file": "frontend/src/components/tiptap/sectionTree.js",
+      "symbol": "removeByUid",
+      "kind": "function",
+      "scope": "in_file"
+    },
+    {
+      "file": "frontend/src/stores/app.js",
+      "symbol": "useAppStore",
+      "kind": "const",
+      "scope": "nowhere"
+    },
+    {
+      "file": "frontend/src/utils/blockStyleEdit.js",
+      "symbol": "writeCss",
+      "kind": "function",
+      "scope": "in_file"
+    },
+    {
+      "file": "frontend/src/utils/blockStyleEdit.js",
+      "symbol": "hasCss",
+      "kind": "function",
+      "scope": "nowhere"
+    },
+    {
+      "file": "frontend/src/utils/blockStyleEdit.js",
+      "symbol": "cssFontScale",
+      "kind": "function",
+      "scope": "in_file"
+    },
+    {
+      "file": "frontend/src/utils/blockStyleEdit.js",
+      "symbol": "mapStyleAttrs",
+      "kind": "function",
+      "scope": "in_file"
+    },
+    {
+      "file": "frontend/src/utils/blockStyleEdit.js",
+      "symbol": "mapBareBlocks",
+      "kind": "function",
+      "scope": "in_file"
+    },
+    {
+      "file": "frontend/src/utils/blockStyleEdit.js",
+      "symbol": "findFirstImgTag",
+      "kind": "function",
+      "scope": "in_file"
+    },
+    {
+      "file": "frontend/src/utils/dragCancel.js",
+      "symbol": "onEscKey",
+      "kind": "function",
+      "scope": "in_file"
+    },
+    {
+      "file": "frontend/src/utils/feel.js",
+      "symbol": "resetFeel",
+      "kind": "function",
+      "scope": "nowhere"
+    },
+    {
+      "file": "frontend/src/utils/formatHtml.js",
+      "symbol": "getWechatHtml",
+      "kind": "function",
+      "scope": "nowhere"
+    },
+    {
+      "file": "frontend/src/utils/inlineEdit.js",
+      "symbol": "markBlockEditDirty",
+      "kind": "function",
+      "scope": "nowhere"
+    },
+    {
+      "file": "frontend/src/utils/opLog.js",
+      "symbol": "listLogKeys",
+      "kind": "function",
+      "scope": "nowhere"
+    },
+    {
+      "file": "frontend/src/utils/opLog.js",
+      "symbol": "BUILD",
+      "kind": "const",
+      "scope": "in_file"
+    },
+    {
+      "file": "frontend/src/utils/overlayPlace.js",
+      "symbol": "contentAabb",
+      "kind": "function",
+      "scope": "nowhere"
+    },
+    {
+      "file": "frontend/src/utils/overlayPlace.js",
+      "symbol": "frameOf",
+      "kind": "function",
+      "scope": "in_file"
+    },
+    {
+      "file": "frontend/src/utils/overlayPlace.js",
+      "symbol": "visualBox",
+      "kind": "function",
+      "scope": "in_file"
+    },
+    {
+      "file": "frontend/src/utils/overlayPlace.js",
+      "symbol": "overlayGeometry",
+      "kind": "function",
+      "scope": "in_file"
+    },
+    {
+      "file": "frontend/src/utils/overlayPlace.js",
+      "symbol": "cursorForHandle",
+      "kind": "function",
+      "scope": "in_file"
+    },
+    {
+      "file": "frontend/src/utils/overlayPlace.js",
+      "symbol": "placeInnerFrame",
+      "kind": "function",
+      "scope": "nowhere"
+    },
+    {
+      "file": "frontend/src/utils/scrollKeep.js",
+      "symbol": "findScrollHost",
+      "kind": "function",
+      "scope": "in_file"
+    },
+    {
+      "file": "frontend/src/utils/userSettings.js",
+      "symbol": "MANAGED",
+      "kind": "const",
+      "scope": "in_file"
+    }
+  ],
+  "hollow_functions": [
+    {
+      "file": "frontend/src/utils/formatHtml.js",
+      "line": 171,
+      "symbol": "normalizeImageUrls",
+      "body": ""
+    }
+  ],
+  "empty_catch": [
+    {
+      "file": "frontend/src/components/CanvasInsertPoint.vue",
+      "line": 177
+    },
+    {
+      "file": "frontend/src/components/ContentProps.vue",
+      "line": 451
+    },
+    {
+      "file": "frontend/src/components/ImageEditModal.vue",
+      "line": 106
+    },
+    {
+      "file": "frontend/src/components/LayersPanel.vue",
+      "line": 128
+    },
+    {
+      "file": "frontend/src/components/LayersPanel.vue",
+      "line": 135
+    },
+    {
+      "file": "frontend/src/components/LayersPanel.vue",
+      "line": 435
+    },
+    {
+      "file": "frontend/src/components/LayersPanel.vue",
+      "line": 515
+    },
+    {
+      "file": "frontend/src/components/LayersPanel.vue",
+      "line": 538
+    },
+    {
+      "file": "frontend/src/components/LayersPanel.vue",
+      "line": 759
+    },
+    {
+      "file": "frontend/src/components/LayersPanel.vue",
+      "line": 770
+    },
+    {
+      "file": "frontend/src/components/LayersPanel.vue",
+      "line": 907
+    },
+    {
+      "file": "frontend/src/components/LayersPanel.vue",
+      "line": 916
+    },
+    {
+      "file": "frontend/src/components/QuickTools.vue",
+      "line": 268
+    },
+    {
+      "file": "frontend/src/components/QuickTools.vue",
+      "line": 464
+    },
+    {
+      "file": "frontend/src/components/ScratchStudio.vue",
+      "line": 394
+    },
+    {
+      "file": "frontend/src/components/ScratchStudio.vue",
+      "line": 470
+    },
+    {
+      "file": "frontend/src/components/ScratchStudio.vue",
+      "line": 475
+    },
+    {
+      "file": "frontend/src/components/ScratchStudio.vue",
+      "line": 516
+    },
+    {
+      "file": "frontend/src/components/ScratchStudio.vue",
+      "line": 522
+    },
+    {
+      "file": "frontend/src/components/ScratchStudio.vue",
+      "line": 1346
+    },
+    {
+      "file": "frontend/src/components/ScratchStudio.vue",
+      "line": 1369
+    },
+    {
+      "file": "frontend/src/components/TransformPanel.vue",
+      "line": 246
+    },
+    {
+      "file": "frontend/src/components/tiptap/ContextMenu.vue",
+      "line": 304
+    },
+    {
+      "file": "frontend/src/components/tiptap/ContextMenu.vue",
+      "line": 345
+    },
+    {
+      "file": "frontend/src/components/tiptap/ContextMenu.vue",
+      "line": 477
+    },
+    {
+      "file": "frontend/src/components/tiptap/ContextMenu.vue",
+      "line": 499
+    },
+    {
+      "file": "frontend/src/components/tiptap/ContextMenu.vue",
+      "line": 515
+    },
+    {
+      "file": "frontend/src/components/tiptap/ContextMenu.vue",
+      "line": 525
+    },
+    {
+      "file": "frontend/src/components/tiptap/ContextMenu.vue",
+      "line": 530
+    },
+    {
+      "file": "frontend/src/components/tiptap/ContextToolbar.vue",
+      "line": 173
+    },
+    {
+      "file": "frontend/src/components/tiptap/ContextToolbar.vue",
+      "line": 250
+    },
+    {
+      "file": "frontend/src/components/tiptap/ContextToolbar.vue",
+      "line": 266
+    },
+    {
+      "file": "frontend/src/components/tiptap/ContextToolbar.vue",
+      "line": 275
+    },
+    {
+      "file": "frontend/src/components/tiptap/ContextToolbar.vue",
+      "line": 277
+    },
+    {
+      "file": "frontend/src/components/tiptap/ContextToolbar.vue",
+      "line": 335
+    },
+    {
+      "file": "frontend/src/components/tiptap/KeyboardShortcuts.js",
+      "line": 103
+    },
+    {
+      "file": "frontend/src/components/tiptap/KeyboardShortcuts.js",
+      "line": 111
+    },
+    {
+      "file": "frontend/src/components/tiptap/Section.js",
+      "line": 132
+    },
+    {
+      "file": "frontend/src/components/tiptap/SectionNodeView.vue",
+      "line": 87
+    },
+    {
+      "file": "frontend/src/components/tiptap/SectionNodeView.vue",
+      "line": 246
+    },
+    {
+      "file": "frontend/src/components/tiptap/SectionNodeView.vue",
+      "line": 306
+    },
+    {
+      "file": "frontend/src/components/tiptap/SectionNodeView.vue",
+      "line": 355
+    },
+    {
+      "file": "frontend/src/components/tiptap/SectionNodeView.vue",
+      "line": 361
+    },
+    {
+      "file": "frontend/src/components/tiptap/SectionNodeView.vue",
+      "line": 446
+    },
+    {
+      "file": "frontend/src/components/tiptap/SectionNodeView.vue",
+      "line": 637
+    },
+    {
+      "file": "frontend/src/components/tiptap/SectionNodeView.vue",
+      "line": 726
+    },
+    {
+      "file": "frontend/src/components/tiptap/SectionNodeView.vue",
+      "line": 752
+    },
+    {
+      "file": "frontend/src/components/tiptap/SectionNodeView.vue",
+      "line": 786
+    },
+    {
+      "file": "frontend/src/components/tiptap/SectionNodeView.vue",
+      "line": 841
+    },
+    {
+      "file": "frontend/src/components/tiptap/sectionTree.js",
+      "line": 41
+    },
+    {
+      "file": "frontend/src/components/tiptap/sectionTree.js",
+      "line": 600
+    },
+    {
+      "file": "frontend/src/components/tiptap/sectionTree.js",
+      "line": 760
+    },
+    {
+      "file": "frontend/src/components/tiptap/sectionTree.js",
+      "line": 774
+    },
+    {
+      "file": "frontend/src/stores/editor.js",
+      "line": 43
+    },
+    {
+      "file": "frontend/src/stores/editor.js",
+      "line": 47
+    },
+    {
+      "file": "frontend/src/stores/editor.js",
+      "line": 273
+    },
+    {
+      "file": "frontend/src/stores/editor.js",
+      "line": 308
+    },
+    {
+      "file": "frontend/src/stores/editor.js",
+      "line": 630
+    },
+    {
+      "file": "frontend/src/stores/editor.js",
+      "line": 637
+    },
+    {
+      "file": "frontend/src/stores/editor.js",
+      "line": 646
+    },
+    {
+      "file": "frontend/src/stores/editor.js",
+      "line": 797
+    },
+    {
+      "file": "frontend/src/stores/editor.js",
+      "line": 798
+    },
+    {
+      "file": "frontend/src/stores/editor.js",
+      "line": 810
+    },
+    {
+      "file": "frontend/src/stores/editor.js",
+      "line": 838
+    },
+    {
+      "file": "frontend/src/stores/editor.js",
+      "line": 846
+    },
+    {
+      "file": "frontend/src/stores/editor.js",
+      "line": 944
+    },
+    {
+      "file": "frontend/src/stores/editor.js",
+      "line": 1007
+    },
+    {
+      "file": "frontend/src/stores/editor.js",
+      "line": 1024
+    },
+    {
+      "file": "frontend/src/stores/editor.js",
+      "line": 1094
+    },
+    {
+      "file": "frontend/src/utils/dragEngine.js",
+      "line": 86
+    },
+    {
+      "file": "frontend/src/utils/inlineEdit.js",
+      "line": 56
+    },
+    {
+      "file": "frontend/src/utils/inlineEdit.js",
+      "line": 86
+    },
+    {
+      "file": "frontend/src/utils/nestedFit.js",
+      "line": 463
+    },
+    {
+      "file": "frontend/src/utils/opLog.js",
+      "line": 63
+    },
+    {
+      "file": "frontend/src/utils/opLog.js",
+      "line": 89
+    },
+    {
+      "file": "frontend/src/utils/opLog.js",
+      "line": 94
+    },
+    {
+      "file": "frontend/src/utils/opLog.js",
+      "line": 105
+    },
+    {
+      "file": "frontend/src/utils/overlayPlace.js",
+      "line": 181
+    },
+    {
+      "file": "frontend/src/utils/overlayPlace.js",
+      "line": 544
+    },
+    {
+      "file": "frontend/src/utils/scrollKeep.js",
+      "line": 43
+    },
+    {
+      "file": "frontend/src/utils/userSettings.js",
+      "line": 62
+    },
+    {
+      "file": "frontend/src/utils/userSettings.js",
+      "line": 137
+    },
+    {
+      "file": "frontend/src/utils/userSettings.js",
+      "line": 145
+    },
+    {
+      "file": "frontend/src/views/AiWorkflow.vue",
+      "line": 151
+    },
+    {
+      "file": "frontend/src/views/AiWorkflow.vue",
+      "line": 371
+    },
+    {
+      "file": "frontend/src/views/AiWorkflow.vue",
+      "line": 415
+    },
+    {
+      "file": "frontend/src/views/AiWorkflow.vue",
+      "line": 418
+    },
+    {
+      "file": "frontend/src/views/AiWorkflow.vue",
+      "line": 449
+    },
+    {
+      "file": "frontend/src/views/AiWorkflow.vue",
+      "line": 550
+    },
+    {
+      "file": "frontend/src/views/AiWorkflow.vue",
+      "line": 565
+    },
+    {
+      "file": "frontend/src/views/Editor.vue",
+      "line": 793
+    },
+    {
+      "file": "frontend/src/views/Editor.vue",
+      "line": 819
+    },
+    {
+      "file": "frontend/src/views/Editor.vue",
+      "line": 825
+    },
+    {
+      "file": "frontend/src/views/Editor.vue",
+      "line": 861
+    },
+    {
+      "file": "frontend/src/views/Editor.vue",
+      "line": 872
+    },
+    {
+      "file": "frontend/src/views/Editor.vue",
+      "line": 875
+    },
+    {
+      "file": "frontend/src/views/Editor.vue",
+      "line": 887
+    },
+    {
+      "file": "frontend/src/views/Editor.vue",
+      "line": 932
+    },
+    {
+      "file": "frontend/src/views/Editor.vue",
+      "line": 1087
+    },
+    {
+      "file": "frontend/src/views/Editor.vue",
+      "line": 1244
+    },
+    {
+      "file": "frontend/src/views/Editor.vue",
+      "line": 1491
+    },
+    {
+      "file": "frontend/src/views/Editor.vue",
+      "line": 1496
+    },
+    {
+      "file": "frontend/src/views/Editor.vue",
+      "line": 1629
+    },
+    {
+      "file": "frontend/src/views/Editor.vue",
+      "line": 1833
+    },
+    {
+      "file": "frontend/src/views/Editor.vue",
+      "line": 2004
+    },
+    {
+      "file": "frontend/src/views/Editor.vue",
+      "line": 2042
+    },
+    {
+      "file": "frontend/src/views/Editor.vue",
+      "line": 2138
+    },
+    {
+      "file": "frontend/src/views/Editor.vue",
+      "line": 2144
+    },
+    {
+      "file": "frontend/src/views/Editor.vue",
+      "line": 2288
+    },
+    {
+      "file": "frontend/src/views/Editor.vue",
+      "line": 2418
+    },
+    {
+      "file": "frontend/src/views/Editor.vue",
+      "line": 2441
+    },
+    {
+      "file": "frontend/src/views/Editor.vue",
+      "line": 2559
+    },
+    {
+      "file": "frontend/src/views/Editor.vue",
+      "line": 2571
+    },
+    {
+      "file": "frontend/src/views/Editor.vue",
+      "line": 2746
+    },
+    {
+      "file": "frontend/src/views/Editor.vue",
+      "line": 2754
+    },
+    {
+      "file": "frontend/src/views/Editor.vue",
+      "line": 3020
+    },
+    {
+      "file": "frontend/src/views/Editor.vue",
+      "line": 3096
+    },
+    {
+      "file": "frontend/src/views/Editor.vue",
+      "line": 3103
+    },
+    {
+      "file": "frontend/src/views/Editor.vue",
+      "line": 3164
+    },
+    {
+      "file": "frontend/src/views/Editor.vue",
+      "line": 3375
+    },
+    {
+      "file": "frontend/src/views/Editor.vue",
+      "line": 3385
+    },
+    {
+      "file": "frontend/src/views/Editor.vue",
+      "line": 3411
+    },
+    {
+      "file": "frontend/src/views/Editor.vue",
+      "line": 3594
+    },
+    {
+      "file": "frontend/src/views/ImageEditor.vue",
+      "line": 217
+    },
+    {
+      "file": "frontend/src/views/ImageEditor.vue",
+      "line": 320
+    },
+    {
+      "file": "backend/app_updater.py",
+      "line": 97
+    },
+    {
+      "file": "backend/app_updater.py",
+      "line": 110
+    },
+    {
+      "file": "backend/app_updater.py",
+      "line": 402
+    },
+    {
+      "file": "backend/app_updater.py",
+      "line": 407
+    },
+    {
+      "file": "backend/comfy_update.py",
+      "line": 95
+    },
+    {
+      "file": "backend/comfy_updater.py",
+      "line": 96
+    },
+    {
+      "file": "backend/comfy_updater.py",
+      "line": 347
+    },
+    {
+      "file": "backend/comfy_updater.py",
+      "line": 545
+    },
+    {
+      "file": "backend/env_check.py",
+      "line": 36
+    },
+    {
+      "file": "backend/env_check.py",
+      "line": 163
+    },
+    {
+      "file": "backend/env_check.py",
+      "line": 179
+    },
+    {
+      "file": "backend/env_check.py",
+      "line": 279
+    },
+    {
+      "file": "backend/env_check.py",
+      "line": 378
+    },
+    {
+      "file": "backend/main.py",
+      "line": 84
+    },
+    {
+      "file": "backend/migrate_data.py",
+      "line": 68
+    },
+    {
+      "file": "backend/migrate_data.py",
+      "line": 109
+    },
+    {
+      "file": "backend/routes/ai.py",
+      "line": 807
+    },
+    {
+      "file": "backend/routes/ai_history.py",
+      "line": 97
+    },
+    {
+      "file": "backend/routes/backup.py",
+      "line": 210
+    },
+    {
+      "file": "backend/routes/contentcraft.py",
+      "line": 105
+    },
+    {
+      "file": "backend/routes/contentcraft.py",
+      "line": 232
+    },
+    {
+      "file": "backend/routes/flows.py",
+      "line": 37
+    },
+    {
+      "file": "backend/routes/flows.py",
+      "line": 63
+    },
+    {
+      "file": "backend/routes/scraper.py",
+      "line": 94
+    },
+    {
+      "file": "backend/routes/workflows.py",
+      "line": 39
+    },
+    {
+      "file": "backend/scripts/migrate_learned_to_style.py",
+      "line": 128
+    },
+    {
+      "file": "backend/services/ai_service.py",
+      "line": 57
+    },
+    {
+      "file": "backend/services/ai_service.py",
+      "line": 95
+    },
+    {
+      "file": "backend/services/ai_service.py",
+      "line": 111
+    },
+    {
+      "file": "backend/services/ai_service.py",
+      "line": 459
+    },
+    {
+      "file": "backend/services/ai_service.py",
+      "line": 464
+    },
+    {
+      "file": "backend/services/ai_service.py",
+      "line": 628
+    },
+    {
+      "file": "backend/services/ai_service.py",
+      "line": 666
+    },
+    {
+      "file": "backend/services/ai_service.py",
+      "line": 703
+    },
+    {
+      "file": "backend/services/ai_service.py",
+      "line": 752
+    },
+    {
+      "file": "backend/services/ai_service.py",
+      "line": 788
+    },
+    {
+      "file": "backend/services/ai_usage.py",
+      "line": 51
+    },
+    {
+      "file": "backend/services/ai_usage.py",
+      "line": 68
+    },
+    {
+      "file": "backend/services/comfyui_client.py",
+      "line": 159
+    },
+    {
+      "file": "backend/services/comfyui_client.py",
+      "line": 172
+    },
+    {
+      "file": "backend/services/comfyui_client.py",
+      "line": 373
+    },
+    {
+      "file": "backend/services/comfyui_client.py",
+      "line": 433
+    },
+    {
+      "file": "backend/services/comfyui_client.py",
+      "line": 504
+    },
+    {
+      "file": "backend/services/model_paths.py",
+      "line": 409
+    },
+    {
+      "file": "backend/services/model_paths.py",
+      "line": 418
+    },
+    {
+      "file": "backend/services/model_paths.py",
+      "line": 618
+    },
+    {
+      "file": "backend/services/watermark_service.py",
+      "line": 137
+    },
+    {
+      "file": "backend/services/workflow_engine.py",
+      "line": 177
+    },
+    {
+      "file": "backend/services/workflow_engine.py",
+      "line": 296
+    },
+    {
+      "file": "backend/services/workflow_engine.py",
+      "line": 397
+    },
+    {
+      "file": "backend/services/workflow_engine.py",
+      "line": 445
+    },
+    {
+      "file": "backend/services/workflow_engine.py",
+      "line": 455
+    },
+    {
+      "file": "backend/services/workflow_engine.py",
+      "line": 607
+    },
+    {
+      "file": "backend/services/workflow_engine.py",
+      "line": 681
+    },
+    {
+      "file": "backend/services/layout_compiler/compile.py",
+      "line": 353
+    },
+    {
+      "file": "backend/services/layout_compiler/style.py",
+      "line": 125
+    },
+    {
+      "file": "backend/services/layout_compiler/styles.py",
+      "line": 181
+    }
+  ],
+  "todos": [
+    {
+      "file": "backend/comfy_update.py",
+      "line": 75,
+      "text": "if \"DEMO\" in up or \"占位\" in r or \"TODO\" in up:"
+    }
+  ],
+  "commented_code": [
+    {
+      "file": "frontend/src/components/SizePanel.vue",
+      "line": 512
+    },
+    {
+      "file": "frontend/src/components/SizePanel.vue",
+      "line": 536
+    },
+    {
+      "file": "frontend/src/components/WorkbenchPanel.vue",
+      "line": 280
+    },
+    {
+      "file": "frontend/src/components/tiptap/KeyboardShortcuts.js",
+      "line": 49
+    },
+    {
+      "file": "frontend/src/components/tiptap/KeyboardShortcuts.js",
+      "line": 58
+    },
+    {
+      "file": "frontend/src/stores/editor.js",
+      "line": 209
+    },
+    {
+      "file": "frontend/src/stores/editor.js",
+      "line": 260
+    },
+    {
+      "file": "frontend/src/utils/overlayPlace.js",
+      "line": 608
+    },
+    {
+      "file": "frontend/src/views/AiWorkflow.vue",
+      "line": 948
+    },
+    {
+      "file": "frontend/src/views/TemplateLibrary.vue",
+      "line": 225
+    }
+  ],
+  "console_logs": [
+    {
+      "file": "frontend/src/views/AiWorkflow.vue",
+      "count": 10,
+      "lines": 1278
+    },
+    {
+      "file": "frontend/src/utils/opLog.js",
+      "count": 1,
+      "lines": 135
+    },
+    {
+      "file": "frontend/src/views/Editor.vue",
+      "count": 1,
+      "lines": 4331
+    },
+    {
+      "file": "frontend/src/views/Gallery.vue",
+      "count": 1,
+      "lines": 372
+    }
+  ],
+  "big_files": [
+    {
+      "file": "frontend/src/views/Editor.vue",
+      "lines": 4331
+    },
+    {
+      "file": "frontend/src/components/ScratchStudio.vue",
+      "lines": 1845
+    },
+    {
+      "file": "frontend/src/stores/editor.js",
+      "lines": 1429
+    },
+    {
+      "file": "frontend/src/components/animPresets.js",
+      "lines": 1313
+    },
+    {
+      "file": "frontend/src/views/AiWorkflow.vue",
+      "lines": 1278
+    },
+    {
+      "file": "frontend/src/components/settings/AiModelPanel.vue",
+      "lines": 1043
+    },
+    {
+      "file": "frontend/src/components/LayersPanel.vue",
+      "lines": 1023
+    },
+    {
+      "file": "frontend/src/components/tiptap/SectionNodeView.vue",
+      "lines": 973
+    },
+    {
+      "file": "frontend/src/components/tiptap/sectionTree.js",
+      "lines": 937
+    },
+    {
+      "file": "frontend/src/components/PptStudio.vue",
+      "lines": 879
+    },
+    {
+      "file": "backend/routes/ai.py",
+      "lines": 833
+    },
+    {
+      "file": "frontend/src/components/workflow/WorkflowNode.vue",
+      "lines": 831
+    },
+    {
+      "file": "frontend/src/components/tiptap/FormatPanel.vue",
+      "lines": 820
+    },
+    {
+      "file": "backend/services/ai_service.py",
+      "lines": 791
+    },
+    {
+      "file": "frontend/src/components/WorkbenchPanel.vue",
+      "lines": 785
+    },
+    {
+      "file": "frontend/src/views/TemplateLibrary.vue",
+      "lines": 782
+    },
+    {
+      "file": "backend/services/workflow_engine.py",
+      "lines": 780
+    },
+    {
+      "file": "backend/services/layout_compiler/style.py",
+      "lines": 727
+    },
+    {
+      "file": "backend/services/model_paths.py",
+      "lines": 718
+    },
+    {
+      "file": "frontend/src/components/SizePanel.vue",
+      "lines": 717
+    },
+    {
+      "file": "frontend/src/components/tiptap/ContextMenu.vue",
+      "lines": 717
+    },
+    {
+      "file": "frontend/src/views/Settings.vue",
+      "lines": 667
+    },
+    {
+      "file": "backend/app_updater.py",
+      "lines": 633
+    },
+    {
+      "file": "frontend/src/components/layoutComponents.js",
+      "lines": 632
+    },
+    {
+      "file": "frontend/src/utils/overlayPlace.js",
+      "lines": 614
+    }
+  ],
+  "v_html": [
+    {
+      "file": "frontend/src/components/AnimPanel.vue",
+      "line": 196,
+      "text": "// 应用后自动预览一次（v-html 重渲染会重置动画，重新触发播放，用户立刻看到效果）"
+    },
+    {
+      "file": "frontend/src/components/PptStudio.vue",
+      "line": 80,
+      "text": "<div class=\"ps-cl-content\" v-html=\"pptLayerToHtml(l, { relative: true })\"></div>"
+    },
+    {
+      "file": "frontend/src/components/ScratchStudio.vue",
+      "line": 51,
+      "text": "<div class=\"ss-preview-board\" :style=\"{ width: board.width + 'px', height: board.height + 'px', background: bo"
+    },
+    {
+      "file": "frontend/src/components/ScratchStudio.vue",
+      "line": 111,
+      "text": "<div v-else-if=\"l.type === 'svg'\" class=\"ss-svg\" v-html=\"l.svg\"></div>"
+    },
+    {
+      "file": "frontend/src/components/ScratchStudio.vue",
+      "line": 112,
+      "text": "<div v-else-if=\"l.type === 'path'\" class=\"ss-svg\" v-html=\"shapeHtml(l)\"></div>"
+    },
+    {
+      "file": "frontend/src/components/ScratchStudio.vue",
+      "line": 113,
+      "text": "<div v-else-if=\"isShapeType(l.type)\" class=\"ss-svg\" v-html=\"shapeHtml(l)\"></div>"
+    },
+    {
+      "file": "frontend/src/components/ScratchStudio.vue",
+      "line": 1333,
+      "text": "// 等预览层真正挂载 + v-html 渲染完再绑定"
+    },
+    {
+      "file": "frontend/src/components/SgIcon.vue",
+      "line": 16,
+      "text": "v-html=\"icon.body\""
+    },
+    {
+      "file": "frontend/src/components/tiptap/SectionNodeView.vue",
+      "line": 42,
+      "text": "<div v-else class=\"sg-view\" :style=\"viewStyle\" v-html=\"viewHtml\"></div>"
+    },
+    {
+      "file": "frontend/src/components/tiptap/SectionNodeView.vue",
+      "line": 274,
+      "text": "// 1) 点击到嵌套积木（v-html 里的 section 带 data-sg-path）→ 精确选中嵌套积木（所见即所得：点到哪层选哪层）"
+    },
+    {
+      "file": "frontend/src/stores/editor.js",
+      "line": 755,
+      "text": "* 用 rAF 排一帧：写 box 引发的重渲染是异步的（rebuildSections / v-html 重刷），"
+    },
+    {
+      "file": "frontend/src/stores/editor.js",
+      "line": 891,
+      "text": "// 嵌套：重建整段 v-html（DOM 元素会被换新）→ 重建前把\"墨迹缓存\"从旧元素搬到新元素。"
+    },
+    {
+      "file": "frontend/src/utils/nestedFit.js",
+      "line": 55,
+      "text": "* （NodeView 在外面套了一层 .sg-view 装 v-html），子积木全在 .sg-view 里。"
+    },
+    {
+      "file": "frontend/src/utils/nestedFit.js",
+      "line": 232,
+      "text": "// 嵌套积木是 v-html 重刷的，DOM 更新在微任务里 → 同步连跑两趟，第二趟量到的还是改之前的"
+    },
+    {
+      "file": "frontend/src/utils/nestedFit.js",
+      "line": 276,
+      "text": "* 为什么必须有它：写完 box 后 DOM 不是立刻重排的（嵌套是 v-html 重刷，Vue 在下一个 tick 才落 DOM），"
+    },
+    {
+      "file": "frontend/src/utils/overlayPlace.js",
+      "line": 274,
+      "text": "* 嵌套积木写 box 会走 rebuildSections（整段 v-html 重渲染）→ 元素被换掉，"
+    },
+    {
+      "file": "frontend/src/views/Editor.vue",
+      "line": 629,
+      "text": "<div v-html=\"previewContent\" style=\"max-height: 70vh; overflow-y: auto;\"></div>"
+    },
+    {
+      "file": "frontend/src/views/Editor.vue",
+      "line": 2545,
+      "text": "// 优先按嵌套路径找回：调整尺寸时 v-html 重渲染会替换嵌套元素，"
+    },
+    {
+      "file": "frontend/src/views/TemplateLibrary.vue",
+      "line": 36,
+      "text": "<div class=\"tl-preview-html\" v-html=\"t.html.slice(0, 1500)\"></div>"
+    },
+    {
+      "file": "frontend/src/views/TemplateLibrary.vue",
+      "line": 55,
+      "text": "<div class=\"tl-preview-html\" v-html=\"t.fullHtml.slice(0, 1500)\"></div>"
+    },
+    {
+      "file": "frontend/src/views/TemplateLibrary.vue",
+      "line": 77,
+      "text": "<div class=\"tl-preview-html\" v-html=\"themePreviewHtml(t)\"></div>"
+    }
+  ]
+}
