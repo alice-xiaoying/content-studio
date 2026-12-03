@@ -192,6 +192,16 @@ def main():
     def write_app(zf):
         zf.write(VERSION_FILE, arcname="VERSION.txt")
         n = _add_tree(zf, BACKEND, "backend/", EXCLUDE_DIRS, EXCLUDE_FILE_RE)
+        # backend/models 被整目录排除（371MB 权重走 app-models 包），但里面的
+        # __init__.py 是 **ORM 包**（Article / Tag / Image / Folder …），routes/*.py
+        # 全都 `from models import Article`。只在权重包里意味着：
+        #   (1) 只装 app 包**起不来**（ModuleNotFoundError: models）；
+        #   (2) 改一行模型定义就得让所有人重下 340MB。
+        # 所以：代码进 app，权重留 models。同名文件在两边都有，内容一致，互不冲突。
+        init_py = BACKEND / "models" / "__init__.py"
+        if init_py.exists():
+            zf.write(init_py, arcname="backend/models/__init__.py")
+            n += 1
         n += _add_tree(zf, DIST, "dist/", {"fonts"}, re.compile(r"__never_match__"))
         return n
 
