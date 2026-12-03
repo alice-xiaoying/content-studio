@@ -1,0 +1,2536 @@
+[
+ {
+  "theme": "graphite-minimal",
+  "themeName": "石墨极简",
+  "name": "全局容器",
+  "desc": "",
+  "variantCount": 1
+ },
+ {
+  "theme": "graphite-minimal",
+  "themeName": "石墨极简",
+  "name": "开头引言卡片（纯白 + 上下细线 + 大字金句）",
+  "desc": "QUOTE <p style=\"font-size:18px;font-weight:700;color:#27272A",
+  "variantCount": 1
+ },
+ {
+  "theme": "graphite-minimal",
+  "themeName": "石墨极简",
+  "name": "前言导读区域（本文看点，三列极简线框目录卡）",
+  "desc": "本文看点 <section style=\"fl",
+  "variantCount": 1
+ },
+ {
+  "theme": "graphite-minimal",
+  "themeName": "石墨极简",
+  "name": "章节分割线（1px 石墨细线）",
+  "desc": "",
+  "variantCount": 1
+ },
+ {
+  "theme": "graphite-minimal",
+  "themeName": "石墨极简",
+  "name": "章节标题（超大水印编号 + 标题 + 细线）",
+  "desc": "",
+  "variantCount": 1
+ },
+ {
+  "theme": "graphite-minimal",
+  "themeName": "石墨极简",
+  "name": "正文段落",
+  "desc": "{{正文内容}}",
+  "variantCount": 2
+ },
+ {
+  "theme": "graphite-minimal",
+  "themeName": "石墨极简",
+  "name": "子标题（`###` 小节标题）",
+  "desc": "{{子标题}}",
+  "variantCount": 1
+ },
+ {
+  "theme": "graphite-minimal",
+  "themeName": "石墨极简",
+  "name": "正文高亮样式（6 种变体 + 使用策略）",
+  "desc": "> **优先级**：① 7d 石墨下划线（正文默认标记，每段都应考虑）→ ② 7a 普通/深炭加粗为主 → ③ 7b 极",
+  "variantCount": 8
+ },
+ {
+  "theme": "graphite-minimal",
+  "themeName": "石墨极简",
+  "name": "引用高亮块（4 种变体）",
+  "desc": "「{{核心观点或关键金句}}」",
+  "variantCount": 4
+ },
+ {
+  "theme": "graphite-minimal",
+  "themeName": "石墨极简",
+  "name": "提示 / 警示条（3 种变体）",
+  "desc": "{{重要提示或核心结论}}",
+  "variantCount": 3
+ },
+ {
+  "theme": "graphite-minimal",
+  "themeName": "石墨极简",
+  "name": "内容标签组（STEP / SKILL / TOOL / CASE）",
+  "desc": "<span style=\"display:inline-block;background:#27272A;color:#",
+  "variantCount": 3
+ },
+ {
+  "theme": "graphite-minimal",
+  "themeName": "石墨极简",
+  "name": "列表组件",
+  "desc": "<span style=\"display:inline-flex;align-items:center;justify-",
+  "variantCount": 3
+ },
+ {
+  "theme": "graphite-minimal",
+  "themeName": "石墨极简",
+  "name": "数据 / 要点卡片组",
+  "desc": "<p style=\"font-size:32px;font-weight:900;color:#27272A;margi",
+  "variantCount": 3
+ },
+ {
+  "theme": "graphite-minimal",
+  "themeName": "石墨极简",
+  "name": "标签胶囊",
+  "desc": "``` 深炭实底（强调标签）：",
+  "variantCount": 3
+ },
+ {
+  "theme": "graphite-minimal",
+  "themeName": "石墨极简",
+  "name": "图片容器",
+  "desc": "",
+  "variantCount": 2
+ },
+ {
+  "theme": "graphite-minimal",
+  "themeName": "石墨极简",
+  "name": "END 结尾分割线",
+  "desc": "<span style=\"height:1px;width:48px;background:#E4E4E7;margin",
+  "variantCount": 1
+ },
+ {
+  "theme": "graphite-minimal",
+  "themeName": "石墨极简",
+  "name": "尾部作者签名区",
+  "desc": "我是 {{作者名}}，{{一句",
+  "variantCount": 1
+ },
+ {
+  "theme": "moyu-green",
+  "themeName": "摸鱼绿",
+  "name": "全局容器",
+  "desc": "",
+  "variantCount": 1
+ },
+ {
+  "theme": "moyu-green",
+  "themeName": "摸鱼绿",
+  "name": "封面 cover-breaking（杂志快讯封面）",
+  "desc": "<span style=\"width:6px;height:6px;background:#059669;border-",
+  "variantCount": 2
+ },
+ {
+  "theme": "moyu-green",
+  "themeName": "摸鱼绿",
+  "name": "目录 toc-scroll（横向滚动目录）",
+  "desc": "<p style=\"font-size:10px;color:#9CA3AF;margin:0;text-transfo",
+  "variantCount": 1
+ },
+ {
+  "theme": "moyu-green",
+  "themeName": "摸鱼绿",
+  "name": "章节标题 chapter-title",
+  "desc": "<p style=\"margin:0;font-size:28px;font-weight:900;color:#059",
+  "variantCount": 1
+ },
+ {
+  "theme": "moyu-green",
+  "themeName": "摸鱼绿",
+  "name": "正文段落 paragraph",
+  "desc": "{{正文内容}}",
+  "variantCount": 1
+ },
+ {
+  "theme": "moyu-green",
+  "themeName": "摸鱼绿",
+  "name": "行内样式（9 种 + 使用原则）",
+  "desc": "``` ### 6b. 绿色背景标签",
+  "variantCount": 9
+ },
+ {
+  "theme": "moyu-green",
+  "themeName": "摸鱼绿",
+  "name": "内容标签组（STEP / CASE / SKILL / TOOL）",
+  "desc": "<span style=\"display:inline-block;background:#111827;color:#",
+  "variantCount": 3
+ },
+ {
+  "theme": "moyu-green",
+  "themeName": "摸鱼绿",
+  "name": "代码/命令/Prompt",
+  "desc": "<span lea",
+  "variantCount": 2
+ },
+ {
+  "theme": "moyu-green",
+  "themeName": "摸鱼绿",
+  "name": "引用与亮点",
+  "desc": "{{引用内容，可嵌入绿色加粗等内联样式}}",
+  "variantCount": 6
+ },
+ {
+  "theme": "moyu-green",
+  "themeName": "摸鱼绿",
+  "name": "提示与信息",
+  "desc": "！踩坑提示 🕳 <p style=\"font-size:1",
+  "variantCount": 4
+ },
+ {
+  "theme": "moyu-green",
+  "themeName": "摸鱼绿",
+  "name": "布局组件",
+  "desc": "<span style=\"displ",
+  "variantCount": 9
+ },
+ {
+  "theme": "moyu-green",
+  "themeName": "摸鱼绿",
+  "name": "媒体组件",
+  "desc": "",
+  "variantCount": 1
+ },
+ {
+  "theme": "moyu-green",
+  "themeName": "摸鱼绿",
+  "name": "结尾组件",
+  "desc": "既然看到这里了，如果觉得有用，随手点个赞、在看、转发三连吧。 <section style=\"display:flex;",
+  "variantCount": 2
+ },
+ {
+  "theme": "moyu-ticket",
+  "themeName": "摸鱼票据风",
+  "name": "全局容器",
+  "desc": "",
+  "variantCount": 1
+ },
+ {
+  "theme": "moyu-ticket",
+  "themeName": "摸鱼票据风",
+  "name": "票据封面 ticket-cover",
+  "desc": "<section style=\"color:#fffef8;font-size:11px;letter-spacing:",
+  "variantCount": 1
+ },
+ {
+  "theme": "moyu-ticket",
+  "themeName": "摸鱼票据风",
+  "name": "章节标题 chapter-title",
+  "desc": "<section style=\"background:#059669;color:#fff;font-size:12px",
+  "variantCount": 1
+ },
+ {
+  "theme": "moyu-ticket",
+  "themeName": "摸鱼票据风",
+  "name": "小节标题 subtitle",
+  "desc": "<section style=\"fon",
+  "variantCount": 1
+ },
+ {
+  "theme": "moyu-ticket",
+  "themeName": "摸鱼票据风",
+  "name": "正文段落 paragraph",
+  "desc": "{{正文内容}}",
+  "variantCount": 1
+ },
+ {
+  "theme": "moyu-ticket",
+  "themeName": "摸鱼票据风",
+  "name": "文字强调（5 种子样式）",
+  "desc": "``` ### 6b. 绿色高亮 —— 核心观点/关键数据",
+  "variantCount": 5
+ },
+ {
+  "theme": "moyu-ticket",
+  "themeName": "摸鱼票据风",
+  "name": "Case 标题 case-title",
+  "desc": "case{{case编号}}: {{案例名称}}",
+  "variantCount": 1
+ },
+ {
+  "theme": "moyu-ticket",
+  "themeName": "摸鱼票据风",
+  "name": "图片容器 image-ticket",
+  "desc": "<img src=\"{{图片URL}}\" style=\"max-width:100%;height:auto;displ",
+  "variantCount": 1
+ },
+ {
+  "theme": "moyu-ticket",
+  "themeName": "摸鱼票据风",
+  "name": "结论卡片 conclusion-card",
+  "desc": "<span",
+  "variantCount": 1
+ },
+ {
+  "theme": "moyu-ticket",
+  "themeName": "摸鱼票据风",
+  "name": "编号特点列表 numbered-feature-list",
+  "desc": "<section style=\"width:36px;background:#059669;display:flex;",
+  "variantCount": 1
+ },
+ {
+  "theme": "moyu-ticket",
+  "themeName": "摸鱼票据风",
+  "name": "核心观点卡片 key-point-card",
+  "desc": "<p style=\"font-size:15px;color:#1a1a1a;font-weight:700;line-",
+  "variantCount": 1
+ },
+ {
+  "theme": "moyu-ticket",
+  "themeName": "摸鱼票据风",
+  "name": "标签组 tag-group",
+  "desc": "{{#标签1}} <section",
+  "variantCount": 1
+ },
+ {
+  "theme": "moyu-ticket",
+  "themeName": "摸鱼票据风",
+  "name": "结尾互动区 footer-cta（本主题的签名/CTA 区）",
+  "desc": "<p style=\"font-size:13px;font-weight:700;color:#1a1a1a;margi",
+  "variantCount": 1
+ },
+ {
+  "theme": "olive-journal",
+  "themeName": "橄榄手记",
+  "name": "全局容器",
+  "desc": "",
+  "variantCount": 1
+ },
+ {
+  "theme": "olive-journal",
+  "themeName": "橄榄手记",
+  "name": "头图卡 hero-card",
+  "desc": "<span style=\"width:8px;height:8px;background:#1e1f23;border-",
+  "variantCount": 1
+ },
+ {
+  "theme": "olive-journal",
+  "themeName": "橄榄手记",
+  "name": "章节标题 section-title",
+  "desc": "",
+  "variantCount": 1
+ },
+ {
+  "theme": "olive-journal",
+  "themeName": "橄榄手记",
+  "name": "内刊标签条 masthead-minimal-label",
+  "desc": "<section style=\"background:#eeefe9;border:1px solid #bfc1b7;",
+  "variantCount": 1
+ },
+ {
+  "theme": "olive-journal",
+  "themeName": "橄榄手记",
+  "name": "暗色标题条 masthead-black-strip",
+  "desc": "<section style=\"padding:12px 16px;display:flex",
+  "variantCount": 1
+ },
+ {
+  "theme": "olive-journal",
+  "themeName": "橄榄手记",
+  "name": "期号徽章条 masthead-issue-badge",
+  "desc": "<section style=\"background:#fdfdf8;border:1px solid #bfc1b7;",
+  "variantCount": 1
+ },
+ {
+  "theme": "olive-journal",
+  "themeName": "橄榄手记",
+  "name": "步骤内联标题 step-heading-inline",
+  "desc": "<span style=\"background:#1e1f23;color:#fff;padding:4px 10p",
+  "variantCount": 1
+ },
+ {
+  "theme": "olive-journal",
+  "themeName": "橄榄手记",
+  "name": "强调标题 highlight-title",
+  "desc": "<h3 style=\"font-size:18px;font-weight:700;color:#23251d;marg",
+  "variantCount": 1
+ },
+ {
+  "theme": "olive-journal",
+  "themeName": "橄榄手记",
+  "name": "前导词标题 kicker-title",
+  "desc": "<section style=\"display:flex;align-items:flex-end;gap:12px;f",
+  "variantCount": 1
+ },
+ {
+  "theme": "olive-journal",
+  "themeName": "橄榄手记",
+  "name": "正文段落 richtext-paragraph",
+  "desc": "{{正文内容}}",
+  "variantCount": 6
+ },
+ {
+  "theme": "olive-journal",
+  "themeName": "橄榄手记",
+  "name": "行内代码段落 inline-code-paragraph",
+  "desc": "{{正文前半}} <span style=\"bac",
+  "variantCount": 1
+ },
+ {
+  "theme": "olive-journal",
+  "themeName": "橄榄手记",
+  "name": "新旧对照段落 before-after-paragraph",
+  "desc": "<span style=\"font-size:14px;colo",
+  "variantCount": 1
+ },
+ {
+  "theme": "olive-journal",
+  "themeName": "橄榄手记",
+  "name": "无序列表 bullet-list-basic",
+  "desc": "<li style=\"margin-bottom:8px;font",
+  "variantCount": 1
+ },
+ {
+  "theme": "olive-journal",
+  "themeName": "橄榄手记",
+  "name": "编者按 editors-note",
+  "desc": "<section style=\"padding:10px 16px;background:#",
+  "variantCount": 1
+ },
+ {
+  "theme": "olive-journal",
+  "themeName": "橄榄手记",
+  "name": "重点观点卡 key-point-card",
+  "desc": "<p style=\"font-size",
+  "variantCount": 1
+ },
+ {
+  "theme": "olive-journal",
+  "themeName": "橄榄手记",
+  "name": "分割线 divider-solid",
+  "desc": "",
+  "variantCount": 1
+ },
+ {
+  "theme": "olive-journal",
+  "themeName": "橄榄手记",
+  "name": "分割点 divider-dots",
+  "desc": "<span style=\"width:8px;height:8px;border-radius:50%;backgrou",
+  "variantCount": 1
+ },
+ {
+  "theme": "olive-journal",
+  "themeName": "橄榄手记",
+  "name": "通栏图片 media-full-bleed-image",
+  "desc": "",
+  "variantCount": 1
+ },
+ {
+  "theme": "olive-journal",
+  "themeName": "橄榄手记",
+  "name": "图片卡 image-card",
+  "desc": "<img",
+  "variantCount": 1
+ },
+ {
+  "theme": "olive-journal",
+  "themeName": "橄榄手记",
+  "name": "图表占位卡 chart-card",
+  "desc": "<p style=\"margin:0 0 12px;font-",
+  "variantCount": 1
+ },
+ {
+  "theme": "olive-journal",
+  "themeName": "橄榄手记",
+  "name": "对比摘要卡 compare-summary",
+  "desc": "<section style=\"display:flex;align-items:stretch;",
+  "variantCount": 1
+ },
+ {
+  "theme": "olive-journal",
+  "themeName": "橄榄手记",
+  "name": "精简对照表 compare-table-lite",
+  "desc": "<section style=\"display:flex;background:#eeefe",
+  "variantCount": 1
+ },
+ {
+  "theme": "olive-journal",
+  "themeName": "橄榄手记",
+  "name": "流程示意图 flow-diagram",
+  "desc": "<p style=\"font-size:10px;color:#65675e;margi",
+  "variantCount": 1
+ },
+ {
+  "theme": "olive-journal",
+  "themeName": "橄榄手记",
+  "name": "条目列表卡 item-list-card",
+  "desc": "<span style=\"display:inline-block;font-size:",
+  "variantCount": 1
+ },
+ {
+  "theme": "olive-journal",
+  "themeName": "橄榄手记",
+  "name": "常见问题列表 faq-listing",
+  "desc": "<p style=\"margin:0 0 12px;f",
+  "variantCount": 1
+ },
+ {
+  "theme": "olive-journal",
+  "themeName": "橄榄手记",
+  "name": "案例时间线 case-timeline",
+  "desc": "<section style=\"display:flex;flex-direction:column;align-ite",
+  "variantCount": 1
+ },
+ {
+  "theme": "olive-journal",
+  "themeName": "橄榄手记",
+  "name": "信任墙 summary-logo-wall",
+  "desc": "<section style=\"display:flex;align-items:center;j",
+  "variantCount": 1
+ },
+ {
+  "theme": "olive-journal",
+  "themeName": "橄榄手记",
+  "name": "结尾行动区 ending-actions（本主题的签名/CTA 区）",
+  "desc": "<p style=\"font-size:13px;f",
+  "variantCount": 1
+ },
+ {
+  "theme": "olive-journal",
+  "themeName": "橄榄手记",
+  "name": "路线胶囊组 roadmap-pills",
+  "desc": "<p style=\"margin:0 0 12px;font-size:11px;font-wei",
+  "variantCount": 1
+ },
+ {
+  "theme": "olive-journal",
+  "themeName": "橄榄手记",
+  "name": "暗色摘要分栏 dark-summary-split",
+  "desc": "<section styl",
+  "variantCount": 1
+ },
+ {
+  "theme": "olive-journal",
+  "themeName": "橄榄手记",
+  "name": "暗色摘要边框 dark-summary-outline",
+  "desc": "<section style=\"border:1px s",
+  "variantCount": 1
+ },
+ {
+  "theme": "olive-journal",
+  "themeName": "橄榄手记",
+  "name": "摘要横幅条 frontpage-summary-strip",
+  "desc": "<section style=\"padding:12px 16px;display:flex",
+  "variantCount": 1
+ },
+ {
+  "theme": "olive-journal",
+  "themeName": "橄榄手记",
+  "name": "作者签名条 author-signature",
+  "desc": "<span style=\"display:inline-flex;align-items:center;gap:10px",
+  "variantCount": 1
+ },
+ {
+  "theme": "olive-journal",
+  "themeName": "橄榄手记",
+  "name": "结尾内容块 ending-content",
+  "desc": "<section style=\"text-align:center;flex-",
+  "variantCount": 2
+ },
+ {
+  "theme": "red-white",
+  "themeName": "红白色系",
+  "name": "全局容器",
+  "desc": "",
+  "variantCount": 1
+ },
+ {
+  "theme": "red-white",
+  "themeName": "红白色系",
+  "name": "开头引言卡片（白底 + 红色阴影光晕）",
+  "desc": "\" <p style=\"font-size:16px;font-weight:800;color:#1C1917;mar",
+  "variantCount": 1
+ },
+ {
+  "theme": "red-white",
+  "themeName": "红白色系",
+  "name": "前言导读区域（本文看点，三列目录卡片）",
+  "desc": "📌 本文看点 <section style=\"",
+  "variantCount": 1
+ },
+ {
+  "theme": "red-white",
+  "themeName": "红白色系",
+  "name": "章节分割线（红色渐变）",
+  "desc": "",
+  "variantCount": 1
+ },
+ {
+  "theme": "red-white",
+  "themeName": "红白色系",
+  "name": "章节标题（红底编号标签 + 标题）",
+  "desc": "<section style=\"display:flex;align-items:cen",
+  "variantCount": 1
+ },
+ {
+  "theme": "red-white",
+  "themeName": "红白色系",
+  "name": "正文段落",
+  "desc": "{{正文内容}}",
+  "variantCount": 2
+ },
+ {
+  "theme": "red-white",
+  "themeName": "红白色系",
+  "name": "子标题（`###` 小节标题）",
+  "desc": "{{子标题}}",
+  "variantCount": 1
+ },
+ {
+  "theme": "red-white",
+  "themeName": "红白色系",
+  "name": "正文高亮样式（5 种变体 + 使用策略）",
+  "desc": "> **优先级**：① 7d 淡粉下划线（正文默认标记）→ ② 7a 普通加粗为主、红色加粗仅锚点 → ③ 7b 浅红底",
+  "variantCount": 7
+ },
+ {
+  "theme": "red-white",
+  "themeName": "红白色系",
+  "name": "引用高亮块（3 种变体）",
+  "desc": "「{{核心观点或关键金句}}」",
+  "variantCount": 4
+ },
+ {
+  "theme": "red-white",
+  "themeName": "红白色系",
+  "name": "提示 / 警示条",
+  "desc": "💡 {{重要提示或核心结论}}",
+  "variantCount": 2
+ },
+ {
+  "theme": "red-white",
+  "themeName": "红白色系",
+  "name": "内容标签组（STEP / SKILL / TOOL / CASE）",
+  "desc": "<span style=\"display:inline-block;background:#DC2626;color:#",
+  "variantCount": 2
+ },
+ {
+  "theme": "red-white",
+  "themeName": "红白色系",
+  "name": "列表组件",
+  "desc": "<span style=\"display:inline-flex;align-items:center;justify-",
+  "variantCount": 3
+ },
+ {
+  "theme": "red-white",
+  "themeName": "红白色系",
+  "name": "数据 / 要点卡片组",
+  "desc": "<p style=\"font-size:28px;font-weight:900;color:#DC2626",
+  "variantCount": 3
+ },
+ {
+  "theme": "red-white",
+  "themeName": "红白色系",
+  "name": "标签胶囊",
+  "desc": "``` 红色描边（轻量）：",
+  "variantCount": 2
+ },
+ {
+  "theme": "red-white",
+  "themeName": "红白色系",
+  "name": "图片容器",
+  "desc": "",
+  "variantCount": 2
+ },
+ {
+  "theme": "red-white",
+  "themeName": "红白色系",
+  "name": "END 结尾分割线",
+  "desc": "<span style=\"height:2px;width:60px;background:linear-gradien",
+  "variantCount": 1
+ },
+ {
+  "theme": "red-white",
+  "themeName": "红白色系",
+  "name": "尾部作者签名区",
+  "desc": "<img src=\"{{个人名片或引导图URL，无则删本 section}}\" style=\"max-width:100",
+  "variantCount": 1
+ },
+ {
+  "theme": "zen-whitespace",
+  "themeName": "留白禅意风（Zen）",
+  "name": "全局容器",
+  "desc": "",
+  "variantCount": 1
+ },
+ {
+  "theme": "zen-whitespace",
+  "themeName": "留白禅意风（Zen）",
+  "name": "开头引言卡片（纯白 + 居中细线上下边 + 衬线大字金句）",
+  "desc": "",
+  "variantCount": 1
+ },
+ {
+  "theme": "zen-whitespace",
+  "themeName": "留白禅意风（Zen）",
+  "name": "前言导读区域（极简目录）",
+  "desc": "本文脉络 <",
+  "variantCount": 1
+ },
+ {
+  "theme": "zen-whitespace",
+  "themeName": "留白禅意风（Zen）",
+  "name": "章节分割线（1px 极细线，超大留白）",
+  "desc": "",
+  "variantCount": 1
+ },
+ {
+  "theme": "zen-whitespace",
+  "themeName": "留白禅意风（Zen）",
+  "name": "章节标题组件（小号墨绿英文 + 大号衬线中文 + 短细线）",
+  "desc": "01 · CHAPTER ONE <h3 style=\"font-family: '",
+  "variantCount": 1
+ },
+ {
+  "theme": "zen-whitespace",
+  "themeName": "留白禅意风（Zen）",
+  "name": "正文段落",
+  "desc": "正文内容，15px 字号，1.9 倍行高，两端对齐。段落间距 26px+，字里行间充满呼吸感。",
+  "variantCount": 2
+ },
+ {
+  "theme": "zen-whitespace",
+  "themeName": "留白禅意风（Zen）",
+  "name": "正文高亮样式（4 种变体 + 使用策略）",
+  "desc": "> **使用优先级**（从最常用到偶尔使用）： > 1. **7d 低饱和墨绿下划线** —— 正文默认标记方式，每段都",
+  "variantCount": 6
+ },
+ {
+  "theme": "zen-whitespace",
+  "themeName": "留白禅意风（Zen）",
+  "name": "引用块（3 种变体）",
+  "desc": "「这里是核心金句",
+  "variantCount": 3
+ },
+ {
+  "theme": "zen-whitespace",
+  "themeName": "留白禅意风（Zen）",
+  "name": "提示块（左竖条 + 小标签 + 大留白）",
+  "desc": "NOTE <p style=\"font-size: 14px;color: #5252",
+  "variantCount": 1
+ },
+ {
+  "theme": "zen-whitespace",
+  "themeName": "留白禅意风（Zen）",
+  "name": "图片容器",
+  "desc": "",
+  "variantCount": 2
+ },
+ {
+  "theme": "zen-whitespace",
+  "themeName": "留白禅意风（Zen）",
+  "name": "加粗结论段落",
+  "desc": "加粗的结论性短句，字色加深到近黑，靠字重而非色彩传达重量。",
+  "variantCount": 2
+ },
+ {
+  "theme": "zen-whitespace",
+  "themeName": "留白禅意风（Zen）",
+  "name": "数据/要点卡片组",
+  "desc": "<p style=\"font-family: 'Noto Serif SC', Georgia, 'Times New ",
+  "variantCount": 2
+ },
+ {
+  "theme": "zen-whitespace",
+  "themeName": "留白禅意风（Zen）",
+  "name": "标签胶囊",
+  "desc": "``` ### 细线描边（轻量，更透气）",
+  "variantCount": 2
+ },
+ {
+  "theme": "zen-whitespace",
+  "themeName": "留白禅意风（Zen）",
+  "name": "END 结尾分割线",
+  "desc": "<span style=\"height: 1px;width: 48px;background: #E8E8E",
+  "variantCount": 1
+ },
+ {
+  "theme": "zen-whitespace",
+  "themeName": "留白禅意风（Zen）",
+  "name": "尾部作者签名区",
+  "desc": "我是 {{作者名}}，{{一句话简介，如：热衷于分享 AI 观察与干货}}。 <p style=\"margin-bott",
+  "variantCount": 1
+ },
+ {
+  "theme": "amber-orange",
+  "themeName": "amber-orange",
+  "name": "全局容器",
+  "desc": "",
+  "variantCount": 1
+ },
+ {
+  "theme": "amber-orange",
+  "themeName": "amber-orange",
+  "name": "开头引言卡片（白底橘色点睛）",
+  "desc": "\" <p style=\"font-size:16px;font-weight:800;color:#1C1917;mar",
+  "variantCount": 1
+ },
+ {
+  "theme": "amber-orange",
+  "themeName": "amber-orange",
+  "name": "三列目录卡片（极浅橘底 + 橘色编号标签）",
+  "desc": "📌 本文看点 <section styl",
+  "variantCount": 1
+ },
+ {
+  "theme": "amber-orange",
+  "themeName": "amber-orange",
+  "name": "章节分割线（橘色渐变）",
+  "desc": "",
+  "variantCount": 1
+ },
+ {
+  "theme": "amber-orange",
+  "themeName": "amber-orange",
+  "name": "章节标题组件（橘底编号标签 + 英文标签 + 中文标题 + 3px 橘色底线）",
+  "desc": "<section style=\"display:flex;align-items:cen",
+  "variantCount": 1
+ },
+ {
+  "theme": "amber-orange",
+  "themeName": "amber-orange",
+  "name": "正文段落",
+  "desc": "正文内容，15px 字号，1.8 倍行高，两端对齐。",
+  "variantCount": 4
+ },
+ {
+  "theme": "amber-orange",
+  "themeName": "amber-orange",
+  "name": "正文高亮样式（6 种变体 + 使用优先级）",
+  "desc": "``` ### 7b. 橘色实底标签高亮 > 白字橘底，像标签贴纸一样醒目，仅用于最核心的概念（每篇 2~4 个）",
+  "variantCount": 7
+ },
+ {
+  "theme": "amber-orange",
+  "themeName": "amber-orange",
+  "name": "引用高亮块（3 种变体）",
+  "desc": "「这里是核心观点或关键金句。」",
+  "variantCount": 3
+ },
+ {
+  "theme": "amber-orange",
+  "themeName": "amber-orange",
+  "name": "提示条（橘色渐变全宽条）",
+  "desc": "💡 这里是重要提示或核心结论，橘色渐变底白字极为醒目",
+  "variantCount": 1
+ },
+ {
+  "theme": "amber-orange",
+  "themeName": "amber-orange",
+  "name": "🔟 图片容器 + 说明文字",
+  "desc": "",
+  "variantCount": 2
+ },
+ {
+  "theme": "amber-orange",
+  "themeName": "amber-orange",
+  "name": "1️⃣ 加粗正文段落",
+  "desc": "加粗的结论性短句",
+  "variantCount": 3
+ },
+ {
+  "theme": "amber-orange",
+  "themeName": "amber-orange",
+  "name": "2️⃣ 数据/要点卡片组",
+  "desc": "<p style=\"font-size:28px;font-weight:900;color:#EA580C",
+  "variantCount": 2
+ },
+ {
+  "theme": "amber-orange",
+  "themeName": "amber-orange",
+  "name": "3️⃣ 标签胶囊（3 种变体）",
+  "desc": "``` ### 橘色描边（轻量）",
+  "variantCount": 3
+ },
+ {
+  "theme": "amber-orange",
+  "themeName": "amber-orange",
+  "name": "4️⃣ END 结尾分割线",
+  "desc": "<span style=\"height:2px;width:60px;background:linear-gradien",
+  "variantCount": 1
+ },
+ {
+  "theme": "amber-orange",
+  "themeName": "amber-orange",
+  "name": "5️⃣ 尾部作者签名区",
+  "desc": "<p style=\"margin-",
+  "variantCount": 1
+ },
+ {
+  "theme": "caramel-brown",
+  "themeName": "caramel-brown",
+  "name": "全局容器",
+  "desc": "",
+  "variantCount": 1
+ },
+ {
+  "theme": "caramel-brown",
+  "themeName": "caramel-brown",
+  "name": "开头引言卡片（白底焦糖棕左边框）",
+  "desc": "\" <p style=\"font-size:16px;font-weight:800;color:#1C1917;mar",
+  "variantCount": 1
+ },
+ {
+  "theme": "caramel-brown",
+  "themeName": "caramel-brown",
+  "name": "三列目录卡片",
+  "desc": "📖 本文看点 <section styl",
+  "variantCount": 1
+ },
+ {
+  "theme": "caramel-brown",
+  "themeName": "caramel-brown",
+  "name": "章节分割线",
+  "desc": "",
+  "variantCount": 1
+ },
+ {
+  "theme": "caramel-brown",
+  "themeName": "caramel-brown",
+  "name": "章节标题（棕色编号标签 + 标题 + 3px主色底线）",
+  "desc": "<section style=\"display:flex;align-items:cen",
+  "variantCount": 1
+ },
+ {
+  "theme": "caramel-brown",
+  "themeName": "caramel-brown",
+  "name": "正文段落",
+  "desc": "正文内容，15px 字号，1.8 倍行高，两端对齐。",
+  "variantCount": 4
+ },
+ {
+  "theme": "caramel-brown",
+  "themeName": "caramel-brown",
+  "name": "正文高亮样式（6 种变体）",
+  "desc": "``` ### 7b. 棕底白字标签高亮 > 白字棕底，像标签贴纸一样醒目，仅用于最核心的概念（每篇 2~4 个）",
+  "variantCount": 6
+ },
+ {
+  "theme": "caramel-brown",
+  "themeName": "caramel-brown",
+  "name": "引用高亮块（3 种变体）",
+  "desc": "「这里是核心观点或关键金句。」",
+  "variantCount": 3
+ },
+ {
+  "theme": "caramel-brown",
+  "themeName": "caramel-brown",
+  "name": "提示条",
+  "desc": "💡 这里是重要提示或核心结论，焦糖棕渐变底白字温润而醒目",
+  "variantCount": 1
+ },
+ {
+  "theme": "caramel-brown",
+  "themeName": "caramel-brown",
+  "name": "🔟 图片容器",
+  "desc": "",
+  "variantCount": 2
+ },
+ {
+  "theme": "caramel-brown",
+  "themeName": "caramel-brown",
+  "name": "1️⃣ 加粗段落",
+  "desc": "加粗的结论性短句",
+  "variantCount": 3
+ },
+ {
+  "theme": "caramel-brown",
+  "themeName": "caramel-brown",
+  "name": "2️⃣ 数据卡片组",
+  "desc": "<p style=\"font-size:28px;font-weight:900;color:#B45309",
+  "variantCount": 2
+ },
+ {
+  "theme": "caramel-brown",
+  "themeName": "caramel-brown",
+  "name": "3️⃣ 标签胶囊（3 种变体）",
+  "desc": "``` ### 焦糖棕描边（轻量）",
+  "variantCount": 3
+ },
+ {
+  "theme": "caramel-brown",
+  "themeName": "caramel-brown",
+  "name": "4️⃣ END 分割线",
+  "desc": "<span style=\"height:2px;width:60px;background:linear-gradien",
+  "variantCount": 1
+ },
+ {
+  "theme": "caramel-brown",
+  "themeName": "caramel-brown",
+  "name": "5️⃣ 尾部签名区",
+  "desc": "<p style=\"margin-",
+  "variantCount": 1
+ },
+ {
+  "theme": "card-notes",
+  "themeName": "卡片笔记风（Card Flow）",
+  "name": "全局容器",
+  "desc": "",
+  "variantCount": 1
+ },
+ {
+  "theme": "card-notes",
+  "themeName": "卡片笔记风（Card Flow）",
+  "name": "开头引言卡片（浅靛底大圆角卡）",
+  "desc": "\" <p style=\"font-size:16px;font-weight:700;color:#111827;mar",
+  "variantCount": 1
+ },
+ {
+  "theme": "card-notes",
+  "themeName": "卡片笔记风（Card Flow）",
+  "name": "前言导读区域（本文看点，三列目录卡片）",
+  "desc": "📌 本文看点 <section style=\"",
+  "variantCount": 1
+ },
+ {
+  "theme": "card-notes",
+  "themeName": "卡片笔记风（Card Flow）",
+  "name": "章节卡片容器（核心特征组件）",
+  "desc": "",
+  "variantCount": 1
+ },
+ {
+  "theme": "card-notes",
+  "themeName": "卡片笔记风（Card Flow）",
+  "name": "章节标题（药丸编号 + 标题）",
+  "desc": "<span leaf=",
+  "variantCount": 2
+ },
+ {
+  "theme": "card-notes",
+  "themeName": "卡片笔记风（Card Flow）",
+  "name": "正文段落",
+  "desc": "{{正文内容}}",
+  "variantCount": 2
+ },
+ {
+  "theme": "card-notes",
+  "themeName": "卡片笔记风（Card Flow）",
+  "name": "子标题（`###` 小节标题）",
+  "desc": "{{子标题}}",
+  "variantCount": 1
+ },
+ {
+  "theme": "card-notes",
+  "themeName": "卡片笔记风（Card Flow）",
+  "name": "正文高亮样式（6 种变体 + 使用策略）",
+  "desc": "> **优先级**：① 7d 浅靛下划线（正文默认标记）→ ② 7a 普通加粗为主、靛紫加粗仅锚点 → ③ 7b 浅靛底",
+  "variantCount": 7
+ },
+ {
+  "theme": "card-notes",
+  "themeName": "卡片笔记风（Card Flow）",
+  "name": "引用高亮块（4 种变体）",
+  "desc": "「{{核心观点或关键金句}}」",
+  "variantCount": 4
+ },
+ {
+  "theme": "card-notes",
+  "themeName": "卡片笔记风（Card Flow）",
+  "name": "提示 / 警示条",
+  "desc": "<span style=\"display:inline-block;background:#6366F1;color:#",
+  "variantCount": 2
+ },
+ {
+  "theme": "card-notes",
+  "themeName": "卡片笔记风（Card Flow）",
+  "name": "内容标签组（STEP / SKILL / TOOL / CASE）",
+  "desc": "<span style=\"display:inline-block;background:#6366F1;color:#",
+  "variantCount": 2
+ },
+ {
+  "theme": "card-notes",
+  "themeName": "卡片笔记风（Card Flow）",
+  "name": "列表组件",
+  "desc": "<span style=\"display:inline-flex;align-items:center;justify-",
+  "variantCount": 4
+ },
+ {
+  "theme": "card-notes",
+  "themeName": "卡片笔记风（Card Flow）",
+  "name": "数据 / 要点卡片组",
+  "desc": "<p style=\"font-size:28px;font-weight:900;color:#6366F1",
+  "variantCount": 3
+ },
+ {
+  "theme": "card-notes",
+  "themeName": "卡片笔记风（Card Flow）",
+  "name": "标签胶囊",
+  "desc": "``` 靛紫描边（轻量）：",
+  "variantCount": 3
+ },
+ {
+  "theme": "card-notes",
+  "themeName": "卡片笔记风（Card Flow）",
+  "name": "图片容器",
+  "desc": "",
+  "variantCount": 2
+ },
+ {
+  "theme": "card-notes",
+  "themeName": "卡片笔记风（Card Flow）",
+  "name": "END 结尾分割线",
+  "desc": "<span style=\"height:1px;width:48px;background:linear-gradien",
+  "variantCount": 1
+ },
+ {
+  "theme": "card-notes",
+  "themeName": "卡片笔记风（Card Flow）",
+  "name": "尾部作者签名区",
+  "desc": "",
+  "variantCount": 1
+ },
+ {
+  "theme": "cream-warmth",
+  "themeName": "cream-warmth",
+  "name": "全局容器",
+  "desc": "",
+  "variantCount": 1
+ },
+ {
+  "theme": "cream-warmth",
+  "themeName": "cream-warmth",
+  "name": "开头引言卡片（奶油大圆角 + 暖橘左竖条 + 暖色引号）",
+  "desc": "\" <p style=\"font-size: 16px;font-weight: 800;color: #5C4A3A;",
+  "variantCount": 1
+ },
+ {
+  "theme": "cream-warmth",
+  "themeName": "cream-warmth",
+  "name": "前言导读区域（暖色三列目录卡片）",
+  "desc": "📌 本文看点 <section s",
+  "variantCount": 1
+ },
+ {
+  "theme": "cream-warmth",
+  "themeName": "cream-warmth",
+  "name": "章节分割线（暖橘渐变）",
+  "desc": "",
+  "variantCount": 1
+ },
+ {
+  "theme": "cream-warmth",
+  "themeName": "cream-warmth",
+  "name": "章节标题组件（暖橘圆角编号 + 标题）",
+  "desc": "<section style=\"display: flex;align-it",
+  "variantCount": 1
+ },
+ {
+  "theme": "cream-warmth",
+  "themeName": "cream-warmth",
+  "name": "正文段落",
+  "desc": "正文内容，15px 字号，1.85 倍行高，两端对齐，奶油暖棕色。",
+  "variantCount": 2
+ },
+ {
+  "theme": "cream-warmth",
+  "themeName": "cream-warmth",
+  "name": "正文高亮样式（5 种变体 + 使用策略）",
+  "desc": "> **使用优先级**（从最常用到偶尔使用）： > 1. **7d 暖米下划线** —— 正文默认标记方式，每段都应考虑",
+  "variantCount": 7
+ },
+ {
+  "theme": "cream-warmth",
+  "themeName": "cream-warmth",
+  "name": "引用高亮块（3 种变体）",
+  "desc": "「这里是核心观点或关键金句。」",
+  "variantCount": 3
+ },
+ {
+  "theme": "cream-warmth",
+  "themeName": "cream-warmth",
+  "name": "提示/警示条",
+  "desc": "💡 这里是重要提示或核心结论",
+  "variantCount": 1
+ },
+ {
+  "theme": "cream-warmth",
+  "themeName": "cream-warmth",
+  "name": "图片容器",
+  "desc": "",
+  "variantCount": 2
+ },
+ {
+  "theme": "cream-warmth",
+  "themeName": "cream-warmth",
+  "name": "加粗正文段落",
+  "desc": "加粗的结论性短句",
+  "variantCount": 2
+ },
+ {
+  "theme": "cream-warmth",
+  "themeName": "cream-warmth",
+  "name": "数据/要点卡片组",
+  "desc": "",
+  "variantCount": 2
+ },
+ {
+  "theme": "cream-warmth",
+  "themeName": "cream-warmth",
+  "name": "标签胶囊",
+  "desc": "``` ### 暖橘描边（轻量）",
+  "variantCount": 3
+ },
+ {
+  "theme": "cream-warmth",
+  "themeName": "cream-warmth",
+  "name": "END 结尾分割线",
+  "desc": "<span style=\"height: 1px;width: 56px;background: linear-gr",
+  "variantCount": 1
+ },
+ {
+  "theme": "cream-warmth",
+  "themeName": "cream-warmth",
+  "name": "尾部作者签名区",
+  "desc": "我是甲木，热衷于分享一些 AI 观察，AI 干货内容 <p style=\"margin-bottom: 20px;fon",
+  "variantCount": 1
+ },
+ {
+  "theme": "data-infographic",
+  "themeName": "data-infographic",
+  "name": "全局容器",
+  "desc": "",
+  "variantCount": 1
+ },
+ {
+  "theme": "data-infographic",
+  "themeName": "data-infographic",
+  "name": "开头引言卡片（数据看板感 + 顶部迷你 KPI 行）",
+  "desc": "<sect",
+  "variantCount": 1
+ },
+ {
+  "theme": "data-infographic",
+  "themeName": "data-infographic",
+  "name": "前言导读区域（数据看点卡片目录）",
+  "desc": "📊 本期数据看点 <section style",
+  "variantCount": 1
+ },
+ {
+  "theme": "data-infographic",
+  "themeName": "data-infographic",
+  "name": "章节分割线（青蓝渐变）",
+  "desc": "",
+  "variantCount": 1
+ },
+ {
+  "theme": "data-infographic",
+  "themeName": "data-infographic",
+  "name": "章节标题组件（带数据徽章 + 青蓝编号）",
+  "desc": "<section style=\"display:flex;align-items:cen",
+  "variantCount": 2
+ },
+ {
+  "theme": "data-infographic",
+  "themeName": "data-infographic",
+  "name": "正文段落",
+  "desc": "正文内容，15px 字号，1.8 倍行高，两端对齐。",
+  "variantCount": 2
+ },
+ {
+  "theme": "data-infographic",
+  "themeName": "data-infographic",
+  "name": "正文高亮样式（5 种变体 + 使用策略）",
+  "desc": "``` 青蓝加粗（仅限关键锚点）：",
+  "variantCount": 7
+ },
+ {
+  "theme": "data-infographic",
+  "themeName": "data-infographic",
+  "name": "引用高亮块（3 种变体）",
+  "desc": "「这里是核心数据观点或关键金句。」",
+  "variantCount": 3
+ },
+ {
+  "theme": "data-infographic",
+  "themeName": "data-infographic",
+  "name": "提示/警示条",
+  "desc": "💡 这里是数据洞察或核心结论",
+  "variantCount": 1
+ },
+ {
+  "theme": "data-infographic",
+  "themeName": "data-infographic",
+  "name": "图片容器",
+  "desc": "",
+  "variantCount": 2
+ },
+ {
+  "theme": "data-infographic",
+  "themeName": "data-infographic",
+  "name": "加粗正文段落",
+  "desc": "加粗的结论性短句",
+  "variantCount": 2
+ },
+ {
+  "theme": "data-infographic",
+  "themeName": "data-infographic",
+  "name": "KPI 大数字卡（核心特色组件）",
+  "desc": "2,847 <p style=\"font-size:13px;color:#94A3B8;margin:8px 0 6p",
+  "variantCount": 3
+ },
+ {
+  "theme": "data-infographic",
+  "themeName": "data-infographic",
+  "name": "占比进度条（核心特色组件）",
+  "desc": "指标名称",
+  "variantCount": 2
+ },
+ {
+  "theme": "data-infographic",
+  "themeName": "data-infographic",
+  "name": "横向柱状对比（核心特色组件）",
+  "desc": "渠道获客量对比（月） <section style=\"display:flex;align-items:ce",
+  "variantCount": 1
+ },
+ {
+  "theme": "data-infographic",
+  "themeName": "data-infographic",
+  "name": "标签胶囊",
+  "desc": "``` ### 数据多色维度标签（按维度选色） 橙色维度：",
+  "variantCount": 6
+ },
+ {
+  "theme": "data-infographic",
+  "themeName": "data-infographic",
+  "name": "END 结尾分割线",
+  "desc": "<span style=\"height:2px;width:60px;background:linear-gradien",
+  "variantCount": 1
+ },
+ {
+  "theme": "data-infographic",
+  "themeName": "data-infographic",
+  "name": "尾部作者签名区",
+  "desc": "我是甲木，热衷于分享一些 AI 观察，AI 干货内容 <p style=\"margin-bottom:20px;font",
+  "variantCount": 1
+ },
+ {
+  "theme": "editorial-feature",
+  "themeName": "editorial-feature",
+  "name": "全局容器",
+  "desc": "",
+  "variantCount": 1
+ },
+ {
+  "theme": "editorial-feature",
+  "themeName": "editorial-feature",
+  "name": "开头引言卡（米白底 + 大号衬线斜体 + 左赭金竖线）",
+  "desc": "「",
+  "variantCount": 1
+ },
+ {
+  "theme": "editorial-feature",
+  "themeName": "editorial-feature",
+  "name": "前言导读区域（栏目线 + 三列目录卡）",
+  "desc": "",
+  "variantCount": 1
+ },
+ {
+  "theme": "editorial-feature",
+  "themeName": "editorial-feature",
+  "name": "章节分割线（赭金渐变细线）",
+  "desc": "",
+  "variantCount": 1
+ },
+ {
+  "theme": "editorial-feature",
+  "themeName": "editorial-feature",
+  "name": "章节标题（栏目线 + 英文栏目名 + 衬线大编号 + 衬线大标题）",
+  "desc": "</span",
+  "variantCount": 1
+ },
+ {
+  "theme": "editorial-feature",
+  "themeName": "editorial-feature",
+  "name": "正文段落",
+  "desc": "正文内容，15px 字号，1.85 倍行高，两端对齐。正文底色为米白，与墨黑文字形成印刷质感对比。",
+  "variantCount": 3
+ },
+ {
+  "theme": "editorial-feature",
+  "themeName": "editorial-feature",
+  "name": "正文高亮样式（5 种变体 + 使用策略）",
+  "desc": "> **使用优先级**（从最常用到偶尔使用）： > 1. **7d 赭金下划线** —— 正文默认标记方式，每段都应考虑",
+  "variantCount": 7
+ },
+ {
+  "theme": "editorial-feature",
+  "themeName": "editorial-feature",
+  "name": "引用块（3 种变体）",
+  "desc": "「这里是核心",
+  "variantCount": 3
+ },
+ {
+  "theme": "editorial-feature",
+  "themeName": "editorial-feature",
+  "name": "提示块",
+  "desc": "NOTE",
+  "variantCount": 1
+ },
+ {
+  "theme": "editorial-feature",
+  "themeName": "editorial-feature",
+  "name": "图片容器（配衬线图注）",
+  "desc": "",
+  "variantCount": 2
+ },
+ {
+  "theme": "editorial-feature",
+  "themeName": "editorial-feature",
+  "name": "加粗正文段落",
+  "desc": "加粗的结论性短句，适合用在段落末尾或章节收束处。",
+  "variantCount": 2
+ },
+ {
+  "theme": "editorial-feature",
+  "themeName": "editorial-feature",
+  "name": "数据 / 要点卡片组",
+  "desc": "<p style=\"font-family:'Noto Serif SC','Songti SC',Georg",
+  "variantCount": 2
+ },
+ {
+  "theme": "editorial-feature",
+  "themeName": "editorial-feature",
+  "name": "标签胶囊",
+  "desc": "``` ### 金底深字（强调型）",
+  "variantCount": 3
+ },
+ {
+  "theme": "editorial-feature",
+  "themeName": "editorial-feature",
+  "name": "END 结尾分割线",
+  "desc": "<span style=\"height:1px;width:50px;background:linear-gradien",
+  "variantCount": 1
+ },
+ {
+  "theme": "editorial-feature",
+  "themeName": "editorial-feature",
+  "name": "尾部签名区",
+  "desc": "我是甲木，热衷于分享一些 AI 观察，AI 干货内容 <p style=\"margin-bottom:20px;font",
+  "variantCount": 1
+ },
+ {
+  "theme": "elegant-purple",
+  "themeName": "elegant-purple",
+  "name": "全局容器",
+  "desc": "",
+  "variantCount": 1
+ },
+ {
+  "theme": "elegant-purple",
+  "themeName": "elegant-purple",
+  "name": "开头引言卡片",
+  "desc": "\" <p style=\"font-size:16px;font-weight:800;color:#1E1B4B;mar",
+  "variantCount": 1
+ },
+ {
+  "theme": "elegant-purple",
+  "themeName": "elegant-purple",
+  "name": "前言导读区域（三列目录卡片）",
+  "desc": "📌 本文看点 <section styl",
+  "variantCount": 1
+ },
+ {
+  "theme": "elegant-purple",
+  "themeName": "elegant-purple",
+  "name": "章节分割线",
+  "desc": "",
+  "variantCount": 1
+ },
+ {
+  "theme": "elegant-purple",
+  "themeName": "elegant-purple",
+  "name": "章节标题",
+  "desc": "<section style=\"display:flex;align-items:cen",
+  "variantCount": 1
+ },
+ {
+  "theme": "elegant-purple",
+  "themeName": "elegant-purple",
+  "name": "正文段落",
+  "desc": "正文内容，15px 字号，1.8 倍行高，两端对齐。保持优雅细腻的阅读节奏。",
+  "variantCount": 2
+ },
+ {
+  "theme": "elegant-purple",
+  "themeName": "elegant-purple",
+  "name": "正文高亮样式（6 种变体 + 使用优先级）",
+  "desc": "``` ### 7b. 紫色实底白字标签高亮 > 白字紫底，像标签贴纸一样醒目，仅用于最核心的概念（每篇 2~4 个）",
+  "variantCount": 7
+ },
+ {
+  "theme": "elegant-purple",
+  "themeName": "elegant-purple",
+  "name": "引用高亮块（3 种变体）",
+  "desc": "「这里是核心观点或关键金句。」",
+  "variantCount": 3
+ },
+ {
+  "theme": "elegant-purple",
+  "themeName": "elegant-purple",
+  "name": "提示条",
+  "desc": "💡 这里是重要提示或核心结论，紫色渐变底白字清晰醒目",
+  "variantCount": 1
+ },
+ {
+  "theme": "elegant-purple",
+  "themeName": "elegant-purple",
+  "name": "🔟 图片容器",
+  "desc": "",
+  "variantCount": 2
+ },
+ {
+  "theme": "elegant-purple",
+  "themeName": "elegant-purple",
+  "name": "1️⃣ 加粗正文段落",
+  "desc": "加粗的结论性短句，优雅而坚定",
+  "variantCount": 2
+ },
+ {
+  "theme": "elegant-purple",
+  "themeName": "elegant-purple",
+  "name": "2️⃣ 数据/要点卡片组",
+  "desc": "<p style=\"font-size:28px;font-weight:900;color:#7C3AED",
+  "variantCount": 2
+ },
+ {
+  "theme": "elegant-purple",
+  "themeName": "elegant-purple",
+  "name": "3️⃣ 标签胶囊（3 种变体）",
+  "desc": "``` ### 紫色描边（轻量）",
+  "variantCount": 3
+ },
+ {
+  "theme": "elegant-purple",
+  "themeName": "elegant-purple",
+  "name": "4️⃣ END 结尾分割线",
+  "desc": "<span style=\"height:2px;width:60px;background:linear-gradien",
+  "variantCount": 1
+ },
+ {
+  "theme": "elegant-purple",
+  "themeName": "elegant-purple",
+  "name": "5️⃣ 尾部作者签名区",
+  "desc": "<p style=\"margin-",
+  "variantCount": 1
+ },
+ {
+  "theme": "emerald-tech",
+  "themeName": "emerald-tech",
+  "name": "全局容器",
+  "desc": "",
+  "variantCount": 1
+ },
+ {
+  "theme": "emerald-tech",
+  "themeName": "emerald-tech",
+  "name": "Hero 封面大卡片（本风格核心特色）",
+  "desc": "",
+  "variantCount": 2
+ },
+ {
+  "theme": "emerald-tech",
+  "themeName": "emerald-tech",
+  "name": "横向目录导航卡片",
+  "desc": "<sp",
+  "variantCount": 1
+ },
+ {
+  "theme": "emerald-tech",
+  "themeName": "emerald-tech",
+  "name": "章节标题（大号编号 + 竖线 + 标题）",
+  "desc": "<p style=\"font-size:36px;font-weight:900;color:",
+  "variantCount": 2
+ },
+ {
+  "theme": "emerald-tech",
+  "themeName": "emerald-tech",
+  "name": "正文段落",
+  "desc": "正文内容，15px 字号，1.8 倍行高，两端对齐。",
+  "variantCount": 2
+ },
+ {
+  "theme": "emerald-tech",
+  "themeName": "emerald-tech",
+  "name": "正文高亮样式（5 种变体）",
+  "desc": "``` ### 6b. 黄色荧光笔高亮（本风格特色） > 模拟黄色荧光笔标记效果，底部 40% 高亮",
+  "variantCount": 5
+ },
+ {
+  "theme": "emerald-tech",
+  "themeName": "emerald-tech",
+  "name": "Case 子章节标题（标签式）",
+  "desc": "<span style=\"display:inline-block;width:12px;height:12px;bor",
+  "variantCount": 3
+ },
+ {
+  "theme": "emerald-tech",
+  "themeName": "emerald-tech",
+  "name": "暗色引用块（居中金句）",
+  "desc": "",
+  "variantCount": 2
+ },
+ {
+  "theme": "emerald-tech",
+  "themeName": "emerald-tech",
+  "name": "产品/工具徽章列表",
+  "desc": "<span style=\"display:inline-block;background:#ECFDF5;border:",
+  "variantCount": 2
+ },
+ {
+  "theme": "emerald-tech",
+  "themeName": "emerald-tech",
+  "name": "🔟 绿色居中高亮句",
+  "desc": "Agent 的日常化，可能就从这里开始",
+  "variantCount": 1
+ },
+ {
+  "theme": "emerald-tech",
+  "themeName": "emerald-tech",
+  "name": "1️⃣ 图片容器",
+  "desc": "",
+  "variantCount": 3
+ },
+ {
+  "theme": "emerald-tech",
+  "themeName": "emerald-tech",
+  "name": "2️⃣ 分割线",
+  "desc": "",
+  "variantCount": 2
+ },
+ {
+  "theme": "emerald-tech",
+  "themeName": "emerald-tech",
+  "name": "3️⃣ 尾部 CTA 互动卡片（本风格特色）",
+  "desc": "<section style=\"border:1px solid #E5E7EB;border-radius:20px;",
+  "variantCount": 2
+ },
+ {
+  "theme": "indigo-business",
+  "themeName": "indigo-business",
+  "name": "全局容器",
+  "desc": "",
+  "variantCount": 1
+ },
+ {
+  "theme": "indigo-business",
+  "themeName": "indigo-business",
+  "name": "开头引言卡片",
+  "desc": "\" <p style=\"font-size:16px;font-weight:800;color:#1E293B;mar",
+  "variantCount": 1
+ },
+ {
+  "theme": "indigo-business",
+  "themeName": "indigo-business",
+  "name": "前言导读区域（三列目录卡片）",
+  "desc": "📌 本文看点 <section styl",
+  "variantCount": 1
+ },
+ {
+  "theme": "indigo-business",
+  "themeName": "indigo-business",
+  "name": "章节分割线",
+  "desc": "",
+  "variantCount": 1
+ },
+ {
+  "theme": "indigo-business",
+  "themeName": "indigo-business",
+  "name": "章节标题",
+  "desc": "<section style=\"display:flex;align-items:cen",
+  "variantCount": 1
+ },
+ {
+  "theme": "indigo-business",
+  "themeName": "indigo-business",
+  "name": "正文段落",
+  "desc": "正文内容，15px 字号，1.8 倍行高，两端对齐。保持专业克制的阅读节奏。",
+  "variantCount": 2
+ },
+ {
+  "theme": "indigo-business",
+  "themeName": "indigo-business",
+  "name": "正文高亮样式（6 种变体 + 使用优先级）",
+  "desc": "``` ### 7b. 靛蓝实底白字标签高亮 > 白字蓝底，像标签贴纸一样醒目，仅用于最核心的概念（每篇 2~4 个）",
+  "variantCount": 7
+ },
+ {
+  "theme": "indigo-business",
+  "themeName": "indigo-business",
+  "name": "引用高亮块（3 种变体）",
+  "desc": "「这里是核心观点或关键金句。」",
+  "variantCount": 3
+ },
+ {
+  "theme": "indigo-business",
+  "themeName": "indigo-business",
+  "name": "提示条",
+  "desc": "💡 这里是重要提示或核心结论，靛蓝渐变底白字清晰醒目",
+  "variantCount": 1
+ },
+ {
+  "theme": "indigo-business",
+  "themeName": "indigo-business",
+  "name": "🔟 图片容器",
+  "desc": "",
+  "variantCount": 2
+ },
+ {
+  "theme": "indigo-business",
+  "themeName": "indigo-business",
+  "name": "1️⃣ 加粗正文段落",
+  "desc": "加粗的结论性短句，理性而坚定",
+  "variantCount": 2
+ },
+ {
+  "theme": "indigo-business",
+  "themeName": "indigo-business",
+  "name": "2️⃣ 数据/要点卡片组",
+  "desc": "<p style=\"font-size:28px;font-weight:900;color:#2563EB",
+  "variantCount": 2
+ },
+ {
+  "theme": "indigo-business",
+  "themeName": "indigo-business",
+  "name": "3️⃣ 标签胶囊（3 种变体）",
+  "desc": "``` ### 靛蓝描边（轻量）",
+  "variantCount": 3
+ },
+ {
+  "theme": "indigo-business",
+  "themeName": "indigo-business",
+  "name": "4️⃣ END 结尾分割线",
+  "desc": "<span style=\"height:2px;width:60px;background:linear-gradien",
+  "variantCount": 1
+ },
+ {
+  "theme": "indigo-business",
+  "themeName": "indigo-business",
+  "name": "5️⃣ 尾部作者签名区",
+  "desc": "<p style=\"margin-",
+  "variantCount": 1
+ },
+ {
+  "theme": "mist-blue",
+  "themeName": "mist-blue",
+  "name": "全局容器",
+  "desc": "",
+  "variantCount": 1
+ },
+ {
+  "theme": "mist-blue",
+  "themeName": "mist-blue",
+  "name": "开头引言卡片（浅蓝底 + 雾蓝左竖条 + 雾蓝引号）",
+  "desc": "\" <p style=\"font-size: 16px;font-weight: 700;color: #3A4A54;",
+  "variantCount": 1
+ },
+ {
+  "theme": "mist-blue",
+  "themeName": "mist-blue",
+  "name": "前言导读区域（浅蓝底目录卡片）",
+  "desc": "· 本文看点 · <secti",
+  "variantCount": 1
+ },
+ {
+  "theme": "mist-blue",
+  "themeName": "mist-blue",
+  "name": "章节分割线（雾蓝渐变细线）",
+  "desc": "",
+  "variantCount": 1
+ },
+ {
+  "theme": "mist-blue",
+  "themeName": "mist-blue",
+  "name": "章节标题组件（雾蓝编号 + 标题 + 细线）",
+  "desc": "<section style=\"display: flex;align-it",
+  "variantCount": 1
+ },
+ {
+  "theme": "mist-blue",
+  "themeName": "mist-blue",
+  "name": "正文段落",
+  "desc": "正文内容，15px 字号，1.85 倍行高，两端对齐，中蓝灰正文色。",
+  "variantCount": 2
+ },
+ {
+  "theme": "mist-blue",
+  "themeName": "mist-blue",
+  "name": "正文高亮样式（5 种变体 + 使用策略）",
+  "desc": "> **使用优先级**（从最常用到偶尔使用）： > 1. **7d 浅雾蓝下划线** —— 正文默认标记方式，每段都应考",
+  "variantCount": 7
+ },
+ {
+  "theme": "mist-blue",
+  "themeName": "mist-blue",
+  "name": "引用高亮块（3 种变体）",
+  "desc": "「这里是核心观点或关键金句，清透通风。」",
+  "variantCount": 3
+ },
+ {
+  "theme": "mist-blue",
+  "themeName": "mist-blue",
+  "name": "提示块（3 种变体）",
+  "desc": "💡 这里是重要提示或核心结论",
+  "variantCount": 3
+ },
+ {
+  "theme": "mist-blue",
+  "themeName": "mist-blue",
+  "name": "图片容器",
+  "desc": "",
+  "variantCount": 2
+ },
+ {
+  "theme": "mist-blue",
+  "themeName": "mist-blue",
+  "name": "加粗正文段落",
+  "desc": "加粗的结论性短句，深蓝灰色突出重量感。",
+  "variantCount": 2
+ },
+ {
+  "theme": "mist-blue",
+  "themeName": "mist-blue",
+  "name": "数据 / 要点卡片组",
+  "desc": "",
+  "variantCount": 2
+ },
+ {
+  "theme": "mist-blue",
+  "themeName": "mist-blue",
+  "name": "标签胶囊",
+  "desc": "``` ### 雾蓝细线描边（轻量）",
+  "variantCount": 3
+ },
+ {
+  "theme": "mist-blue",
+  "themeName": "mist-blue",
+  "name": "END 结尾分割线",
+  "desc": "<span style=\"height: 1px;width: 60px;background: linear-gr",
+  "variantCount": 1
+ },
+ {
+  "theme": "mist-blue",
+  "themeName": "mist-blue",
+  "name": "尾部作者签名区",
+  "desc": "我是甲木，热衷于分享一些 AI 观察，AI 干货内容 <p style=\"margin-bottom: 20px;fon",
+  "variantCount": 1
+ },
+ {
+  "theme": "mono-black",
+  "themeName": "mono-black",
+  "name": "全局容器",
+  "desc": "",
+  "variantCount": 1
+ },
+ {
+  "theme": "mono-black",
+  "themeName": "mono-black",
+  "name": "开头引言卡片（墨黑底 + 暗色阴影）",
+  "desc": "\" <p style=\"font-size:16px;font-weight:800;color:#F9FAFB;mar",
+  "variantCount": 1
+ },
+ {
+  "theme": "mono-black",
+  "themeName": "mono-black",
+  "name": "前言导读区域（黑底白字目录卡片）",
+  "desc": "本文看点 <section style=\"fl",
+  "variantCount": 1
+ },
+ {
+  "theme": "mono-black",
+  "themeName": "mono-black",
+  "name": "章节分割线（黑色渐变）",
+  "desc": "",
+  "variantCount": 1
+ },
+ {
+  "theme": "mono-black",
+  "themeName": "mono-black",
+  "name": "章节标题组件（黑底编号标签 + 标题）",
+  "desc": "<section style=\"display:flex;align-items:cen",
+  "variantCount": 1
+ },
+ {
+  "theme": "mono-black",
+  "themeName": "mono-black",
+  "name": "正文段落",
+  "desc": "正文内容，15px 字号，1.8 倍行高，两端对齐。",
+  "variantCount": 2
+ },
+ {
+  "theme": "mono-black",
+  "themeName": "mono-black",
+  "name": "正文高亮样式（5 种变体 + 使用策略）",
+  "desc": "> **使用优先级**（从最常用到偶尔使用）： > 1. **7d 银灰下划线** -- 正文默认标记方式，每段都应考虑",
+  "variantCount": 7
+ },
+ {
+  "theme": "mono-black",
+  "themeName": "mono-black",
+  "name": "引用高亮块（3 种变体）",
+  "desc": "「这里是核心观点或关键金句。」",
+  "variantCount": 3
+ },
+ {
+  "theme": "mono-black",
+  "themeName": "mono-black",
+  "name": "提示/警示条",
+  "desc": "这里是重要提示或核心结论",
+  "variantCount": 1
+ },
+ {
+  "theme": "mono-black",
+  "themeName": "mono-black",
+  "name": "图片容器",
+  "desc": "",
+  "variantCount": 2
+ },
+ {
+  "theme": "mono-black",
+  "themeName": "mono-black",
+  "name": "加粗正文段落",
+  "desc": "加粗的结论性短句",
+  "variantCount": 2
+ },
+ {
+  "theme": "mono-black",
+  "themeName": "mono-black",
+  "name": "数据/要点卡片组",
+  "desc": "<p style=\"font-size:28px;font-weight:900;color:#1A1A1A",
+  "variantCount": 1
+ },
+ {
+  "theme": "mono-black",
+  "themeName": "mono-black",
+  "name": "标签胶囊",
+  "desc": "``` ### 黑色描边（轻量）",
+  "variantCount": 2
+ },
+ {
+  "theme": "mono-black",
+  "themeName": "mono-black",
+  "name": "END 结尾分割线",
+  "desc": "<span style=\"height:2px;width:60px;background:linear-gradien",
+  "variantCount": 1
+ },
+ {
+  "theme": "mono-black",
+  "themeName": "mono-black",
+  "name": "尾部作者签名区",
+  "desc": "<p style=\"margin-bott",
+  "variantCount": 1
+ },
+ {
+  "theme": "morandi",
+  "themeName": "morandi",
+  "name": "全局容器",
+  "desc": "",
+  "variantCount": 1
+ },
+ {
+  "theme": "morandi",
+  "themeName": "morandi",
+  "name": "开头引言卡片（灰玫浅底 + 左灰玫竖条）",
+  "desc": "\" <p style=\"font-size:16px;font-weight:700;color:#4A4A4A;mar",
+  "variantCount": 1
+ },
+ {
+  "theme": "morandi",
+  "themeName": "morandi",
+  "name": "前言导读区域（三栏莫兰迪目录卡片）",
+  "desc": "本文看点 <section style=\"fl",
+  "variantCount": 1
+ },
+ {
+  "theme": "morandi",
+  "themeName": "morandi",
+  "name": "章节分割线（灰玫渐变细线）",
+  "desc": "",
+  "variantCount": 1
+ },
+ {
+  "theme": "morandi",
+  "themeName": "morandi",
+  "name": "章节标题组件（莫兰迪圆角编号 + 标题）",
+  "desc": "<section style=\"display:flex;align-items:cen",
+  "variantCount": 4
+ },
+ {
+  "theme": "morandi",
+  "themeName": "morandi",
+  "name": "正文段落",
+  "desc": "正文内容，15px 字号，1.8 倍行高，两端对齐。",
+  "variantCount": 2
+ },
+ {
+  "theme": "morandi",
+  "themeName": "morandi",
+  "name": "正文高亮样式（5 种变体 + 使用策略）",
+  "desc": "> **使用优先级**（从最常用到偶尔使用）： > 1. **7d 灰杏下划线** —— 正文默认标记方式，每段都应考虑",
+  "variantCount": 7
+ },
+ {
+  "theme": "morandi",
+  "themeName": "morandi",
+  "name": "引用高亮块（3 种变体）",
+  "desc": "「这里是核心观点或关键金句，低调有力。」",
+  "variantCount": 3
+ },
+ {
+  "theme": "morandi",
+  "themeName": "morandi",
+  "name": "提示/警示条",
+  "desc": "这里是重要提示或核心结论，绿色竖条提示「可操作」或「正向」信息。",
+  "variantCount": 2
+ },
+ {
+  "theme": "morandi",
+  "themeName": "morandi",
+  "name": "图片容器",
+  "desc": "",
+  "variantCount": 2
+ },
+ {
+  "theme": "morandi",
+  "themeName": "morandi",
+  "name": "加粗正文段落",
+  "desc": "加粗的结论性短句，色调偏深让其更有分量。",
+  "variantCount": 2
+ },
+ {
+  "theme": "morandi",
+  "themeName": "morandi",
+  "name": "数据/要点卡片组",
+  "desc": "<p style=\"font-size:28px;font-weight:800;color:#B5828C",
+  "variantCount": 3
+ },
+ {
+  "theme": "morandi",
+  "themeName": "morandi",
+  "name": "标签胶囊",
+  "desc": "``` ### 灰蓝底深蓝字",
+  "variantCount": 5
+ },
+ {
+  "theme": "morandi",
+  "themeName": "morandi",
+  "name": "END 结尾分割线",
+  "desc": "<span style=\"height:1px;width:60px;background:linear-gradien",
+  "variantCount": 1
+ },
+ {
+  "theme": "morandi",
+  "themeName": "morandi",
+  "name": "尾部作者签名区",
+  "desc": "我是甲木，热衷于分享一些 AI 观察，AI 干货内容 <p style=\"margin-bottom:20px;font",
+  "variantCount": 1
+ },
+ {
+  "theme": "rose-pink",
+  "themeName": "rose-pink",
+  "name": "全局容器",
+  "desc": "",
+  "variantCount": 1
+ },
+ {
+  "theme": "rose-pink",
+  "themeName": "rose-pink",
+  "name": "开头引言卡片（白底玫瑰色点睛）",
+  "desc": "\" <p style=\"font-size:16px;font-weight:800;color:#1C1917;mar",
+  "variantCount": 1
+ },
+ {
+  "theme": "rose-pink",
+  "themeName": "rose-pink",
+  "name": "三列目录卡片（玫瑰色编号）",
+  "desc": "📌 本文看点 <section styl",
+  "variantCount": 1
+ },
+ {
+  "theme": "rose-pink",
+  "themeName": "rose-pink",
+  "name": "章节分割线（玫瑰色渐变）",
+  "desc": "",
+  "variantCount": 1
+ },
+ {
+  "theme": "rose-pink",
+  "themeName": "rose-pink",
+  "name": "章节标题组件（玫瑰色编号标签 + 标题 + 3px主色底线）",
+  "desc": "<section style=\"display:flex;align-items:cen",
+  "variantCount": 1
+ },
+ {
+  "theme": "rose-pink",
+  "themeName": "rose-pink",
+  "name": "正文段落",
+  "desc": "正文内容，15px 字号，1.8 倍行高，两端对齐。",
+  "variantCount": 4
+ },
+ {
+  "theme": "rose-pink",
+  "themeName": "rose-pink",
+  "name": "正文高亮样式（6 种变体 + 使用优先级）",
+  "desc": "``` ### 7b. 玫瑰色实底标签高亮 > 白字玫瑰底，像标签贴纸一样醒目，仅用于最核心的概念（每篇 2~4 个）",
+  "variantCount": 7
+ },
+ {
+  "theme": "rose-pink",
+  "themeName": "rose-pink",
+  "name": "引用高亮块（3 种变体）",
+  "desc": "「这里是核心观点或关键金句。」",
+  "variantCount": 3
+ },
+ {
+  "theme": "rose-pink",
+  "themeName": "rose-pink",
+  "name": "提示条（玫瑰色渐变）",
+  "desc": "💡 这里是重要提示或核心结论，玫瑰色渐变底白字极为醒目",
+  "variantCount": 1
+ },
+ {
+  "theme": "rose-pink",
+  "themeName": "rose-pink",
+  "name": "🔟 图片容器",
+  "desc": "",
+  "variantCount": 2
+ },
+ {
+  "theme": "rose-pink",
+  "themeName": "rose-pink",
+  "name": "1️⃣ 加粗正文段落",
+  "desc": "加粗的结论性短句",
+  "variantCount": 3
+ },
+ {
+  "theme": "rose-pink",
+  "themeName": "rose-pink",
+  "name": "2️⃣ 数据/要点卡片组",
+  "desc": "<p style=\"font-size:28px;font-weight:900;color:#E11D48",
+  "variantCount": 2
+ },
+ {
+  "theme": "rose-pink",
+  "themeName": "rose-pink",
+  "name": "3️⃣ 标签胶囊（3 种变体）",
+  "desc": "``` ### 玫瑰色描边（轻量）",
+  "variantCount": 3
+ },
+ {
+  "theme": "rose-pink",
+  "themeName": "rose-pink",
+  "name": "4️⃣ END 结尾分割线",
+  "desc": "<span style=\"height:2px;width:60px;background:linear-gradien",
+  "variantCount": 1
+ },
+ {
+  "theme": "rose-pink",
+  "themeName": "rose-pink",
+  "name": "5️⃣ 尾部作者签名区",
+  "desc": "<p style=\"margin-",
+  "variantCount": 1
+ },
+ {
+  "theme": "sky-blue",
+  "themeName": "sky-blue",
+  "name": "全局容器（页面包裹层）",
+  "desc": "",
+  "variantCount": 1
+ },
+ {
+  "theme": "sky-blue",
+  "themeName": "sky-blue",
+  "name": "开头引言卡片（一句话总结）",
+  "desc": "\" <p style=\"font-size:16px;font-weight:800;color:#111827;mar",
+  "variantCount": 1
+ },
+ {
+  "theme": "sky-blue",
+  "themeName": "sky-blue",
+  "name": "前言导读区域（目录/核心观点概览）",
+  "desc": "以下是本文的核心看点： <section",
+  "variantCount": 1
+ },
+ {
+  "theme": "sky-blue",
+  "themeName": "sky-blue",
+  "name": "章节分割线",
+  "desc": "",
+  "variantCount": 1
+ },
+ {
+  "theme": "sky-blue",
+  "themeName": "sky-blue",
+  "name": "章节标题组件",
+  "desc": "<p style=\"font-size:10px;col",
+  "variantCount": 1
+ },
+ {
+  "theme": "sky-blue",
+  "themeName": "sky-blue",
+  "name": "正文段落",
+  "desc": "这里是正文内容，每段之间留 20px 间距，两端对齐，15px 字号，1.8 倍行高。",
+  "variantCount": 2
+ },
+ {
+  "theme": "sky-blue",
+  "themeName": "sky-blue",
+  "name": "正文高亮样式（4 种变体）",
+  "desc": "``` ### 7b. 渐变背景高亮 > 用于关键词、核心概念",
+  "variantCount": 5
+ },
+ {
+  "theme": "sky-blue",
+  "themeName": "sky-blue",
+  "name": "引用高亮块（渐变背景块）",
+  "desc": "这里是加粗的核心提问或关键观点？",
+  "variantCount": 2
+ },
+ {
+  "theme": "sky-blue",
+  "themeName": "sky-blue",
+  "name": "图片容器",
+  "desc": "",
+  "variantCount": 1
+ },
+ {
+  "theme": "sky-blue",
+  "themeName": "sky-blue",
+  "name": "🔟 图片说明文字",
+  "desc": "— 图片说明文字",
+  "variantCount": 2
+ },
+ {
+  "theme": "sky-blue",
+  "themeName": "sky-blue",
+  "name": "1️⃣ 加粗正文段落",
+  "desc": "这是加粗的结论性短句",
+  "variantCount": 2
+ },
+ {
+  "theme": "sky-blue",
+  "themeName": "sky-blue",
+  "name": "2️⃣ END 结尾分割线",
+  "desc": "<span style=\"height:1px;width:60px;background:linear-gradien",
+  "variantCount": 1
+ },
+ {
+  "theme": "sky-blue",
+  "themeName": "sky-blue",
+  "name": "3️⃣ 尾部作者签名区",
+  "desc": "<p style=\"margin-",
+  "variantCount": 1
+ },
+ {
+  "theme": "slate-minimal",
+  "themeName": "slate-minimal",
+  "name": "全局容器（页面包裹层）",
+  "desc": "",
+  "variantCount": 1
+ },
+ {
+  "theme": "slate-minimal",
+  "themeName": "slate-minimal",
+  "name": "开头引言卡片（白底 + 石板灰左边框 + 引号 + 标签高亮 + 署名）",
+  "desc": "\" <p style=\"font-size:16px;font-weight:700;color:#0F172A;mar",
+  "variantCount": 1
+ },
+ {
+  "theme": "slate-minimal",
+  "themeName": "slate-minimal",
+  "name": "三列目录卡片",
+  "desc": "本文看点",
+  "variantCount": 1
+ },
+ {
+  "theme": "slate-minimal",
+  "themeName": "slate-minimal",
+  "name": "章节分割线",
+  "desc": "",
+  "variantCount": 1
+ },
+ {
+  "theme": "slate-minimal",
+  "themeName": "slate-minimal",
+  "name": "章节标题（石板灰编号标签 + 标题 + 3px 主色底线）",
+  "desc": "<section style=\"display:flex;align-items:cen",
+  "variantCount": 1
+ },
+ {
+  "theme": "slate-minimal",
+  "themeName": "slate-minimal",
+  "name": "正文段落",
+  "desc": "正文内容，15px 字号，1.8 倍行高，两端对齐。极简风格下正文保持克制、干净的阅读体验。",
+  "variantCount": 3
+ },
+ {
+  "theme": "slate-minimal",
+  "themeName": "slate-minimal",
+  "name": "正文高亮样式（6 种变体）",
+  "desc": "``` ### 7b. 石板灰实底标签高亮 > 白字灰底，像标签贴纸一样醒目，仅用于最核心概念（每篇 2~4 个）",
+  "variantCount": 6
+ },
+ {
+  "theme": "slate-minimal",
+  "themeName": "slate-minimal",
+  "name": "引用高亮块（3 种变体）",
+  "desc": "「这里是核心观点或关键金句。」",
+  "variantCount": 3
+ },
+ {
+  "theme": "slate-minimal",
+  "themeName": "slate-minimal",
+  "name": "提示条",
+  "desc": "💡 这里是重要提示或核心结论，石板灰渐变底白字，克制而醒目",
+  "variantCount": 1
+ },
+ {
+  "theme": "slate-minimal",
+  "themeName": "slate-minimal",
+  "name": "🔟 图片容器",
+  "desc": "",
+  "variantCount": 2
+ },
+ {
+  "theme": "slate-minimal",
+  "themeName": "slate-minimal",
+  "name": "1️⃣ 加粗段落",
+  "desc": "这是加粗的结论性短句",
+  "variantCount": 3
+ },
+ {
+  "theme": "slate-minimal",
+  "themeName": "slate-minimal",
+  "name": "2️⃣ 数据卡片组",
+  "desc": "<p style=\"font-size:28px;font-weight:900;color:#475569;",
+  "variantCount": 2
+ },
+ {
+  "theme": "slate-minimal",
+  "themeName": "slate-minimal",
+  "name": "3️⃣ 标签胶囊（3 种变体）",
+  "desc": "``` ### 石板灰描边（轻量）",
+  "variantCount": 3
+ },
+ {
+  "theme": "slate-minimal",
+  "themeName": "slate-minimal",
+  "name": "4️⃣ END 分割线",
+  "desc": "<span style=\"height:1px;width:60px;background:linear-gradien",
+  "variantCount": 1
+ },
+ {
+  "theme": "slate-minimal",
+  "themeName": "slate-minimal",
+  "name": "5️⃣ 尾部签名区",
+  "desc": "<p style=\"margin-bott",
+  "variantCount": 1
+ },
+ {
+  "theme": "terminal",
+  "themeName": "terminal",
+  "name": "全局容器",
+  "desc": "",
+  "variantCount": 1
+ },
+ {
+  "theme": "terminal",
+  "themeName": "terminal",
+  "name": "开头引言卡片（终端窗口风格）",
+  "desc": "<span style=\"display:inline-block;width:12px;height:12px;bo",
+  "variantCount": 1
+ },
+ {
+  "theme": "terminal",
+  "themeName": "terminal",
+  "name": "前言导读区域（暗卡目录）",
+  "desc": "# <span le",
+  "variantCount": 1
+ },
+ {
+  "theme": "terminal",
+  "themeName": "terminal",
+  "name": "章节分割线（霓虹绿渐变）",
+  "desc": "",
+  "variantCount": 1
+ },
+ {
+  "theme": "terminal",
+  "themeName": "terminal",
+  "name": "章节标题（命令行风格，自动编号）",
+  "desc": "<span style=\"font-famil",
+  "variantCount": 3
+ },
+ {
+  "theme": "terminal",
+  "themeName": "terminal",
+  "name": "正文段落",
+  "desc": "正文内容，深底浅灰字，15px 字号，1.8 倍行高，两端对齐。",
+  "variantCount": 2
+ },
+ {
+  "theme": "terminal",
+  "themeName": "terminal",
+  "name": "正文高亮样式（5 种变体 + 使用策略）",
+  "desc": "> **使用优先级**（从最常用到偶尔使用）： > 1. **7d 霓虹绿下划线** —— 正文默认标记方式，每段都应考",
+  "variantCount": 7
+ },
+ {
+  "theme": "terminal",
+  "themeName": "terminal",
+  "name": "引用高亮块（3 种变体）",
+  "desc": "「这里是核心观点或关键金句。」",
+  "variantCount": 3
+ },
+ {
+  "theme": "terminal",
+  "themeName": "terminal",
+  "name": "提示/警示条",
+  "desc": "<span style=\"display:inline-block;background:#3FB950;color:#",
+  "variantCount": 1
+ },
+ {
+  "theme": "terminal",
+  "themeName": "terminal",
+  "name": "图片容器（深框版）",
+  "desc": "",
+  "variantCount": 2
+ },
+ {
+  "theme": "terminal",
+  "themeName": "terminal",
+  "name": "加粗正文段落",
+  "desc": "加粗的结论性短句，深底用白色提亮。",
+  "variantCount": 2
+ },
+ {
+  "theme": "terminal",
+  "themeName": "terminal",
+  "name": "数据/要点卡片组",
+  "desc": "<p style=\"font-size:28px;font-weight:900;color:#3FB950",
+  "variantCount": 1
+ },
+ {
+  "theme": "terminal",
+  "themeName": "terminal",
+  "name": "标签胶囊",
+  "desc": "``` ### 暗卡绿描边（轻量）",
+  "variantCount": 3
+ },
+ {
+  "theme": "terminal",
+  "themeName": "terminal",
+  "name": "END 结尾分割线",
+  "desc": "<span style=\"height:1px;width:60px;background:linear-gradien",
+  "variantCount": 1
+ },
+ {
+  "theme": "terminal",
+  "themeName": "terminal",
+  "name": "尾部作者签名区",
+  "desc": "<p style=\"font-family:'SF Mono',Consolas,Monaco,monospace;fo",
+  "variantCount": 4
+ },
+ {
+  "theme": "terracotta-tech",
+  "themeName": "terracotta-tech",
+  "name": "全局容器",
+  "desc": "",
+  "variantCount": 1
+ },
+ {
+  "theme": "terracotta-tech",
+  "themeName": "terracotta-tech",
+  "name": "Hero 封面大卡片（本风格核心特色）",
+  "desc": "",
+  "variantCount": 2
+ },
+ {
+  "theme": "terracotta-tech",
+  "themeName": "terracotta-tech",
+  "name": "横向目录导航卡片",
+  "desc": "<sp",
+  "variantCount": 1
+ },
+ {
+  "theme": "terracotta-tech",
+  "themeName": "terracotta-tech",
+  "name": "章节标题（大号编号 + 赤陶竖线 + 标题）",
+  "desc": "<p style=\"font-size:36px;font-weight:900;color:",
+  "variantCount": 2
+ },
+ {
+  "theme": "terracotta-tech",
+  "themeName": "terracotta-tech",
+  "name": "正文段落",
+  "desc": "正文内容，15px 字号，1.8 倍行高，两端对齐。",
+  "variantCount": 2
+ },
+ {
+  "theme": "terracotta-tech",
+  "themeName": "terracotta-tech",
+  "name": "正文高亮样式（5 种变体）",
+  "desc": "``` ### 6b. 暖灰荧光笔高亮 > 底部 40% 暖灰高亮，偶尔用于长句强调",
+  "variantCount": 5
+ },
+ {
+  "theme": "terracotta-tech",
+  "themeName": "terracotta-tech",
+  "name": "Case 子章节标题（标签式）",
+  "desc": "<span style=\"display:inline-block;width:12px;height:12px;bor",
+  "variantCount": 3
+ },
+ {
+  "theme": "terracotta-tech",
+  "themeName": "terracotta-tech",
+  "name": "引用块（居中金句）",
+  "desc": "<p style=\"font-size:17px;font-weight:800;color:#1C1917;margi",
+  "variantCount": 2
+ },
+ {
+  "theme": "terracotta-tech",
+  "themeName": "terracotta-tech",
+  "name": "概念/工具徽章列表",
+  "desc": "<",
+  "variantCount": 1
+ },
+ {
+  "theme": "terracotta-tech",
+  "themeName": "terracotta-tech",
+  "name": "居中高亮句",
+  "desc": "这里是章节结尾的点睛之笔",
+  "variantCount": 1
+ },
+ {
+  "theme": "terracotta-tech",
+  "themeName": "terracotta-tech",
+  "name": "图片容器",
+  "desc": "<section style=\"margin:0;border-radius:8px;overflow:hidd",
+  "variantCount": 2
+ },
+ {
+  "theme": "terracotta-tech",
+  "themeName": "terracotta-tech",
+  "name": "分割线",
+  "desc": "",
+  "variantCount": 1
+ },
+ {
+  "theme": "terracotta-tech",
+  "themeName": "terracotta-tech",
+  "name": "尾部 CTA 互动卡片",
+  "desc": "<",
+  "variantCount": 2
+ }
+]

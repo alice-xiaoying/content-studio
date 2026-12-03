@@ -1,0 +1,807 @@
+{
+  "graphite-minimal": {
+    "theme": "graphite-minimal",
+    "primary": "#F97316",
+    "accents": [
+      "#52525B",
+      "#E4E4E7",
+      "#A1A1AA"
+    ],
+    "bg_mode": "light",
+    "color_family": "橙棕",
+    "tone": [
+      "高饱和强烈"
+    ],
+    "saturation": 0.95,
+    "lightness": 0.53,
+    "component_count": 17,
+    "component_names": [
+      "全局容器",
+      "开头引言卡片（纯白 + 上下细线 + 大字金句）",
+      "前言导读区域（本文看点，三列极简线框目录卡）",
+      "章节分割线（1px 石墨细线）",
+      "章节标题（超大水印编号 + 标题 + 细线）",
+      "正文段落",
+      "子标题（`###` 小节标题）",
+      "正文高亮样式（6 种变体 + 使用策略）",
+      "引用高亮块（4 种变体）",
+      "提示 / 警示条（3 种变体）",
+      "内容标签组（STEP / SKILL / TOOL / CASE）",
+      "列表组件",
+      "数据 / 要点卡片组",
+      "标签胶囊",
+      "图片容器",
+      "END 结尾分割线",
+      "尾部作者签名区"
+    ]
+  },
+  "moyu-green": {
+    "theme": "moyu-green",
+    "primary": "#059669",
+    "accents": [
+      "#FDE68A",
+      "#10B981",
+      "#111827"
+    ],
+    "bg_mode": "light",
+    "color_family": "青",
+    "tone": [
+      "高饱和强烈",
+      "沉稳厚重"
+    ],
+    "saturation": 0.94,
+    "lightness": 0.3,
+    "component_count": 13,
+    "component_names": [
+      "全局容器",
+      "封面 cover-breaking（杂志快讯封面）",
+      "目录 toc-scroll（横向滚动目录）",
+      "章节标题 chapter-title",
+      "正文段落 paragraph",
+      "行内样式（9 种 + 使用原则）",
+      "内容标签组（STEP / CASE / SKILL / TOOL）",
+      "代码/命令/Prompt",
+      "引用与亮点",
+      "提示与信息",
+      "布局组件",
+      "媒体组件",
+      "结尾组件"
+    ]
+  },
+  "moyu-ticket": {
+    "theme": "moyu-ticket",
+    "primary": "#059669",
+    "accents": [
+      "#A7F3D0",
+      "#FFFEF8",
+      "#F0FDF4"
+    ],
+    "bg_mode": "light",
+    "color_family": "青",
+    "tone": [
+      "高饱和强烈",
+      "沉稳厚重"
+    ],
+    "saturation": 0.94,
+    "lightness": 0.3,
+    "component_count": 13,
+    "component_names": [
+      "全局容器",
+      "票据封面 ticket-cover",
+      "章节标题 chapter-title",
+      "小节标题 subtitle",
+      "正文段落 paragraph",
+      "文字强调（5 种子样式）",
+      "Case 标题 case-title",
+      "图片容器 image-ticket",
+      "结论卡片 conclusion-card",
+      "编号特点列表 numbered-feature-list",
+      "核心观点卡片 key-point-card",
+      "标签组 tag-group",
+      "结尾互动区 footer-cta（本主题的签名/CTA 区）"
+    ]
+  },
+  "olive-journal": {
+    "theme": "olive-journal",
+    "primary": "#ED7B2F",
+    "accents": [
+      "#FDFDF8",
+      "#B17816",
+      "#23251D"
+    ],
+    "bg_mode": "light",
+    "color_family": "橙棕",
+    "tone": [
+      "高饱和强烈"
+    ],
+    "saturation": 0.84,
+    "lightness": 0.56,
+    "component_count": 34,
+    "component_names": [
+      "全局容器",
+      "头图卡 hero-card",
+      "章节标题 section-title",
+      "内刊标签条 masthead-minimal-label",
+      "暗色标题条 masthead-black-strip",
+      "期号徽章条 masthead-issue-badge",
+      "步骤内联标题 step-heading-inline",
+      "强调标题 highlight-title",
+      "前导词标题 kicker-title",
+      "正文段落 richtext-paragraph",
+      "行内代码段落 inline-code-paragraph",
+      "新旧对照段落 before-after-paragraph",
+      "无序列表 bullet-list-basic",
+      "编者按 editors-note",
+      "重点观点卡 key-point-card",
+      "分割线 divider-solid",
+      "分割点 divider-dots",
+      "通栏图片 media-full-bleed-image",
+      "图片卡 image-card",
+      "图表占位卡 chart-card",
+      "对比摘要卡 compare-summary",
+      "精简对照表 compare-table-lite",
+      "流程示意图 flow-diagram",
+      "条目列表卡 item-list-card",
+      "常见问题列表 faq-listing",
+      "案例时间线 case-timeline",
+      "信任墙 summary-logo-wall",
+      "结尾行动区 ending-actions（本主题的签名/CTA 区）",
+      "路线胶囊组 roadmap-pills",
+      "暗色摘要分栏 dark-summary-split",
+      "暗色摘要边框 dark-summary-outline",
+      "摘要横幅条 frontpage-summary-strip",
+      "作者签名条 author-signature",
+      "结尾内容块 ending-content"
+    ]
+  },
+  "red-white": {
+    "theme": "red-white",
+    "primary": "#DC2626",
+    "accents": [
+      "#FEE2E2",
+      "#FEF2F2",
+      "#991B1B"
+    ],
+    "bg_mode": "light",
+    "color_family": "红",
+    "tone": [
+      "高饱和强烈"
+    ],
+    "saturation": 0.72,
+    "lightness": 0.51,
+    "component_count": 17,
+    "component_names": [
+      "全局容器",
+      "开头引言卡片（白底 + 红色阴影光晕）",
+      "前言导读区域（本文看点，三列目录卡片）",
+      "章节分割线（红色渐变）",
+      "章节标题（红底编号标签 + 标题）",
+      "正文段落",
+      "子标题（`###` 小节标题）",
+      "正文高亮样式（5 种变体 + 使用策略）",
+      "引用高亮块（3 种变体）",
+      "提示 / 警示条",
+      "内容标签组（STEP / SKILL / TOOL / CASE）",
+      "列表组件",
+      "数据 / 要点卡片组",
+      "标签胶囊",
+      "图片容器",
+      "END 结尾分割线",
+      "尾部作者签名区"
+    ]
+  },
+  "zen-whitespace": {
+    "theme": "zen-whitespace",
+    "primary": "#4A5D52",
+    "accents": [
+      "#B5C8BC",
+      "#C9D2DE",
+      "#F7F8FA"
+    ],
+    "bg_mode": "light",
+    "color_family": "灰阶/黑白",
+    "tone": [
+      "中性克制"
+    ],
+    "saturation": 0.11,
+    "lightness": 0.33,
+    "component_count": 15,
+    "component_names": [
+      "全局容器",
+      "开头引言卡片（纯白 + 居中细线上下边 + 衬线大字金句）",
+      "前言导读区域（极简目录）",
+      "章节分割线（1px 极细线，超大留白）",
+      "章节标题组件（小号墨绿英文 + 大号衬线中文 + 短细线）",
+      "正文段落",
+      "正文高亮样式（4 种变体 + 使用策略）",
+      "引用块（3 种变体）",
+      "提示块（左竖条 + 小标签 + 大留白）",
+      "图片容器",
+      "加粗结论段落",
+      "数据/要点卡片组",
+      "标签胶囊",
+      "END 结尾分割线",
+      "尾部作者签名区"
+    ]
+  },
+  "amber-orange": {
+    "theme": "amber-orange",
+    "primary": "#EA580C",
+    "accents": [
+      "#FED7AA",
+      "#FFF7ED",
+      "#FDBA74"
+    ],
+    "bg_mode": "light",
+    "color_family": "橙棕",
+    "tone": [
+      "高饱和强烈"
+    ],
+    "saturation": 0.9,
+    "lightness": 0.48,
+    "component_count": 15,
+    "component_names": [
+      "全局容器",
+      "开头引言卡片（白底橘色点睛）",
+      "三列目录卡片（极浅橘底 + 橘色编号标签）",
+      "章节分割线（橘色渐变）",
+      "章节标题组件（橘底编号标签 + 英文标签 + 中文标题 + 3px 橘色底线）",
+      "正文段落",
+      "正文高亮样式（6 种变体 + 使用优先级）",
+      "引用高亮块（3 种变体）",
+      "提示条（橘色渐变全宽条）",
+      "🔟 图片容器 + 说明文字",
+      "1️⃣ 加粗正文段落",
+      "2️⃣ 数据/要点卡片组",
+      "3️⃣ 标签胶囊（3 种变体）",
+      "4️⃣ END 结尾分割线",
+      "5️⃣ 尾部作者签名区"
+    ]
+  },
+  "caramel-brown": {
+    "theme": "caramel-brown",
+    "primary": "#B45309",
+    "accents": [
+      "#FCD34D",
+      "#FEF3C7",
+      "#FFFBEB"
+    ],
+    "bg_mode": "light",
+    "color_family": "橙棕",
+    "tone": [
+      "高饱和强烈"
+    ],
+    "saturation": 0.9,
+    "lightness": 0.37,
+    "component_count": 15,
+    "component_names": [
+      "全局容器",
+      "开头引言卡片（白底焦糖棕左边框）",
+      "三列目录卡片",
+      "章节分割线",
+      "章节标题（棕色编号标签 + 标题 + 3px主色底线）",
+      "正文段落",
+      "正文高亮样式（6 种变体）",
+      "引用高亮块（3 种变体）",
+      "提示条",
+      "🔟 图片容器",
+      "1️⃣ 加粗段落",
+      "2️⃣ 数据卡片组",
+      "3️⃣ 标签胶囊（3 种变体）",
+      "4️⃣ END 分割线",
+      "5️⃣ 尾部签名区"
+    ]
+  },
+  "card-notes": {
+    "theme": "card-notes",
+    "primary": "#6366F1",
+    "accents": [
+      "#C7D2FE",
+      "#EEF2FF",
+      "#4338CA"
+    ],
+    "bg_mode": "light",
+    "color_family": "蓝",
+    "tone": [
+      "高饱和强烈"
+    ],
+    "saturation": 0.84,
+    "lightness": 0.67,
+    "component_count": 17,
+    "component_names": [
+      "全局容器",
+      "开头引言卡片（浅靛底大圆角卡）",
+      "前言导读区域（本文看点，三列目录卡片）",
+      "章节卡片容器（核心特征组件）",
+      "章节标题（药丸编号 + 标题）",
+      "正文段落",
+      "子标题（`###` 小节标题）",
+      "正文高亮样式（6 种变体 + 使用策略）",
+      "引用高亮块（4 种变体）",
+      "提示 / 警示条",
+      "内容标签组（STEP / SKILL / TOOL / CASE）",
+      "列表组件",
+      "数据 / 要点卡片组",
+      "标签胶囊",
+      "图片容器",
+      "END 结尾分割线",
+      "尾部作者签名区"
+    ]
+  },
+  "cream-warmth": {
+    "theme": "cream-warmth",
+    "primary": "#E8A87C",
+    "accents": [
+      "#FFF8F2",
+      "#EDD5B8",
+      "#FCECD9"
+    ],
+    "bg_mode": "light",
+    "color_family": "橙棕",
+    "tone": [
+      "高饱和强烈",
+      "轻盈明亮"
+    ],
+    "saturation": 0.7,
+    "lightness": 0.7,
+    "component_count": 15,
+    "component_names": [
+      "全局容器",
+      "开头引言卡片（奶油大圆角 + 暖橘左竖条 + 暖色引号）",
+      "前言导读区域（暖色三列目录卡片）",
+      "章节分割线（暖橘渐变）",
+      "章节标题组件（暖橘圆角编号 + 标题）",
+      "正文段落",
+      "正文高亮样式（5 种变体 + 使用策略）",
+      "引用高亮块（3 种变体）",
+      "提示/警示条",
+      "图片容器",
+      "加粗正文段落",
+      "数据/要点卡片组",
+      "标签胶囊",
+      "END 结尾分割线",
+      "尾部作者签名区"
+    ]
+  },
+  "data-infographic": {
+    "theme": "data-infographic",
+    "primary": "#0891B2",
+    "accents": [
+      "#06B6D4",
+      "#10B981",
+      "#F97316"
+    ],
+    "bg_mode": "light",
+    "color_family": "青",
+    "tone": [
+      "高饱和强烈"
+    ],
+    "saturation": 0.91,
+    "lightness": 0.36,
+    "component_count": 17,
+    "component_names": [
+      "全局容器",
+      "开头引言卡片（数据看板感 + 顶部迷你 KPI 行）",
+      "前言导读区域（数据看点卡片目录）",
+      "章节分割线（青蓝渐变）",
+      "章节标题组件（带数据徽章 + 青蓝编号）",
+      "正文段落",
+      "正文高亮样式（5 种变体 + 使用策略）",
+      "引用高亮块（3 种变体）",
+      "提示/警示条",
+      "图片容器",
+      "加粗正文段落",
+      "KPI 大数字卡（核心特色组件）",
+      "占比进度条（核心特色组件）",
+      "横向柱状对比（核心特色组件）",
+      "标签胶囊",
+      "END 结尾分割线",
+      "尾部作者签名区"
+    ]
+  },
+  "editorial-feature": {
+    "theme": "editorial-feature",
+    "primary": "#A87C4F",
+    "accents": [
+      "#FBF9F4",
+      "#EFE4D3",
+      "#DDD6C9"
+    ],
+    "bg_mode": "light",
+    "color_family": "橙棕",
+    "tone": [
+      "高饱和强烈"
+    ],
+    "saturation": 0.36,
+    "lightness": 0.48,
+    "component_count": 15,
+    "component_names": [
+      "全局容器",
+      "开头引言卡（米白底 + 大号衬线斜体 + 左赭金竖线）",
+      "前言导读区域（栏目线 + 三列目录卡）",
+      "章节分割线（赭金渐变细线）",
+      "章节标题（栏目线 + 英文栏目名 + 衬线大编号 + 衬线大标题）",
+      "正文段落",
+      "正文高亮样式（5 种变体 + 使用策略）",
+      "引用块（3 种变体）",
+      "提示块",
+      "图片容器（配衬线图注）",
+      "加粗正文段落",
+      "数据 / 要点卡片组",
+      "标签胶囊",
+      "END 结尾分割线",
+      "尾部签名区"
+    ]
+  },
+  "elegant-purple": {
+    "theme": "elegant-purple",
+    "primary": "#7C3AED",
+    "accents": [
+      "#EDE9FE",
+      "#F5F3FF",
+      "#5B21B6"
+    ],
+    "bg_mode": "light",
+    "color_family": "紫",
+    "tone": [
+      "高饱和强烈"
+    ],
+    "saturation": 0.83,
+    "lightness": 0.58,
+    "component_count": 15,
+    "component_names": [
+      "全局容器",
+      "开头引言卡片",
+      "前言导读区域（三列目录卡片）",
+      "章节分割线",
+      "章节标题",
+      "正文段落",
+      "正文高亮样式（6 种变体 + 使用优先级）",
+      "引用高亮块（3 种变体）",
+      "提示条",
+      "🔟 图片容器",
+      "1️⃣ 加粗正文段落",
+      "2️⃣ 数据/要点卡片组",
+      "3️⃣ 标签胶囊（3 种变体）",
+      "4️⃣ END 结尾分割线",
+      "5️⃣ 尾部作者签名区"
+    ]
+  },
+  "emerald-tech": {
+    "theme": "emerald-tech",
+    "primary": "#10B981",
+    "accents": [
+      "#D1FAE5",
+      "#ECFDF5",
+      "#FEF9C3"
+    ],
+    "bg_mode": "light",
+    "color_family": "青",
+    "tone": [
+      "高饱和强烈"
+    ],
+    "saturation": 0.84,
+    "lightness": 0.39,
+    "component_count": 13,
+    "component_names": [
+      "全局容器",
+      "Hero 封面大卡片（本风格核心特色）",
+      "横向目录导航卡片",
+      "章节标题（大号编号 + 竖线 + 标题）",
+      "正文段落",
+      "正文高亮样式（5 种变体）",
+      "Case 子章节标题（标签式）",
+      "暗色引用块（居中金句）",
+      "产品/工具徽章列表",
+      "🔟 绿色居中高亮句",
+      "1️⃣ 图片容器",
+      "2️⃣ 分割线",
+      "3️⃣ 尾部 CTA 互动卡片（本风格特色）"
+    ]
+  },
+  "indigo-business": {
+    "theme": "indigo-business",
+    "primary": "#2563EB",
+    "accents": [
+      "#DBEAFE",
+      "#EFF6FF",
+      "#1E40AF"
+    ],
+    "bg_mode": "light",
+    "color_family": "蓝",
+    "tone": [
+      "高饱和强烈"
+    ],
+    "saturation": 0.83,
+    "lightness": 0.53,
+    "component_count": 15,
+    "component_names": [
+      "全局容器",
+      "开头引言卡片",
+      "前言导读区域（三列目录卡片）",
+      "章节分割线",
+      "章节标题",
+      "正文段落",
+      "正文高亮样式（6 种变体 + 使用优先级）",
+      "引用高亮块（3 种变体）",
+      "提示条",
+      "🔟 图片容器",
+      "1️⃣ 加粗正文段落",
+      "2️⃣ 数据/要点卡片组",
+      "3️⃣ 标签胶囊（3 种变体）",
+      "4️⃣ END 结尾分割线",
+      "5️⃣ 尾部作者签名区"
+    ]
+  },
+  "mist-blue": {
+    "theme": "mist-blue",
+    "primary": "#7C9EB2",
+    "accents": [
+      "#B8CDD9",
+      "#F0F5F8",
+      "#DEE7EC"
+    ],
+    "bg_mode": "light",
+    "color_family": "蓝",
+    "tone": [
+      "低饱和柔和"
+    ],
+    "saturation": 0.26,
+    "lightness": 0.59,
+    "component_count": 15,
+    "component_names": [
+      "全局容器",
+      "开头引言卡片（浅蓝底 + 雾蓝左竖条 + 雾蓝引号）",
+      "前言导读区域（浅蓝底目录卡片）",
+      "章节分割线（雾蓝渐变细线）",
+      "章节标题组件（雾蓝编号 + 标题 + 细线）",
+      "正文段落",
+      "正文高亮样式（5 种变体 + 使用策略）",
+      "引用高亮块（3 种变体）",
+      "提示块（3 种变体）",
+      "图片容器",
+      "加粗正文段落",
+      "数据 / 要点卡片组",
+      "标签胶囊",
+      "END 结尾分割线",
+      "尾部作者签名区"
+    ]
+  },
+  "mono-black": {
+    "theme": "mono-black",
+    "primary": "#111827",
+    "accents": [
+      "#374151",
+      "#F9FAFB",
+      "#E5E7EB"
+    ],
+    "bg_mode": "light",
+    "color_family": "蓝",
+    "tone": [
+      "高饱和强烈",
+      "沉稳厚重"
+    ],
+    "saturation": 0.39,
+    "lightness": 0.11,
+    "component_count": 15,
+    "component_names": [
+      "全局容器",
+      "开头引言卡片（墨黑底 + 暗色阴影）",
+      "前言导读区域（黑底白字目录卡片）",
+      "章节分割线（黑色渐变）",
+      "章节标题组件（黑底编号标签 + 标题）",
+      "正文段落",
+      "正文高亮样式（5 种变体 + 使用策略）",
+      "引用高亮块（3 种变体）",
+      "提示/警示条",
+      "图片容器",
+      "加粗正文段落",
+      "数据/要点卡片组",
+      "标签胶囊",
+      "END 结尾分割线",
+      "尾部作者签名区"
+    ]
+  },
+  "morandi": {
+    "theme": "morandi",
+    "primary": "#D4B5A0",
+    "accents": [
+      "#B5828C",
+      "#FAF4EF",
+      "#EEF3F6"
+    ],
+    "bg_mode": "light",
+    "color_family": "橙棕",
+    "tone": [
+      "高饱和强烈",
+      "轻盈明亮"
+    ],
+    "saturation": 0.38,
+    "lightness": 0.73,
+    "component_count": 15,
+    "component_names": [
+      "全局容器",
+      "开头引言卡片（灰玫浅底 + 左灰玫竖条）",
+      "前言导读区域（三栏莫兰迪目录卡片）",
+      "章节分割线（灰玫渐变细线）",
+      "章节标题组件（莫兰迪圆角编号 + 标题）",
+      "正文段落",
+      "正文高亮样式（5 种变体 + 使用策略）",
+      "引用高亮块（3 种变体）",
+      "提示/警示条",
+      "图片容器",
+      "加粗正文段落",
+      "数据/要点卡片组",
+      "标签胶囊",
+      "END 结尾分割线",
+      "尾部作者签名区"
+    ]
+  },
+  "rose-pink": {
+    "theme": "rose-pink",
+    "primary": "#E11D48",
+    "accents": [
+      "#FFE4E6",
+      "#FFF1F2",
+      "#FDA4AF"
+    ],
+    "bg_mode": "light",
+    "color_family": "红",
+    "tone": [
+      "高饱和强烈"
+    ],
+    "saturation": 0.77,
+    "lightness": 0.5,
+    "component_count": 15,
+    "component_names": [
+      "全局容器",
+      "开头引言卡片（白底玫瑰色点睛）",
+      "三列目录卡片（玫瑰色编号）",
+      "章节分割线（玫瑰色渐变）",
+      "章节标题组件（玫瑰色编号标签 + 标题 + 3px主色底线）",
+      "正文段落",
+      "正文高亮样式（6 种变体 + 使用优先级）",
+      "引用高亮块（3 种变体）",
+      "提示条（玫瑰色渐变）",
+      "🔟 图片容器",
+      "1️⃣ 加粗正文段落",
+      "2️⃣ 数据/要点卡片组",
+      "3️⃣ 标签胶囊（3 种变体）",
+      "4️⃣ END 结尾分割线",
+      "5️⃣ 尾部作者签名区"
+    ]
+  },
+  "sky-blue": {
+    "theme": "sky-blue",
+    "primary": "#0EA5E9",
+    "accents": [
+      "#BFDBFE",
+      "#BAE6FD",
+      "#F0F9FF"
+    ],
+    "bg_mode": "light",
+    "color_family": "青",
+    "tone": [
+      "高饱和强烈"
+    ],
+    "saturation": 0.89,
+    "lightness": 0.48,
+    "component_count": 13,
+    "component_names": [
+      "全局容器（页面包裹层）",
+      "开头引言卡片（一句话总结）",
+      "前言导读区域（目录/核心观点概览）",
+      "章节分割线",
+      "章节标题组件",
+      "正文段落",
+      "正文高亮样式（4 种变体）",
+      "引用高亮块（渐变背景块）",
+      "图片容器",
+      "🔟 图片说明文字",
+      "1️⃣ 加粗正文段落",
+      "2️⃣ END 结尾分割线",
+      "3️⃣ 尾部作者签名区"
+    ]
+  },
+  "slate-minimal": {
+    "theme": "slate-minimal",
+    "primary": "#0F172A",
+    "accents": [
+      "#475569",
+      "#E2E8F0",
+      "#F8FAFC"
+    ],
+    "bg_mode": "light",
+    "color_family": "蓝",
+    "tone": [
+      "高饱和强烈",
+      "沉稳厚重"
+    ],
+    "saturation": 0.47,
+    "lightness": 0.11,
+    "component_count": 15,
+    "component_names": [
+      "全局容器（页面包裹层）",
+      "开头引言卡片（白底 + 石板灰左边框 + 引号 + 标签高亮 + 署名）",
+      "三列目录卡片",
+      "章节分割线",
+      "章节标题（石板灰编号标签 + 标题 + 3px 主色底线）",
+      "正文段落",
+      "正文高亮样式（6 种变体）",
+      "引用高亮块（3 种变体）",
+      "提示条",
+      "🔟 图片容器",
+      "1️⃣ 加粗段落",
+      "2️⃣ 数据卡片组",
+      "3️⃣ 标签胶囊（3 种变体）",
+      "4️⃣ END 分割线",
+      "5️⃣ 尾部签名区"
+    ]
+  },
+  "terminal": {
+    "theme": "terminal",
+    "primary": "#3FB950",
+    "accents": [
+      "#58A6FF",
+      "#F0F6FC",
+      "#FFBD2E"
+    ],
+    "bg_mode": "dark",
+    "color_family": "绿",
+    "tone": [
+      "高饱和强烈"
+    ],
+    "saturation": 0.49,
+    "lightness": 0.49,
+    "component_count": 15,
+    "component_names": [
+      "全局容器",
+      "开头引言卡片（终端窗口风格）",
+      "前言导读区域（暗卡目录）",
+      "章节分割线（霓虹绿渐变）",
+      "章节标题（命令行风格，自动编号）",
+      "正文段落",
+      "正文高亮样式（5 种变体 + 使用策略）",
+      "引用高亮块（3 种变体）",
+      "提示/警示条",
+      "图片容器（深框版）",
+      "加粗正文段落",
+      "数据/要点卡片组",
+      "标签胶囊",
+      "END 结尾分割线",
+      "尾部作者签名区"
+    ]
+  },
+  "terracotta-tech": {
+    "theme": "terracotta-tech",
+    "primary": "#B05A3C",
+    "accents": [
+      "#FAFAF8",
+      "#1C1917",
+      "#C9D2DE"
+    ],
+    "bg_mode": "light",
+    "color_family": "橙棕",
+    "tone": [
+      "高饱和强烈"
+    ],
+    "saturation": 0.49,
+    "lightness": 0.46,
+    "component_count": 13,
+    "component_names": [
+      "全局容器",
+      "Hero 封面大卡片（本风格核心特色）",
+      "横向目录导航卡片",
+      "章节标题（大号编号 + 赤陶竖线 + 标题）",
+      "正文段落",
+      "正文高亮样式（5 种变体）",
+      "Case 子章节标题（标签式）",
+      "引用块（居中金句）",
+      "概念/工具徽章列表",
+      "居中高亮句",
+      "图片容器",
+      "分割线",
+      "尾部 CTA 互动卡片"
+    ]
+  }
+}

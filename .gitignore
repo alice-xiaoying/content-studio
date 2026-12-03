@@ -22,7 +22,14 @@ backend/*.db
 backend/*.db-journal
 backend/*.log
 backend/uploads/
-backend/data/
+backend/data/*
+# 例外：这四份是**应用资源**（主题库/组件库，运行时 agent_assembler 直接读），
+# 不是用户数据。整目录忽略会让克隆仓库的人风格库全空。
+# 其余（agent_workspace/、learned_templates.json 等）继续忽略。
+!backend/data/component_catalog.json
+!backend/data/component_html_lib.json
+!backend/data/theme_meta.json
+!backend/data/theme_profiles.json
 server.log
 *.log
 uploads/

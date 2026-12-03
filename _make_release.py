@@ -68,8 +68,17 @@ PLUGINS_VERSION = "1"  # ComfyUI/custom_nodes 受管插件（清单/内容变化
 FORBIDDEN_PATTERNS = ("uploads/", "__pycache__", ".db", ".pyc", ".log", "_test_", ".venv", "learned_templates")
 
 # backend/ 代码排除规则（目录名命中即跳过；learned_templates* 是用户数据）
-EXCLUDE_DIRS = {"uploads", "__pycache__", ".venv", "venv", "node_modules", ".git", "models"}
-EXCLUDE_FILE_RE = re.compile(r"(\.pyc$|\.log$|^_test_.*\.py$|\.db$|^learned_templates)")
+EXCLUDE_DIRS = {"uploads", "__pycache__", ".venv", "venv", "node_modules", ".git", "models",
+                "screenshots"}          # screenshots/ 是截图脚本的临时落点
+# `^_(?!_)`：**单下划线开头 = 开发期临时脚本**，36 个（_check_keys.py 读本机
+# settings.json、_run_riemann.py / _serve.py 写死 D:\content-studio、_pixel_diff*.py
+# 一次性比对…），它们不在版本库里，也不该随包发给用户。
+# `(?!_)` 是给 __init__.py 留的：双下划线开头必须留，否则 backend 直接 import 崩。
+# `preview.(gif|jpg)`：miniPaint 自带的演示图（3.4MB），index.html 里只引官网绝对地址，
+# 本地这份从没被加载过。
+EXCLUDE_FILE_RE = re.compile(
+    r"(\.pyc$|\.log$|^_test_.*\.py$|^_(?!_).*\.py$|\.db$|^learned_templates"
+    r"|^preview\.(gif|jpg)$)")
 
 # ---- 域 B（ComfyUI）打包规则（P3-2）----
 # comfy-core：内核代码；保留项（models/input/output/user/temp/custom_nodes）绝不进包，
