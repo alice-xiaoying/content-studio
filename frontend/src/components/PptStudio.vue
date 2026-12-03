@@ -1,15 +1,15 @@
 <template>
-  <div class="ps" v-if="visible" @mousedown.stop @contextmenu.prevent>
+  <StudioShell :visible="visible" title="PPT 板" tone="dark" storage-key="ppt"
+              @update:visible="emit('update:visible', $event)" @close="close">
+    <div class="ps" @mousedown.stop @contextmenu.prevent>
     <!-- 顶部工具栏 -->
     <div class="ps-top">
-      <span class="ps-title">📑 PPT 板</span>
       <div class="ps-tools">
         <button class="ps-btn" :class="{ active: boardLocked }" @click="toggleBoardLock" :title="boardLocked ? '已全板锁定：所有图层不可移动/编辑，导出位置固定' : '未锁定：可自由移动/编辑；导出前建议锁定'">
           {{ boardLocked ? '🔒 已锁定（点击解锁）' : '🔓 未锁定（点击全板锁定）' }}
         </button>
         <span class="ps-hint">图层级锁定：图层栏🔒 · 全板锁定：导出前格式固定不乱跑</span>
         <button class="ps-btn ps-btn-primary" @click="applyToArticle">💾 应用到文章</button>
-        <button class="ps-btn ps-btn-close" @click="close">✕ 返回</button>
       </div>
     </div>
 
@@ -201,9 +201,11 @@
       <GalleryPicker :columns="4" @select="onGallerySelect" />
     </div>
   </div>
+  </StudioShell>
 </template>
 
 <script setup>
+import StudioShell from './StudioShell.vue'
 import { ref, reactive, computed, watch, onBeforeUnmount, nextTick } from 'vue'
 import { useEditorStore } from '../stores/editor'
 import { SHAPES, SHAPE_TYPES, shapeSvg, shapeAttrs } from './shapes.js'
@@ -212,11 +214,13 @@ import { pptLayerToHtml } from './animPresets.js'
 import { layoutComponents, componentCategories } from './layoutComponents.js'
 import { BLOCK_BUTTONS } from './blockButtons.js'
 import GalleryPicker from './GalleryPicker.vue'
+import { useMessage } from 'naive-ui'
 import { log } from '../utils/opLog.js'
 
 const props = defineProps({ visible: { type: Boolean, default: false } })
 const emit = defineEmits(['update:visible', 'applied'])
 const store = useEditorStore()
+const message = useMessage()
 
 let uidCounter = 0
 const nextUid = () => 'p' + Date.now().toString(36) + (++uidCounter)
@@ -247,6 +251,44 @@ function startResize(which, e) {
 const resizeHandles = ['nw', 'n', 'ne', 'e', 'se', 's', 'sw', 'w']
 
 const curLayer = computed(() => board.layers.find(l => l.id === selectedLayerId.value) || null)
+
+/**
+ * 属性面板 @change 的收口。
+ * v-model 已经把值写进响应式图层（画布立刻重绘），这里只做数值兜底：
+ * 输入框被清空时 v-model.number 会给出 ''，直接进数据会变成 NaN/0 → 图层尺寸塌成一条线，
+ * 导出时 width:NaNpx 整块不显示。
+ * ⚠️ 模板里 21 处 @change="apply" 以前**根本没定义**（每次改属性都在控制台抛
+ *    TypeError: _ctx.apply is not a function），这条注释留作标记别再删掉函数。
+ */
+/** 上一次合法几何（按图层 id）：输入框被清空时用它回填，而不是塌到最小值 */
+const lastGoodGeom = new Map()
+function apply() {
+  const l = curLayer.value
+  if (!l) return
+  const g = lastGoodGeom.get(l.id) || {}
+  // '' / null / NaN 一律视为"没填"→ 用上次的值（原来 Number('')=0 会被当成合法值，
+  // 清空宽度直接把图层缩成 10px，用户看到的是"元素突然没了"）
+  const num = (v, d) => {
+    if (v === '' || v === null || v === undefined) return d
+    const n = Number(v)
+    return Number.isFinite(n) ? n : d
+  }
+  l.w = Math.max(10, Math.round(num(l.w, g.w || 120)))
+  l.h = Math.max(10, Math.round(num(l.h, g.h || 90)))
+  l.x = Math.round(num(l.x, g.x || 0))
+  l.y = Math.round(num(l.y, g.y || 0))
+  l.rotate = num(l.rotate, 0)
+  l.opacity = Math.min(100, Math.max(0, num(l.opacity, 100)))
+  l.borderWidth = Math.max(0, num(l.borderWidth, 0))
+  l.borderRadius = Math.max(0, num(l.borderRadius, 0))
+  if (l.type === 'text') {
+    l.fontSize = Math.max(8, Math.round(num(l.fontSize, 16)))
+    l.lineHeight = num(l.lineHeight, 1.5) || 1.5
+    l.letterSpacing = num(l.letterSpacing, 0)
+    l.textIndent = Math.max(0, num(l.textIndent, 0))
+  }
+  lastGoodGeom.set(l.id, { w: l.w, h: l.h, x: l.x, y: l.y })
+}
 function compsByCat(key) { return layoutComponents.filter(c => c.category === key && !c.pptHide) }
 function compName(id) {
   const c = layoutComponents.find(x => x.id === id)
@@ -265,8 +307,13 @@ function layerName(l) {
 }
 
 // ===== 打开：从当前选中积木读 anim（Editor.vue 双击 pptboard 后打开） =====
+// 打开时锁定的应用目标：浮窗形态下点到别的积木很常见，
+// 不锁的话"应用到文章"会写到那块积木上
+let lockedPos = null
+
 watch(() => props.visible, (v) => {
   if (!v) return
+  lockedPos = store.activeSectionPos ?? null
   const data = store.getActiveSectionData()
   if (data && data.anim && data.anim.type === 'pptboard') {
     const a = data.anim
@@ -700,6 +747,14 @@ function onLayerDblClick(l, e) {
 
 // ===== 应用/关闭 =====
 function applyToArticle() {
+  if (lockedPos !== null && lockedPos !== undefined) {
+    const live = store.getActiveSectionData()
+    const liveIsBoard = !!(live && live.anim && live.anim.type === 'pptboard')
+    if (!liveIsBoard) {
+      store.activeSectionPos = lockedPos
+      store.activeSectionPath = null
+    }
+  }
   const anim = {
     type: 'pptboard',
     width: board.width,
@@ -712,6 +767,10 @@ function applyToArticle() {
   if (ok) {
     emit('applied')
     emit('update:visible', false)
+  } else {
+    // 绝不静默失败：以前这里什么都不说，用户以为存上了（工作台一样的问题，第 58 批一起修）
+    message.warning('没有找到可写入的积木 —— 请在编辑器里选中这块 PPT 板后再打开工作台')
+    log('PPT_APPLY_NO_TARGET', {})
   }
 }
 function close() {
@@ -721,9 +780,10 @@ onBeforeUnmount(() => { log('PPT_CLOSE', { layers: board.layers.length }) })
 </script>
 
 <style scoped>
+/* 形态由 StudioShell 管（浮窗/停靠/全屏），这里只管内部布局 */
 .ps {
-  position: fixed; inset: 0; z-index: 99990;
-  background: #141414; color: #ddd;
+  position: relative; height: 100%;
+  color: #ddd;
   display: flex; flex-direction: column;
   font-size: 12px;
 }

@@ -14,7 +14,7 @@
         :class="{ selected: selectedId === img.id }"
         @click="selectImage(img)"
       >
-        <img :src="img.filepath" :alt="img.original_name" loading="lazy" />
+        <img :src="imageSrc(img)" :alt="img.original_name" loading="lazy" />
         <div class="gallery-picker__overlay">
           <n-button size="tiny" @click.stop="insertImage(img)">插入</n-button>
         </div>
@@ -48,6 +48,20 @@ const searchText = ref('')
 const selectedId = ref(null)
 
 onMounted(() => { loadImages() })
+
+/**
+ * 第 46 批：GET /api/images 的 filepath 是相对路径 "uploads/xxx.png"，
+ * 直接塞给 <img src> 会按当前 SPA 路由解析成 /editor/uploads/... → 404 → 裂图。
+ * 而 <img> 用百分比高度 + aspect-ratio 父容器，裂图没有固有尺寸就塌成"一对白线"。
+ * 统一补成根相对 URL（与 Gallery.vue getImageUrl / 上传返回的 /uploads/ 一致）。
+ */
+function imageSrc(img) {
+  const raw = String(img?.filepath || img?.thumbnail_path || '').replace(/\\/g, '/')
+  if (img?.filename) return '/uploads/' + String(img.filename).replace(/\\/g, '/')
+  const i = raw.toLowerCase().indexOf('uploads/')
+  const p = i >= 0 ? raw.slice(i) : raw.replace(/^\/+/, '')
+  return p ? '/' + p : ''
+}
 
 async function loadImages() {
   loading.value = true
@@ -93,12 +107,15 @@ function uploadNew() {
   overflow: hidden;
   cursor: pointer;
   aspect-ratio: 1;
+  min-height: 96px;            /* 裂图/懒加载时也不塌成一条线 */
+  background: #f2f2f2;
   border: 2px solid transparent;
   transition: border-color 0.15s;
 }
 .gallery-picker__item img {
   width: 100%;
   height: 100%;
+  min-height: 96px;
   object-fit: cover;
   display: block;
 }

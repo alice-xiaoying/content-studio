@@ -1,23 +1,20 @@
 <template>
-  <div style="max-width: 900px; margin: 0 auto; padding: 24px 16px;">
-    <h2 style="margin: 0 0 20px; color: #333;">⚙️ 设置</h2>
+  <div class="settings-page">
+    <h2 class="settings-title">设置</h2>
 
-    <n-alert type="info" :show-icon="false" style="margin-bottom: 14px; font-size: 13px;">
-      云端 AI 总调度：先在「🤖 云端AI模型」添加多家模型（每家可多个 Key），
-      再到各功能页绑定默认模型——写作/生图/修图等请求会<b>真正按你的绑定路由</b>。
-      未绑定的功能自动用默认 DeepSeek 配置。
+    <n-alert type="info" :show-icon="false" class="settings-hint">
+      AI 模型在这里统管：云端服务填 Key，<b>本地模型（Ollama / LM Studio / llama.cpp / vLLM）可以不填 Key</b>。
+      配完到「功能绑定」指定每个功能用哪个模型——写作 / 分析 / 工作流等请求会真正按绑定路由；
+      未绑定的功能回落到旧默认配置。
     </n-alert>
 
-    <n-tabs type="line" animated>
-      <n-tab-pane name="cloud-ai" tab="🤖 云端AI模型">
-        <GlobalModelManager />
+    <!-- 页签 4 个：不再横向溢出（原先 8 个 tab 在窄窗口下会被裁掉且没有滚动提示） -->
+    <n-tabs v-model:value="tab" type="line" animated>
+      <n-tab-pane name="models" tab="AI 模型">
+        <AiModelPanel />
       </n-tab-pane>
 
-      <n-tab-pane name="writing" tab="✍️ AI写作">
-        <WritingConfigPanel />
-      </n-tab-pane>
-
-      <n-tab-pane name="image-gen" tab="🎨 云端生图">
+      <n-tab-pane name="image" tab="生图后端">
         <n-card title="生图方式" size="small" style="margin-bottom: 14px;">
           <n-space align="center">
             <n-switch v-model:value="sfEnabled" :loading="switching" @update:value="saveSfEnabled" />
@@ -27,26 +24,7 @@
             当前：本地 ComfyUI 可用时会优先本地；本地未启动/无模型时才走云端。
           </n-text>
         </n-card>
-        <ImageGenerationConfigPanel />
-      </n-tab-pane>
 
-      <n-tab-pane name="image-edit" tab="🖌️ AI修图">
-        <ImageEditingConfigPanel />
-      </n-tab-pane>
-
-      <n-tab-pane name="agent" tab="🤝 Agent助手">
-        <AgentAssistantConfigPanel />
-      </n-tab-pane>
-
-      <n-tab-pane name="analysis" tab="🔍 AI分析">
-        <AnalysisConfigPanel />
-      </n-tab-pane>
-
-      <n-tab-pane name="workflow" tab="⚡ AI工作流">
-        <WorkflowConfigPanel />
-      </n-tab-pane>
-
-      <n-tab-pane name="comfyui" tab="🖥️ 本地ComfyUI">
         <n-card title="ComfyUI 本地模型" size="small" style="margin-bottom: 14px;">
           <n-space vertical>
             <n-alert v-if="comfyDir" type="success" :show-icon="false" style="font-size: 12px;">
@@ -70,7 +48,16 @@
         </n-card>
         <ModelPathsPanel />
       </n-tab-pane>
-      <n-tab-pane name="update" tab="📦 更新">
+
+      <n-tab-pane name="feel" tab="拖拽手感">
+        <FeelPanel />
+      </n-tab-pane>
+
+      <n-tab-pane name="agent" tab="工作室助手">
+        <AgentPanel />
+      </n-tab-pane>
+
+      <n-tab-pane name="update" tab="更新与备份">
         <n-card title="版本与更新" size="small" style="margin-bottom: 14px;">
           <div style="display:flex; align-items:center; gap:12px; flex-wrap:wrap;">
             <div>
@@ -241,11 +228,12 @@
 
     </n-tabs>
 
-    <n-card title="ℹ️ 关于" size="small" style="margin-top: 16px;">
+    <n-card title="关于" size="small" style="margin-top: 16px;">
       <div style="color:#666; line-height:1.8;">
         <div>Content Studio 公众号内容生产系统</div>
         <div>AI 模型与 Key 配置存于 <code>data/settings.json</code>（混淆存储，仅本机可见；界面偏好与组件库等在 <code>data/user_settings.json</code>，可一键备份）</div>
         <div>图片编辑/放大/重绘/去水印 = 本地 ComfyUI；写作与云端生图 = 你配置的模型</div>
+        <div>本地语言模型（Ollama / LM Studio / llama.cpp / vLLM）可直接填本机地址接入，无需 Key</div>
       </div>
     </n-card>
   </div>
@@ -253,21 +241,21 @@
 
 <script setup>
 import { ref, onMounted } from 'vue'
+import { useRoute } from 'vue-router'
 import { useMessage } from 'naive-ui'
-import {
-  NCard, NSpace, NAlert, NTabs, NTabPane, NSwitch, NSelect,
-  NButton, NText, NTag, NCheckbox
-} from 'naive-ui'
-import GlobalModelManager from '../components/settings/GlobalModelManager.vue'
-import WritingConfigPanel from '../components/settings/WritingConfigPanel.vue'
-import ImageGenerationConfigPanel from '../components/settings/ImageGenerationConfigPanel.vue'
-import ImageEditingConfigPanel from '../components/settings/ImageEditingConfigPanel.vue'
-import AgentAssistantConfigPanel from '../components/settings/AgentAssistantConfigPanel.vue'
-import AnalysisConfigPanel from '../components/settings/AnalysisConfigPanel.vue'
-import WorkflowConfigPanel from '../components/settings/WorkflowConfigPanel.vue'
+// naive-ui 已在 main.js 里 app.use(naive) 全局注册（所有视图都不逐个 import 组件），
+// 这里原来还把 12 个组件 import 了一遍却一个都没用到 —— 删掉，别再有人以为要手动注册。
+import AiModelPanel from '../components/settings/AiModelPanel.vue'
 import ModelPathsPanel from '../components/settings/ModelPathsPanel.vue'
+import FeelPanel from '../components/settings/FeelPanel.vue'
+import AgentPanel from '../components/settings/AgentPanel.vue'
 
 const message = useMessage()
+const route = useRoute()
+// 深链支持：/settings?tab=models|image|feel|update
+// 「去设置」按钮（AiBindingHint）靠这个直接落到 AI 模型页签，不再要用户自己找。
+const TABS = ['models', 'image', 'feel', 'agent', 'update']
+const tab = ref(TABS.includes(String(route.query.tab)) ? String(route.query.tab) : 'models')
 
 // 云端生图开关（settings.json siliconflow_enabled，后端真正消费）
 const sfEnabled = ref(true)
@@ -291,13 +279,16 @@ const updateError = ref('')
 async function checkUpdate() {
   checking.value = true
   updateError.value = ''
+  // 两个请求**分开容忍**：以前 Promise.all 一起 await，`/api/version` 抖一下就把
+  // 「检查更新」整个判失败 —— 用户看到"检查更新失败：网络错误"，其实更新清单早拿到了。
   try {
-    const [vr, ur] = await Promise.all([
-      fetch('/api/version'),
-      fetch('/api/check_update')
-    ])
+    const vr = await fetch('/api/version')
     const vd = await vr.json()
     currentVersion.value = vd.version || ''
+  } catch (e) { /* 版本号拿不到不影响下面的更新判定 */ }
+  try {
+    const ur = await fetch('/api/check_update')
+    if (!ur.ok) throw new Error(`HTTP ${ur.status}`)
     const ud = await ur.json()
     updateInfo.value = {
       source: 'none', current: '', latest: '', has_update: false, notes: [], channel: '', ...ud
@@ -323,6 +314,7 @@ async function checkComfyUpdate() {
   checkingComfy.value = true
   try {
     const r = await fetch('/api/check_comfy_update')
+    if (!r.ok) throw new Error(`HTTP ${r.status}`)
     const cd = await r.json()
     comfyUpdateInfo.value = {
       source: 'none', current: '', latest: '', has_update: false, notes: [], channel: '',
@@ -330,7 +322,10 @@ async function checkComfyUpdate() {
     }
     comfyChecked.value = true
   } catch (e) {
-    comfyUpdateInfo.value = { ...comfyUpdateInfo.value, source: 'none' }
+    // 以前这里把 source 改写成 'none' 且不提示 → 界面显示"未配置 ComfyUI 更新源"，
+    // 把"请求失败"伪装成"没配置发布源"，用户会去翻配置文件，方向完全错。
+    // 现在：**不动已有状态**（保留上次检查结果），只补一条明确的错误提示。
+    message.error('检查 ComfyUI 更新失败：' + (e && e.message ? e.message : '网络错误'))
   } finally {
     checkingComfy.value = false
   }
@@ -678,3 +673,10 @@ onMounted(async () => {
   await loadBackupList()
 })
 </script>
+
+<style scoped>
+/* 模型面板是两栏工作区，900px 会把它压窄并在右侧留大片空白 → 放宽到 1180px */
+.settings-page { max-width: 1180px; margin: 0 auto; padding: 20px 20px 48px; }
+.settings-title { margin: 0 0 14px; color: #1f2023; font-size: 19px; }
+.settings-hint { margin-bottom: 6px; font-size: 12.5px; line-height: 1.75; }
+</style>

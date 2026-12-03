@@ -1,17 +1,31 @@
 <template>
-  <div class="ss" v-if="visible" @mousedown.stop @contextmenu.prevent>
+  <StudioShell :visible="visible" title="积木动画工作台" tone="dark" storage-key="scratch"
+              @update:visible="emit('update:visible', $event)" @close="close">
+    <div class="ss" @mousedown.stop @contextmenu.prevent>
+    <!-- 无画板提示：只在文章里一块画板都没有时出现 -->
+    <div v-if="needsBoard" class="ss-notice">
+      <span>文章里还没有动画画板 —— 工作台需要一个画板当容器才能保存动画。</span>
+      <button class="ss-btn ss-btn-primary" @click="emit('create-board')">在文章里插入画板</button>
+    </div>
     <!-- 顶部工具栏 -->
     <div class="ss-top">
-      <span class="ss-title">🧱 积木动画工作台</span>
       <div class="ss-tools">
-        <button class="ss-btn" :class="{ active: anchorTool }" @click="anchorTool = !anchorTool" title="锚点工具：激活后才能在画布上拖动锚点（旋转/缩放支点）">⚓ 锚点</button>
-        <button class="ss-btn" :class="{ active: booleanMode }" @click="startBooleanPick" title="布尔运算：点击后进入选择模式（直接点图层加入，第一个=主物体）">🔀 布尔</button>
+        <!-- P3-1：窄窗口（<1100）低频按钮收进「⋯」，别把工具条挤成两行 -->
+        <button v-if="!narrowBar" class="ss-btn" :class="{ active: anchorTool }" @click="anchorTool = !anchorTool" title="锚点工具：激活后才能在画布上拖动锚点（旋转/缩放支点）">⚓ 锚点</button>
+        <button v-if="!narrowBar" class="ss-btn" :class="{ active: booleanMode }" @click="startBooleanPick" title="布尔运算：点击后进入选择模式（直接点图层加入，第一个=主物体）">🔀 布尔</button>
         <span v-if="booleanMode" class="ss-tools-tip">点选图层…({{ multiSel.length }})</span>
         <span v-else-if="multiSel.length >= 2" class="ss-tools-tip">{{ multiSel.length }} 个已选，点🔀弹窗</span>
         <button class="ss-btn" @click="previewNow">▶ 预览</button>
         <button class="ss-btn ss-btn-primary" @click="applyToArticle">💾 应用到文章</button>
-        <button class="ss-btn" @click="exportCode">📋 导出代码</button>
-        <button class="ss-btn ss-btn-close" @click="close">✕ 返回</button>
+        <div v-if="narrowBar" class="ss-more-wrap">
+          <button class="ss-btn" @click="barMore = !barMore" title="更多工具">⋯</button>
+          <div v-if="barMore" class="ss-more-drop">
+            <button @click="anchorTool = !anchorTool; barMore = false">⚓ 锚点{{ anchorTool ? '（已开）' : '' }}</button>
+            <button @click="startBooleanPick(); barMore = false">🔀 布尔运算</button>
+            <button @click="exportCode(); barMore = false">📋 导出代码</button>
+          </div>
+        </div>
+        <button v-if="!narrowBar" class="ss-btn" @click="exportCode">📋 导出代码</button>
       </div>
     </div>
     <!-- 画板设置条 -->
@@ -40,8 +54,9 @@
     </div>
 
     <div class="ss-body">
-      <!-- 最左：图层栏（新建图形 + 图层列表，宽度可拖拽调整） -->
-      <div class="ss-layers" :style="{ width: layersWidth + 'px' }">
+      <!-- 最左：图层栏（新建图形 + 图层列表，宽度可拖拽调整 / P3-1 可收起） -->
+      <div v-if="!paneCollapsed.layers" class="ss-layers" :style="{ width: layersWidth + 'px' }">
+        <button class="ss-fold ss-fold-r" @click="togglePane('layers')" title="收起图层栏（把宽度让给画布）">‹</button>
         <span class="ss-label">图层（角色）:</span>
         <div class="ss-layers-actions">
           <div class="ss-shape-wrap">
@@ -68,12 +83,15 @@
         </div>
         <span v-if="!board.layers.length" class="ss-li-empty">还没有角色，点上方按钮添加</span>
       </div>
-      <div class="ss-resizer-v" @mousedown="startResizeLayers" title="拖拽调整图层栏宽度"></div>
-      <!-- 左：积木库（宽度可拖拽调整） -->
-      <div class="ss-lib" :style="{ width: libWidth + 'px' }">
+      <div v-else class="ss-rail" @click="togglePane('layers')" title="展开图层栏"><b>›</b><span>图层</span></div>
+      <div v-if="!paneCollapsed.layers" class="ss-resizer-v" @mousedown="startResizeLayers" title="拖拽调整图层栏宽度"></div>
+      <!-- 左：积木库（宽度可拖拽调整 / P3-1 可收起） -->
+      <div v-if="!paneCollapsed.lib" class="ss-lib" :style="{ width: libWidth + 'px' }">
+        <button class="ss-fold ss-fold-r" @click="togglePane('lib')" title="收起积木库">‹</button>
         <BlockLibrary @add="addBlockToScript" @applyPreset="applyPreset" />
       </div>
-      <div class="ss-resizer-v" @mousedown="startResizeV" title="拖拽调整积木库宽度"></div>
+      <div v-else class="ss-rail" @click="togglePane('lib')" title="展开积木库"><b>›</b><span>积木</span></div>
+      <div v-if="!paneCollapsed.lib" class="ss-resizer-v" @mousedown="startResizeV" title="拖拽调整积木库宽度"></div>
       <!-- 中：画布 + 图层 -->
       <div class="ss-mid">
         <div class="ss-canvas-wrap">
@@ -142,112 +160,149 @@
         <input ref="svgInput" type="file" accept=".svg" style="display:none" @change="onSvgFile" />
       </div>
 
-      <!-- 右：元素属性栏（宽度可拖拽调整） -->
-      <div class="ss-resizer-v" @mousedown="startResizeProps" title="拖拽调整属性栏宽度"></div>
-      <div class="ss-props" :style="{ width: propsWidth + 'px' }">
+      <!-- 右：元素属性栏（宽度可拖拽调整 / P3-1 可收起） -->
+      <div v-if="!paneCollapsed.props" class="ss-resizer-v" @mousedown="startResizeProps" title="拖拽调整属性栏宽度"></div>
+      <div v-if="!paneCollapsed.props" class="ss-props" :style="{ width: propsWidth + 'px' }">
+        <button class="ss-fold ss-fold-r" @click="togglePane('props')" title="收起属性栏">»</button>
         <div class="ss-props-title">🎨 元素属性</div>
         <template v-if="curLayer">
-          <div class="ss-props-grid">
-            <label class="ss-f"><span>X</span><input type="number" v-model.number="curLayer.x" @change="apply" /></label>
-            <label class="ss-f"><span>Y</span><input type="number" v-model.number="curLayer.y" @change="apply" /></label>
-            <label class="ss-f"><span>宽</span><input type="number" min="10" v-model.number="curLayer.w" @change="apply" /></label>
-            <label class="ss-f"><span>高</span><input type="number" min="10" v-model.number="curLayer.h" @change="apply" /></label>
-          </div>
-          <button class="ss-lock-btn" @click="curLayer.lockRatio = !curLayer.lockRatio" :class="{ on: curLayer.lockRatio }" :title="curLayer.lockRatio ? '已锁定比例：缩放始终等比' : '自由缩放：边拉一边、角随意；可锁定等比'" @click.stop>
-            {{ curLayer.lockRatio ? '🔒 已锁定比例' : '🔓 自由缩放（锁=等比）' }}
-          </button>
-          <label class="ss-f"><span>旋转</span><input type="number" v-model.number="curLayer.rotate" @change="apply" /><span class="ss-unit">°</span></label>
-          <label class="ss-f"><span>锚点X</span><input type="number" v-model.number="curLayer.originX" @change="apply" placeholder="留空=中心" /><span class="ss-unit">px</span></label>
-          <label class="ss-f"><span>锚点Y</span><input type="number" v-model.number="curLayer.originY" @change="apply" placeholder="留空=中心" /><span class="ss-unit">px</span></label>
-          <div class="ss-props-tip">锚点 = 旋转/缩放的支点（如钟摆转轴）；留空 = 元素中心</div>
-          <label class="ss-f"><span>透明</span><input type="number" min="0" max="100" v-model.number="curLayer.opacity" @change="normalizeOpacity" /><span class="ss-unit">%</span></label>
-          <template v-if="curLayer.type === 'text'">
-            <label class="ss-f"><span>字体</span>
-              <select v-model="curLayer.fontFamily" @change="apply">
-                <option v-for="f in FONTS" :key="f.value" :value="f.value">{{ f.name }}</option>
-              </select>
-            </label>
-            <label class="ss-f"><span>对齐</span>
-              <select v-model="curLayer.align" @change="apply">
-                <option value="left">左对齐</option>
-                <option value="center">居中</option>
-                <option value="right">右对齐</option>
-              </select>
-            </label>
-            <label class="ss-f"><span>文字</span><input type="text" v-model="curLayer.text" @change="apply" /></label>
-            <label class="ss-f"><span>字号</span><input type="number" min="8" v-model.number="curLayer.fontSize" @change="apply" /></label>
-            <label class="ss-f"><span>颜色</span><input type="color" v-model="curLayer.color" @change="apply" /></label>
-            <label class="ss-f"><span>粗细</span><input type="number" min="0" max="20" v-model.number="curLayer.strokeWidth" @change="apply" /><span class="ss-unit">px(0=正常)</span></label>
-            <label class="ss-chk"><input type="checkbox" v-model="curLayer.bold" @change="onBoldChange" /> 加粗</label>
-            <label class="ss-chk"><input type="checkbox" v-model="curLayer.italic" @change="apply" /> 斜体</label>
-            <label class="ss-chk"><input type="checkbox" v-model="curLayer.underline" @change="apply" /> 下划线</label>
-            <button class="ss-lock-btn" @click="textToShapeNow">✒️ 转为形状（可参与布尔运算）</button>
-          </template>
-          <template v-else-if="curLayer.type !== 'text' && curLayer.type !== 'image' && curLayer.type !== 'svg'">
-            <!-- 线条类：线色 + 线宽 + 线型 -->
-            <template v-if="curLayer.type === 'line' || curLayer.type === 'arrow'">
-              <label class="ss-f"><span>线色</span><input type="color" v-model="curLayer.color" @change="apply" /></label>
-              <label class="ss-f"><span>线宽</span><input type="number" min="1" v-model.number="curLayer.strokeWidth" @change="apply" /><span class="ss-unit">px</span></label>
-              <label class="ss-f"><span>线型</span>
-                <select v-model="curLayer.strokeDash" @change="apply">
-                  <option value="">实线</option>
-                  <option value="6,4">虚线</option>
-                  <option value="2,4">点线</option>
-                  <option value="10,5">粗虚线</option>
-                </select>
-              </label>
-            </template>
-            <!-- 填充类：填充（可无）+ 边框（可无）+ 线型 + 圆角 -->
-            <template v-else>
-              <div class="ss-f">
-                <span>填充</span>
-                <input type="color" v-model="curLayer.color" @change="apply" />
-                <label class="ss-chk-inline" title="无填充：只显示边框"><input type="checkbox" v-model="curLayer.noFill" @change="apply" /> 无</label>
+          <!-- ══ 分组可折叠（体验规划 §3.11-K 第 2 条，2026-11-02 补做）══
+               属性栏一共 20+ 个字段，全展开要滚很久（用户"什么都展不开"的抱怨就来自这里）。
+               按「位置 / 外观 / 文字 / 效果」四组收起来，默认只展开前两组 ——
+               跟 PS/AE 的属性面板同一套心智：常用的开着，少用的点一下再开。
+               折叠状态记进 cs_scratch_pg，下次打开还是你上次的样子。 -->
+          <div class="ss-pg">
+            <button class="ss-pg-h" @click="togglePg('pos')">
+              <span class="ss-pg-caret" :class="{ open: pgOpen.pos }">▸</span>位置 / 尺寸
+            </button>
+            <div v-show="pgOpen.pos" class="ss-pg-body">
+              <div class="ss-props-grid">
+                <label class="ss-f"><span>X</span><input type="number" v-model.number="curLayer.x" @change="apply" /></label>
+                <label class="ss-f"><span>Y</span><input type="number" v-model.number="curLayer.y" @change="apply" /></label>
+                <label class="ss-f"><span>宽</span><input type="number" min="10" v-model.number="curLayer.w" @change="apply" /></label>
+                <label class="ss-f"><span>高</span><input type="number" min="10" v-model.number="curLayer.h" @change="apply" /></label>
               </div>
-              <label class="ss-f"><span>边框宽</span><input type="number" min="0" v-model.number="curLayer.strokeWidth" @change="apply" /><span class="ss-unit">px(0=无)</span></label>
-              <label class="ss-f"><span>边框色</span><input type="color" v-model="curLayer.strokeColor" @change="apply" /></label>
-              <label class="ss-f"><span>线型</span>
-                <select v-model="curLayer.strokeDash" @change="apply">
-                  <option value="">实线</option>
-                  <option value="6,4">虚线</option>
-                  <option value="2,4">点线</option>
-                  <option value="10,5">粗虚线</option>
-                </select>
-              </label>
-              <label v-if="curLayer.type === 'rect'" class="ss-f"><span>圆角</span><input type="number" min="0" v-model.number="curLayer.radius" @change="apply" /><span class="ss-unit">px</span></label>
-            </template>
-          </template>
-          <!-- 自定义触发区域：绘制/重绘/清除（有触发帽子即显示，点击自动设为自定义） -->
-          <template v-if="curLayer && anyTriggerHat(curLayer)">
-            <div class="ss-props-tip" style="margin-top:4px;">
-              🎯 触发区域：{{ triggerArea(curLayer) ? '已绘制 (' + Math.round(triggerArea(curLayer).x) + ',' + Math.round(triggerArea(curLayer).y) + ') ' + Math.round(triggerArea(curLayer).w) + '×' + Math.round(triggerArea(curLayer).h) : '未绘制（点下方按钮自动设为「自定义矩形」并在画布上拖拽）' }}
+              <button class="ss-lock-btn" @click="curLayer.lockRatio = !curLayer.lockRatio" :class="{ on: curLayer.lockRatio }" :title="curLayer.lockRatio ? '已锁定比例：缩放始终等比' : '自由缩放：边拉一边、角随意；可锁定等比'" @click.stop>
+                {{ curLayer.lockRatio ? '🔒 已锁定比例' : '🔓 自由缩放（锁=等比）' }}
+              </button>
+              <label class="ss-f"><span>旋转</span><input type="number" v-model.number="curLayer.rotate" @change="apply" /><span class="ss-unit">°</span></label>
+              <label class="ss-f"><span>锚点X</span><input type="number" v-model.number="curLayer.originX" @change="apply" placeholder="留空=中心" /><span class="ss-unit">px</span></label>
+              <label class="ss-f"><span>锚点Y</span><input type="number" v-model.number="curLayer.originY" @change="apply" placeholder="留空=中心" /><span class="ss-unit">px</span></label>
+              <div class="ss-props-tip">锚点 = 旋转/缩放的支点（如钟摆转轴）；留空 = 元素中心</div>
             </div>
-            <div style="display:flex;gap:4px;margin-bottom:5px;">
-              <button v-if="triggerDrawing" class="ss-lock-btn" style="flex:1;border-color:#4caf50;color:#8fd98f;" @click="triggerDrawing = false">✅ 完成（退出调整）</button>
-              <template v-else>
-                <button class="ss-lock-btn" style="flex:1;" @click="startTriggerDraw">{{ triggerArea(curLayer) ? '🎯 重绘/调整触发区' : '🎯 绘制触发区' }}</button>
-                <button v-if="triggerArea(curLayer)" class="ss-lock-btn" style="flex:0 0 56px;" @click="clearTriggerArea">清除</button>
+          </div>
+
+          <div class="ss-pg">
+            <button class="ss-pg-h" @click="togglePg('face')">
+              <span class="ss-pg-caret" :class="{ open: pgOpen.face }">▸</span>外观
+            </button>
+            <div v-show="pgOpen.face" class="ss-pg-body">
+              <label class="ss-f"><span>透明</span><input type="number" min="0" max="100" v-model.number="curLayer.opacity" @change="normalizeOpacity" /><span class="ss-unit">%</span></label>
+              <template v-if="curLayer.type !== 'text' && curLayer.type !== 'image' && curLayer.type !== 'svg'">
+                <!-- 线条类：线色 + 线宽 + 线型 -->
+                <template v-if="curLayer.type === 'line' || curLayer.type === 'arrow'">
+                  <label class="ss-f"><span>线色</span><input type="color" v-model="curLayer.color" @change="apply" /></label>
+                  <label class="ss-f"><span>线宽</span><input type="number" min="1" v-model.number="curLayer.strokeWidth" @change="apply" /><span class="ss-unit">px</span></label>
+                  <label class="ss-f"><span>线型</span>
+                    <select v-model="curLayer.strokeDash" @change="apply">
+                      <option value="">实线</option>
+                      <option value="6,4">虚线</option>
+                      <option value="2,4">点线</option>
+                      <option value="10,5">粗虚线</option>
+                    </select>
+                  </label>
+                </template>
+                <!-- 填充类：填充（可无）+ 边框（可无）+ 线型 + 圆角 -->
+                <template v-else>
+                  <div class="ss-f">
+                    <span>填充</span>
+                    <input type="color" v-model="curLayer.color" @change="apply" />
+                    <label class="ss-chk-inline" title="无填充：只显示边框"><input type="checkbox" v-model="curLayer.noFill" @change="apply" /> 无</label>
+                  </div>
+                  <label class="ss-f"><span>边框宽</span><input type="number" min="0" v-model.number="curLayer.strokeWidth" @change="apply" /><span class="ss-unit">px(0=无)</span></label>
+                  <label class="ss-f"><span>边框色</span><input type="color" v-model="curLayer.strokeColor" @change="apply" /></label>
+                  <label class="ss-f"><span>线型</span>
+                    <select v-model="curLayer.strokeDash" @change="apply">
+                      <option value="">实线</option>
+                      <option value="6,4">虚线</option>
+                      <option value="2,4">点线</option>
+                      <option value="10,5">粗虚线</option>
+                    </select>
+                  </label>
+                  <label v-if="curLayer.type === 'rect'" class="ss-f"><span>圆角</span><input type="number" min="0" v-model.number="curLayer.radius" @change="apply" /><span class="ss-unit">px</span></label>
+                </template>
               </template>
             </div>
-          </template>
-          <!-- 蒙版：正向=形状内显示；反向=形状外显示（洞内=遮罩色） -->
-          <label class="ss-f"><span>蒙版</span>
-            <select v-model="maskType" @change="apply">
-              <option value="none">无</option>
-              <option value="circle">圆形</option>
-              <option value="rect">圆角矩形</option>
-            </select>
-          </label>
-          <template v-if="curLayer.mask && curLayer.mask.type !== 'none'">
-            <label class="ss-chk"><input type="checkbox" v-model="curLayer.mask.reverse" @change="apply" /> 反向（只显示形状外）</label>
-            <label v-if="curLayer.mask.type === 'rect'" class="ss-f"><span>圆角</span><input type="number" min="0" v-model.number="curLayer.mask.radius" @change="apply" /><span class="ss-unit">px</span></label>
-            <label class="ss-f"><span>遮罩色</span><input type="color" v-model="curLayer.mask.color" @change="apply" /></label>
-            <div class="ss-props-tip">反向 = 内容只显示在形状外；洞内填遮罩色（默认画板背景色，透明背景请手动选色）</div>
-          </template>
+          </div>
+
+          <div v-if="curLayer.type === 'text'" class="ss-pg">
+            <button class="ss-pg-h" @click="togglePg('text')">
+              <span class="ss-pg-caret" :class="{ open: pgOpen.text }">▸</span>文字
+            </button>
+            <div v-show="pgOpen.text" class="ss-pg-body">
+              <label class="ss-f"><span>字体</span>
+                <select v-model="curLayer.fontFamily" @change="apply">
+                  <option v-for="f in FONTS" :key="f.value" :value="f.value">{{ f.name }}</option>
+                </select>
+              </label>
+              <label class="ss-f"><span>对齐</span>
+                <select v-model="curLayer.align" @change="apply">
+                  <option value="left">左对齐</option>
+                  <option value="center">居中</option>
+                  <option value="right">右对齐</option>
+                </select>
+              </label>
+              <label class="ss-f"><span>文字</span><input type="text" v-model="curLayer.text" @change="apply" /></label>
+              <label class="ss-f"><span>字号</span><input type="number" min="8" v-model.number="curLayer.fontSize" @change="apply" /></label>
+              <label class="ss-f"><span>颜色</span><input type="color" v-model="curLayer.color" @change="apply" /></label>
+              <label class="ss-f"><span>粗细</span><input type="number" min="0" max="20" v-model.number="curLayer.strokeWidth" @change="apply" /><span class="ss-unit">px(0=正常)</span></label>
+              <label class="ss-chk"><input type="checkbox" v-model="curLayer.bold" @change="onBoldChange" /> 加粗</label>
+              <label class="ss-chk"><input type="checkbox" v-model="curLayer.italic" @change="apply" /> 斜体</label>
+              <label class="ss-chk"><input type="checkbox" v-model="curLayer.underline" @change="apply" /> 下划线</label>
+              <button class="ss-lock-btn" @click="textToShapeNow">✒️ 转为形状（可参与布尔运算）</button>
+            </div>
+          </div>
+
+          <div class="ss-pg">
+            <button class="ss-pg-h" @click="togglePg('fx')">
+              <span class="ss-pg-caret" :class="{ open: pgOpen.fx }">▸</span>触发区 / 蒙版
+              <span v-if="hasFxBadge" class="ss-pg-badge">已设置</span>
+            </button>
+            <div v-show="pgOpen.fx" class="ss-pg-body">
+              <!-- 自定义触发区域：绘制/重绘/清除（有触发帽子即显示，点击自动设为自定义） -->
+              <template v-if="anyTriggerHat(curLayer)">
+                <div class="ss-props-tip" style="margin-top:4px;">
+                  🎯 触发区域：{{ triggerArea(curLayer) ? '已绘制 (' + Math.round(triggerArea(curLayer).x) + ',' + Math.round(triggerArea(curLayer).y) + ') ' + Math.round(triggerArea(curLayer).w) + '×' + Math.round(triggerArea(curLayer).h) : '未绘制（点下方按钮自动设为「自定义矩形」并在画布上拖拽）' }}
+                </div>
+                <div style="display:flex;gap:4px;margin-bottom:5px;">
+                  <button v-if="triggerDrawing" class="ss-lock-btn" style="flex:1;border-color:#4caf50;color:#8fd98f;" @click="triggerDrawing = false">✅ 完成（退出调整）</button>
+                  <template v-else>
+                    <button class="ss-lock-btn" style="flex:1;" @click="startTriggerDraw">{{ triggerArea(curLayer) ? '🎯 重绘/调整触发区' : '🎯 绘制触发区' }}</button>
+                    <button v-if="triggerArea(curLayer)" class="ss-lock-btn" style="flex:0 0 56px;" @click="clearTriggerArea">清除</button>
+                  </template>
+                </div>
+              </template>
+              <!-- 蒙版：正向=形状内显示；反向=形状外显示（洞内=遮罩色） -->
+              <label class="ss-f"><span>蒙版</span>
+                <select v-model="maskType" @change="apply">
+                  <option value="none">无</option>
+                  <option value="circle">圆形</option>
+                  <option value="rect">圆角矩形</option>
+                </select>
+              </label>
+              <template v-if="curLayer.mask && curLayer.mask.type !== 'none'">
+                <label class="ss-chk"><input type="checkbox" v-model="curLayer.mask.reverse" @change="apply" /> 反向（只显示形状外）</label>
+                <label v-if="curLayer.mask.type === 'rect'" class="ss-f"><span>圆角</span><input type="number" min="0" v-model.number="curLayer.mask.radius" @change="apply" /><span class="ss-unit">px</span></label>
+                <label class="ss-f"><span>遮罩色</span><input type="color" v-model="curLayer.mask.color" @change="apply" /></label>
+                <div class="ss-props-tip">反向 = 内容只显示在形状外；洞内填遮罩色（默认画板背景色，透明背景请手动选色）</div>
+              </template>
+            </div>
+          </div>
         </template>
         <div v-else class="ss-props-empty">👆 点击舞台上的元素<br />在这里调整位置/尺寸/颜色等</div>
         <div class="ss-props-tip">画布背景色仅工作台显示；应用到文章后背景透明，只显示元素。</div>
       </div>
+      <div v-else class="ss-rail ss-rail-r" @click="togglePane('props')" title="展开属性栏"><b>‹</b><span>属性</span></div>
     </div>
 
     <!-- 布尔运算类型选择弹窗（自定义 mask：n-modal 的 z-index 会被工作台面板盖住，改用面板内弹窗） -->
@@ -288,11 +343,12 @@
     </div>
 
     <!-- 水平分割条（拖拽调整拼装区高度） -->
-    <div class="ss-resizer-h" @mousedown="startResizeH" title="拖拽调整拼装区高度"></div>
+    <div v-if="!paneCollapsed.scripts" class="ss-resizer-h" @mousedown="startResizeH" title="拖拽调整拼装区高度"></div>
 
-    <!-- 底：拼装区（高度可拖拽调整） -->
-    <div class="ss-scripts" :style="{ height: scriptsHeight + 'px' }">
+    <!-- 底：拼装区（高度可拖拽调整 / P3-1 可收起） -->
+    <div v-if="!paneCollapsed.scripts" class="ss-scripts" :style="{ height: scriptsHeight + 'px' }">
       <div class="ss-stabs">
+        <button class="ss-fold ss-fold-down" @click="togglePane('scripts')" title="收起拼装区（把高度让给画布）">▾ 收起</button>
         <button
           v-for="l in board.layers"
           :key="l.id"
@@ -306,10 +362,13 @@
         <ScriptArea v-if="curScript" :script="curScript" @apply="apply" />
       </div>
     </div>
+    <div v-else class="ss-rail-h" @click="togglePane('scripts')" title="展开拼装区">▴ 拼装区</div>
   </div>
+  </StudioShell>
 </template>
 
 <script setup>
+import StudioShell from './StudioShell.vue'
 import { ref, reactive, computed, watch, nextTick, onBeforeUnmount, onErrorCaptured } from 'vue'
 import axios from 'axios'
 import { useEditorStore } from '../stores/editor'
@@ -318,7 +377,7 @@ import { scratchToSvg } from './animPresets.js'
 import { makePresetBlocks } from './presetBlocks.js'
 import { SHAPES, SHAPE_TYPES, shapeSvg, shapeAttrs } from './shapes.js'
 import { FONTS } from './fonts.js'
-import { collectSectionTree } from './tiptap/sectionTree.js'
+import { collectSectionTree, getByPath } from './tiptap/sectionTree.js'
 import { BOOLEAN_OPS, combineShapes, textToShape } from './booleanOps.js'
 import BlockLibrary from './scratch/BlockLibrary.vue'
 import ScriptArea from './scratch/ScriptArea.vue'
@@ -337,12 +396,22 @@ onErrorCaptured((err, instance, info) => {
   return false // 阻止向上传播，避免整页崩溃
 })
 
-const props = defineProps({ visible: { type: Boolean, default: false } })
-const emit = defineEmits(['update:visible', 'applied'])
+const props = defineProps({
+  visible: { type: Boolean, default: false },
+  // 文章里还没有画板：显示「要不要插入画板」的提示条。
+  // 编辑器不再在打开工具时偷偷往文章里插积木 —— 由用户点按钮决定。
+  needsBoard: { type: Boolean, default: false },
+})
+const emit = defineEmits(['update:visible', 'applied', 'create-board'])
 const editorStore = useEditorStore()
 const message = useMessage()
 
 let uidCounter = 0
+// 工作台能编辑的"动画画板"类型（与 Editor 的 BOARD_ANIM_TYPES 对齐）
+const BOARD_TYPES = ['scratchboard', 'scene', 'svgboard']
+// 打开时锁定的应用目标（pos）。浮窗形态下用户点到别的积木很常见，
+// 不锁的话"应用到文章"会把这块画板的内容写到那个积木上。
+let lockedPos = null
 const nextUid = () => ++uidCounter
 
 // ===== 数据 =====
@@ -386,6 +455,79 @@ const layersWidth = ref(190)
 const libWidth = ref(210)
 const scriptsHeight = ref(340)
 const propsWidth = ref(210)
+
+// ===== P3-1 三栏可折叠（2026-11-02）=====
+// 图层 / 积木库 / 属性 / 拼装 四块都能收成 28px 竖条，状态记 `cs_scratch_panes`。
+// 为什么要有：工作台同时开四块时，中间画布被挤到只剩几百像素（用户：小窗口根本没法摆元素）。
+// ⚠️ 折叠只影响显示（v-if），不销毁数据（board/layers 都在），展开即恢复。
+const PANES_LS = 'cs_scratch_panes'
+const PANE_KEYS = ['layers', 'lib', 'props', 'scripts']
+function loadPanes() {
+  const d = { layers: false, lib: false, props: false, scripts: false }
+  try {
+    const o = JSON.parse(localStorage.getItem(PANES_LS) || '{}')
+    for (const k of PANE_KEYS) if (o && typeof o[k] === 'boolean') d[k] = o[k]
+  } catch {}
+  return d
+}
+const paneCollapsed = ref(loadPanes())
+function savePanes() {
+  try { localStorage.setItem(PANES_LS, JSON.stringify(paneCollapsed.value)) } catch {}
+}
+function togglePane(k) {
+  paneCollapsed.value = { ...paneCollapsed.value, [k]: !paneCollapsed.value[k] }
+  savePanes()
+}
+// < 900px：自动收起"图层"和"积木库"，把宽度让给画布（回到宽屏再按记忆恢复）
+const narrowWin = ref(false)
+// < 1100px：工具条低频按钮（锚点/布尔/导出代码）收进「⋯」
+const narrowBar = ref(false)
+const barMore = ref(false)
+// ⚠️ 判据用 window.innerWidth（计划口径：窗口 <1100 / <900）。
+// 试过按"面板自身宽度"算，但默认 dock 只有 638px → 工具条**永远**收纳、四栏**永远**折叠，
+// 把正常使用宽度当成窄屏了。浮动面板被拖窄的情况留给 ResizeObserver 触发重判，
+// 阈值仍按窗口（宁可少折叠，也不要把默认状态改坏）。
+function paneHostWidth() {
+  return window.innerWidth || 1280
+}
+function syncNarrow() {
+  const w = paneHostWidth()
+  narrowBar.value = w < 1100
+  const next = w < 900
+  if (next && !narrowWin.value) {
+    paneCollapsed.value = { ...paneCollapsed.value, layers: true, lib: true }
+  } else if (!next && narrowWin.value) {
+    paneCollapsed.value = loadPanes()
+  }
+  narrowWin.value = next
+}
+
+// ===== 属性栏内部分组折叠（体验规划 §3.11-K 第 2 条，2026-11-02 补做）=====
+// 属性栏 20+ 字段全展开要滚两三屏（用户："什么都展不开"）。
+// 按位置 / 外观 / 文字 / 效果分四组，默认只开前两组；状态记 `cs_scratch_pg`。
+const PG_LS = 'cs_scratch_pg'
+const PG_KEYS = ['pos', 'face', 'text', 'fx']
+const PG_DEFAULT = { pos: true, face: true, text: false, fx: false }
+function loadPg() {
+  const d = { ...PG_DEFAULT }
+  try {
+    const o = JSON.parse(localStorage.getItem(PG_LS) || '{}')
+    for (const k of PG_KEYS) if (o && typeof o[k] === 'boolean') d[k] = o[k]
+  } catch {}
+  return d
+}
+const pgOpen = ref(loadPg())
+function togglePg(k) {
+  pgOpen.value = { ...pgOpen.value, [k]: !pgOpen.value[k] }
+  try { localStorage.setItem(PG_LS, JSON.stringify(pgOpen.value)) } catch {}
+}
+/** 「效果」组折叠时给个角标：里面有没有设置过东西（触发区/蒙版），不用展开就知道 */
+const hasFxBadge = computed(() => {
+  const l = curLayer.value
+  if (!l) return false
+  return !!(anyTriggerHat(l) || (l.mask && l.mask.type && l.mask.type !== 'none'))
+})
+
 function startResizeLayers(e) {
   const startX = e.clientX
   const startW = layersWidth.value
@@ -663,10 +805,15 @@ function onBgDown(e) {
   // 绘制自定义触发区域模式：拖拽画矩形
   if (triggerDrawing.value) { startDrawTriggerArea(e); return }
   selectedLayerId.value = null
+  // 点空白 = 取消所有选中（以前只清单选，多选集合还在 → 下次点「布尔」会带上早就忘了的图层）
+  multiSel.value = []
 }
 
 // ===== 积木操作（加到当前脚本图层） =====
-function addBlockToScript(type) {  const l = board.layers.find(x => x.id === scriptLayerId.value)
+function addBlockToScript(type) {
+  // 拼装区被收起时加积木 = 看不见结果 → 自动展开（否则用户以为没生效）
+  if (paneCollapsed.value.scripts) togglePane('scripts')
+  const l = board.layers.find(x => x.id === scriptLayerId.value)
   if (!l) { message.warning('请先添加角色'); return }
   if (!l.script) l.script = { blocks: [] }
   if (type === 'onClick' || type === 'onAuto' || type === 'onHover') {
@@ -698,6 +845,60 @@ function applyPreset(effect) {
 // 本地图片上传（上传后加入画板 + 刷新图库）
 const imgInput = ref(null)
 function pickLocalImage() { imgInput.value && imgInput.value.click() }
+
+// SVG 素材（.svg 源文件直接读成文本存进图层）
+// ⚠️ 模板里「🧩 SVG」按钮和 <input ref="svgInput"> 一直挂着 @click="pickSvg" / @change="onSvgFile"，
+//    但这两个函数**从来没实现过**（点了毫无反应，也没报错），svgInput 这个 ref 也没声明 →
+//    svg 图层类型只有渲染没有入口。这里补齐（第 58 批 F3）。
+const svgInput = ref(null)
+function pickSvg() { svgInput.value && svgInput.value.click() }
+/** 轻度消毒：脚本/事件属性在预览层是直接 innerHTML 进 DOM 的，微信端也会被剥掉 */
+function sanitizeSvgText(t) {
+  return String(t || '')
+    .replace(/<script[\s\S]*?<\/script>/gi, '')
+    .replace(/\son[a-z]+\s*=\s*("[^"]*"|'[^']*'|[^\s>]+)/gi, '')
+    .replace(/javascript:/gi, '')
+}
+function svgIntrinsicSize(text) {
+  const vb = /viewBox\s*=\s*["']\s*([-\d.]+)[\s,]+([-\d.]+)[\s,]+([\d.]+)[\s,]+([\d.]+)/i.exec(text)
+  if (vb) {
+    const w = parseFloat(vb[3]); const h = parseFloat(vb[4])
+    if (w > 0 && h > 0) return { w, h }
+  }
+  const w = /\bwidth\s*=\s*["']([\d.]+)/i.exec(text)
+  const h = /\bheight\s*=\s*["']([\d.]+)/i.exec(text)
+  if (w && h) return { w: parseFloat(w[1]), h: parseFloat(h[1]) }
+  return { w: 0, h: 0 }
+}
+async function onSvgFile(e) {
+  const file = e.target.files && e.target.files[0]
+  e.target.value = ''
+  if (!file) return
+  if (!/\.svg$/i.test(file.name) && !/svg/i.test(file.type)) { message.warning('请选择 .svg 文件'); return }
+  let text = ''
+  try { text = await file.text() } catch (err) { message.error('读取失败: ' + (err && err.message)); return }
+  text = sanitizeSvgText(text).trim()
+  if (!/<svg[\s>]/i.test(text)) { message.error('不是有效的 SVG（缺少 <svg> 根标签）'); return }
+  const { w: iw, h: ih } = svgIntrinsicSize(text)
+  // 按原比例缩进画布（≤80%，不放大），居中
+  const bw = board.width; const bh = board.height
+  let w = iw || Math.round(bw * 0.5)
+  let h = ih || Math.round(bh * 0.5)
+  const ratio = Math.min((bw * 0.8) / w, (bh * 0.8) / h, 1)
+  w = Math.max(20, Math.round(w * ratio)); h = Math.max(20, Math.round(h * ratio))
+  const l = newLayer('svg')
+  l.svg = text
+  l.w = w; l.h = h
+  l.x = Math.round((bw - w) / 2); l.y = Math.round((bh - h) / 2)
+  l.name = (file.name || 'SVG').replace(/\.svg$/i, '').slice(0, 10) || 'SVG'
+  board.layers.push(l)
+  selectedLayerId.value = l.id
+  scriptLayerId.value = l.id
+  apply()
+  message.success('SVG 已加入画板')
+  log('SCRATCH_ADD_SVG', { name: file.name, w, h })
+}
+
 async function onLocalImage(e) {
   const file = e.target.files && e.target.files[0]
   e.target.value = ''
@@ -752,11 +953,14 @@ async function loadGallery() {
 watch(galleryVisible, v => { if (v) loadGallery() })
 function pickFromGallery(g) {
   const l = newLayer('image')
-  l.src = g.filepath
+  // 图库返回的 filepath 是「uploads/xxx.png」（无前导斜杠）。以前直接塞进 src →
+  // 依赖"页面永远在站点根路径"才算对，导出/换路由后就是裂图。统一补成绝对路径。
+  const fp = String(g.filepath || '')
+  l.src = fp.startsWith('/') || /^https?:/i.test(fp) ? fp : '/' + fp
   board.layers.push(l)
   selectedLayerId.value = l.id
   galleryVisible.value = false
-  fitImageLayer(l, g.filepath)
+  fitImageLayer(l, l.src)
   message.success('已从图库插入')
 }
 
@@ -976,12 +1180,68 @@ function fallbackBoardPos() {
     const ed = editorStore.editor
     if (!ed || !ed.view) return null
     const tree = collectSectionTree(ed)
-    const item = tree.find(t => t.anim && t.anim.type === 'scratchboard')
+    const item = tree.find(t => t.anim && BOARD_TYPES.includes(t.anim.type))
     return item && typeof item.pos === 'number' ? item.pos : null
   } catch { return null }
 }
+
+/**
+ * 这个路径上的积木是不是「动画画板」。
+ * ⚠️ 这是 2026-11-02 那个严重 bug 的判定点（用户报的"两栏布局被挤掉"）：
+ *   旧 applyNow 不判类型，只要 targetPath() 能返回路径就把 style + anim 一起写进去 →
+ *   选中两栏布局时开工作台，"应用到文章"会**把两栏布局改造成一个画板**
+ *   （html/children 还在 → 图层树照旧显示"两栏布局"，但视图被 anim 接管 → 页面上只剩 SVG 框）。
+ */
+function isBoardPath(path) {
+  if (!path || !path.length) return false
+  try {
+    const ed = editorStore.editor
+    const tree = collectSectionTree(ed)
+    const node = getByPath(tree, path)
+    return !!(node && node.anim && BOARD_TYPES.includes(node.anim.type))
+  } catch { return false }
+}
+
+/**
+ * 画板的外壳 style。
+ *
+ * 用户 2026-11-02 拍板两件事：
+ *  ① 「我调整画布大小并不能调整它在整个文章中的所占大小……要不然你就把尺寸给我调好了」
+ *     → 画布宽**直接写进壳宽**（`width:Npx` + `max-width:100%` 兜手机），不再 `width:100%;max-width:640px`。
+ *  ② 「一调整边框之后它就整个就偏离了」/内容看不见
+ *     → 去掉 `aspect-ratio`。画板里就是一个 `viewBox` + `width:100%;height:auto` 的 `<svg>`，
+ *       它自己对内容负责：容器宽度定了，高度按 viewBox 比例自然长出来。
+ *       以前壳上再写一遍 `aspect-ratio` = 高度被两套算法同时管 → 一加 padding/边框
+ *       （内容盒变窄但高度仍按整壳宽算）svg 就超出壳、被 overflow:hidden 裁掉，
+ *       看着就是"内容偏出去/看不见"。现在只留一个高度来源，加 padding/边框也不会飘。
+ *
+ * **只补/改「壳自己管」的四个属性，其余（padding/background/border…）一律保留用户的。**
+ */
+const BOARD_SHELL_PROPS = ['width', 'max-width', 'aspect-ratio', 'overflow', 'box-sizing', 'position']
+function boardShellStyle(existing) {
+  const managed = new Set(BOARD_SHELL_PROPS)
+  const kept = String(existing || '')
+    .split(';')
+    .map(s => s.trim())
+    .filter(Boolean)
+    .filter(decl => {
+      const k = (decl.split(':')[0] || '').trim().toLowerCase()
+      return k && !managed.has(k)
+    })
+  const need = [
+    `position:relative`,
+    // border-box：用户加 padding/边框时，**外轮廓仍是画布宽**（否则 content-box 下
+    // 640 + 左右 padding 会撑到盒外，白板只有 604 → 画板被挤出去/被裁）
+    `box-sizing:border-box`,
+    `width:${board.width}px`,
+    `max-width:100%`,       // 手机窄屏兜底（导出到公众号仍会等比缩到屏宽）
+    `overflow:hidden`,
+  ]
+  return [...kept, ...need].join(';') + ';'
+}
+
 // ===== 工作台内的多步撤销（Ctrl+Z / Ctrl+Shift+Z）=====
-// 思路：apply() 每次改动都会被调用；这里保存“改动前的状态”，按手势合并
+// 思路：apply() 每次改动都会被调用；这里保存"改动前的状态"，按手势合并
 // （400ms 内的连续调用算一步 → 一次拖拽/一次调参 = 一步撤销）
 const undoStack = ref([])
 const redoStack = ref([])
@@ -1035,6 +1295,7 @@ function redoStudio() {
 watch(() => props.visible, (v) => {
   if (v) { undoStack.value = []; redoStack.value = []; lastPushed = snapLayers(); lastApplyAt = 0 }
 })
+
 // allowUndo：true 时本次同步会往编辑器自定义撤销栈压一帧（仅"应用到文章"用）。
 // B8（休整批B，DSH P1-11）：原来 apply() 的每次同步都经 updateBlockByPath → pushUndo
 // 压编辑器栈，与工作台自己的 undoStack 双栈同增——关闭工作台后 Ctrl+Z 撤出一串
@@ -1042,19 +1303,63 @@ watch(() => props.visible, (v) => {
 // 「应用到文章」压一帧 → 关闭后 Ctrl+Z 一步撤掉整个会话。
 function applyNow(allowUndo = false) {
   // 一次更新（style + anim 合并，避免两次编辑器重建卡顿）
-  let path = editorStore.getActivePath()
+  let path = targetPath()
+  if (path && !isBoardPath(path)) {
+    // ⚠️ 目标不是画板（用户先选了"两栏布局"再开工作台就是这个情况）→ **绝不改写它**。
+    // 交给下面新建画板。旧代码在这里直接写 anim，等于把两栏布局吃掉（用户 2026-11-02 报）。
+    log('SCRATCH_APPLY_SKIP_NONBOARD', { path: path.join('.') })
+    path = null
+  }
   if (!path) {
     const p = fallbackBoardPos()
     if (p !== null) { path = [p]; editorStore.activeSectionPos = p }
   }
-  if (!path) { log('SCRATCH_APPLY_NO_PATH', {}); return false }
+  if (!path) {
+    // 文章里一块画板都没有 → **新建一块**（而不是占用当前选中的积木）
+    return insertBoardBlock(allowUndo)
+  }
+  // 更新已有画板：anim 换掉；style 只补缺（别把用户的 padding/背景冲掉）
+  const cur = editorStore.getActiveSectionData ? editorStore.getActiveSectionData() : null
   const ok = editorStore.updateBlockByPath(path, {
-    // 背景透明：应用到文章后只显示元素（背景色仅工作台预览用）
-    style: `position:relative;width:100%;max-width:640px;aspect-ratio:${board.width}/${board.height};overflow:hidden;border-radius:8px;`,
+    style: boardShellStyle(cur && cur.style),
     anim: JSON.parse(JSON.stringify(board)),
   }, allowUndo ? {} : { noUndo: true })
   if (!ok) log('SCRATCH_APPLY_FAIL', { path: Array.isArray(path) ? path.join('.') : String(path) })
   return ok
+}
+
+/**
+ * 新建一块画板积木并写入当前画布内容。
+ * 插在**文档末尾**（不插到被选中的容器里面 —— 那会改变用户的布局结构）。
+ */
+function insertBoardBlock(allowUndo = false) {
+  try {
+    const ed = editorStore.editor
+    if (!ed || ed.isDestroyed) return false
+    const tree = collectSectionTree(ed)
+    const last = tree.length - 1
+    const item = {
+      // 新画板：宽度钉成画布宽（用户要"画布调多大，文章里就多大"），不加 aspect-ratio
+      // —— 高度由内部 svg 的 viewBox 自然决定，只留一个高度来源（见 boardShellStyle 注释）。
+      style: `position:relative;width:${board.width}px;max-width:100%;overflow:hidden;border-radius:8px;`,
+      html: '',
+      children: [],
+      anim: JSON.parse(JSON.stringify(board)),
+    }
+    const inserted = editorStore.insertBlockByPath(
+      item,
+      last >= 0 ? [last] : [0],
+      { before: last < 0, noUndo: !allowUndo }
+    )
+    if (!inserted || !inserted.length) { log('SCRATCH_INSERT_BOARD_FAIL', {}); return false }
+    // 锁到新画板上（后续 microTweak / 再次"应用到文章"都写这块）
+    lockedPos = editorStore.activeSectionPos ?? null
+    log('SCRATCH_INSERT_BOARD', { path: inserted.join('.') })
+    return true
+  } catch (err) {
+    log('SCRATCH_INSERT_BOARD_ERR', { err: String(err && err.message) })
+    return false
+  }
 }
 function applyToArticle() {
   try {
@@ -1091,18 +1396,6 @@ function previewNow() {
       const animCount = svg ? svg.querySelectorAll('animateTransform, animate').length : 0
       log('PREVIEW_SVG_CHECK', { hasSvg: !!svg, animCount })
       if (boardEl) attachPreviewClick(boardEl)
-      // 调试：document 级捕获点击，看事件到底到哪（排查点击被拦截）
-      if (!window._scratchDbg) {
-        const dbg = (e) => {
-          try {
-            const t = e.target
-            log('DBG_POINTER', { ev: e.type, tag: t && t.tagName, cls: t && t.className ? String(t.className).slice(0, 40) : '', inPreview: !!(t && t.closest && t.closest('.ss-preview')), hasAnim: !!(t && t.querySelector && t.querySelector('animateTransform,animate')) })
-          } catch {}
-        }
-        document.addEventListener('mouseup', dbg, true)
-        document.addEventListener('click', dbg, true)
-        window._scratchDbg = dbg
-      }
     })
   })
 }
@@ -1134,7 +1427,8 @@ function closePreview() { previewing.value = false }
 function exportCode() {
   apply()
   const inner = scratchToSvg(board)
-  const style = `position:relative;width:100%;max-width:640px;aspect-ratio:${board.width}/${board.height};overflow:hidden;background:${board.bg};border-radius:8px;`
+  // 导出壳与编辑器同一口径（宽=画布宽、无 aspect-ratio、高度交给 svg）→ 所见即所得
+  const style = `position:relative;box-sizing:border-box;width:${board.width}px;max-width:100%;overflow:hidden;background:${board.bg};border-radius:8px;`
   const html = `<section style="${style}">${inner}</section>`
   navigator.clipboard.writeText(html).then(() => message.success('✅ 公众号代码已复制（SVG + SMIL 动画，微信白名单兼容）')).catch(() => message.warning('复制失败'))
   log('SCRATCH_EXPORT', { layers: board.layers.length })
@@ -1147,7 +1441,9 @@ function close() {
 // ===== 打开：载入 =====
 function open() {
   const a = editorStore.getActiveSectionAnim()
-  if (a && (a.type === 'scratchboard' || a.type === 'scene')) {
+  // ⚠️ 原来只认 scratchboard / scene，漏了 svgboard ——
+  // 打开 svgboard 画板时走 else 分支把 board.layers 清空，画好的图层看起来"全丢了"。
+  if (a && BOARD_TYPES.includes(a.type)) {
     board.id = a.id || board.id
     board.ratio = a.ratio || '16:9'
     board.bg = a.bg || '#ffffff'
@@ -1163,6 +1459,36 @@ function open() {
   }
   selectedLayerId.value = board.layers[0] ? board.layers[0].id : null
   scriptLayerId.value = board.layers[0] ? board.layers[0].id : null
+  lockedPos = editorStore.activeSectionPos ?? null
+}
+
+/**
+ * 「应用到文章」写哪一块积木。
+ * - 实时选中的也是画板 → 跟随（用户有意切到另一块）
+ * - 否则用打开时锁定的那块（防止浮窗外误点把内容写到别的积木上）
+ * - **只返回画板**：非画板路径一律不返回（2026-11-02 修：返回普通容器会把容器吃掉）
+ */
+function targetPath() {
+  const liveAnim = editorStore.getActiveSectionAnim()
+  const liveIsBoard = !!(liveAnim && BOARD_TYPES.includes(liveAnim.type))
+  if (liveIsBoard) {
+    lockedPos = editorStore.activeSectionPos ?? lockedPos
+    const p = editorStore.getActivePath()
+    return p && isBoardPath(p) ? p : null
+  }
+  if (lockedPos !== null && lockedPos !== undefined) {
+    const keepPath = editorStore.activeSectionPath
+    editorStore.activeSectionPos = lockedPos
+    editorStore.activeSectionPath = null
+    const p = editorStore.getActivePath()
+    // 锁定目标如果不是画板 → 还原选中，返回 null（交给 fallback/新建）
+    if (!p || !isBoardPath(p)) {
+      editorStore.activeSectionPath = keepPath
+      return null
+    }
+    return p
+  }
+  return null
 }
 
 /** 同步图层 id 计数器：取现有图层 id（lyN）的最大序号，新 id 从其后递增，保证唯一 */
@@ -1174,7 +1500,27 @@ function syncUidCounter() {
   })
   uidCounter = max
 }
-watch(() => props.visible, v => { if (v) open() })
+watch(() => props.visible, v => {
+  if (v) {
+    open()
+    // 打开时按**当前面板宽度**再判一次窄屏（组件是常驻挂载的，setup 时面板还没渲染出来）
+    nextTick(() => { syncNarrow(); observeShell() })
+  } else if (shellRO) {
+    shellRO.disconnect(); shellRO = null
+  }
+})
+
+// 面板被拖宽/拖窄时也要重判（浮窗可以拖边、dock 模式下也能拉宽），不能只靠 window.resize
+let shellRO = null
+function observeShell() {
+  const sh = document.querySelector('.sshell')
+  if (!sh || typeof ResizeObserver === 'undefined') return
+  if (shellRO) shellRO.disconnect()
+  shellRO = new ResizeObserver(() => syncNarrow())
+  shellRO.observe(sh)
+}
+// 编辑器插入新画板后（onCreateScratchBoard）让工作台按新画板重新载入
+defineExpose({ reloadBoard: () => open() })
 // ===== 键盘：Delete/Backspace 删选中元素；Ctrl+Z 还原刚删的（防误删） =====
 // window 捕获阶段：先于编辑器全局的 document 捕获处理器，
 // 免得在积木画板里按 Delete 把正文里选中的积木删掉
@@ -1230,23 +1576,34 @@ function onStudioKeydown(e) {
   message.success('已删除：' + nm + '（Ctrl+Z 可撤销）')
 }
 window.addEventListener('keydown', onStudioKeydown, true)
-onBeforeUnmount(() => { window.removeEventListener('keydown', onStudioKeydown, true) })
+// P3-1：窄窗口自动收栏 + 监听尺寸变化（进来先跑一次，避免打开就挤成一团）
+syncNarrow()
+window.addEventListener('resize', syncNarrow)
+onBeforeUnmount(() => {
+  window.removeEventListener('keydown', onStudioKeydown, true)
+  window.removeEventListener('resize', syncNarrow)
+  if (shellRO) { shellRO.disconnect(); shellRO = null }
+})
 </script>
 
 <style scoped>
+/* 形态（浮窗/停靠/全屏）由 StudioShell 管，这里只负责内部布局。
+   原来这里是 position:fixed; inset:8px —— 点开就把文章整个盖住，
+   改动画时看不见版面，只能"应用→关掉→看→再打开"。 */
 .ss {
-  position: fixed;
-  top: 8px; left: 8px; right: 8px; bottom: 8px;
-  background: #1e1e1e;
-  border: 1px solid #3a3a3a;
-  border-radius: 12px;
-  box-shadow: 0 8px 40px rgba(0,0,0,0.5);
-  z-index: 99990;
+  position: relative;
+  height: 100%;
   display: flex;
   flex-direction: column;
   font-size: 12px;
   color: #ccc;
   overflow: hidden;
+}
+.ss-notice {
+  display: flex; align-items: center; gap: 10px;
+  padding: 7px 14px;
+  background: #3a2a12; border-bottom: 1px solid #5a421c; color: #ffd9a8;
+  font-size: 12px;
 }
 .ss-top { display: flex; align-items: center; justify-content: space-between; padding: 8px 14px; background: #252525; border-bottom: 1px solid #333; }
 .ss-title { font-weight: 700; color: #fff; font-size: 13px; }
@@ -1256,6 +1613,18 @@ onBeforeUnmount(() => { window.removeEventListener('keydown', onStudioKeydown, t
 .ss-btn:hover { border-color: #0078d4; color: #fff; }
 .ss-btn.active { background: #0f3554; border-color: #ff8a3c; color: #ffd9a8; }
 .ss-btn-primary { background: #0078d4; border-color: #0078d4; color: #fff; }
+/* P3-1 工具条收纳：<1100px 时低频按钮进「⋯」下拉 */
+.ss-more-wrap { position: relative; }
+.ss-more-drop {
+  position: absolute; top: 100%; left: 0; z-index: 300; min-width: 150px;
+  background: #232323; border: 1px solid #444; border-radius: 8px; padding: 4px;
+  display: flex; flex-direction: column; gap: 2px; box-shadow: 0 8px 24px rgba(0,0,0,.45);
+}
+.ss-more-drop button {
+  text-align: left; padding: 5px 8px; border: none; background: transparent; color: #cfd8e3;
+  font-size: 11px; border-radius: 5px; cursor: pointer;
+}
+.ss-more-drop button:hover { background: #2f2f2f; color: #8fd98f; }
 .ss-btn-close { border-color: #5c2b2b; color: #ff8a8a; }
 .ss-bar { display: flex; align-items: center; gap: 6px; padding: 6px 14px; background: #232323; border-bottom: 1px solid #333; color: #888; flex-wrap: wrap; }
 .ss-input { padding: 3px 6px; border: 1px solid #444; border-radius: 5px; background: #1e1e1e; color: #eee; font-size: 12px; outline: none; }
@@ -1269,9 +1638,25 @@ onBeforeUnmount(() => { window.removeEventListener('keydown', onStudioKeydown, t
   flex-shrink: 0;
   padding: 8px 12px;
   background: #232323; border-left: 1px solid #333;
+  position: relative;
   overflow-y: auto;
 }
 .ss-props-title { color: #fff; font-weight: 700; font-size: 12px; margin-bottom: 8px; }
+/* 属性栏内的分组（位置/外观/文字/效果）：标题行可点折叠，箭头旋转表示展开 */
+.ss-pg { margin-bottom: 6px; border: 1px solid #2a2f37; border-radius: 6px; overflow: hidden; }
+.ss-pg-h {
+  display: flex; align-items: center; gap: 5px; width: 100%;
+  padding: 5px 7px; background: #23272e; border: 0; color: #cfd6e0;
+  font-size: 11px; font-weight: 600; text-align: left; cursor: pointer;
+}
+.ss-pg-h:hover { background: #2b3038; color: #fff; }
+.ss-pg-caret { display: inline-block; font-size: 9px; color: #7f8a99; transition: transform .15s; }
+.ss-pg-caret.open { transform: rotate(90deg); }
+.ss-pg-badge {
+  margin-left: auto; font-size: 9px; font-weight: 400; color: #8fd98f;
+  background: rgba(76,175,80,.14); border-radius: 3px; padding: 0 4px; line-height: 14px;
+}
+.ss-pg-body { padding: 6px 7px 4px; }
 .ss-props-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 5px; margin-bottom: 5px; }
 .ss-f { display: flex; align-items: center; gap: 4px; margin-bottom: 5px; color: #aaa; }
 .ss-f > span { width: 36px; flex-shrink: 0; color: #888; }
@@ -1288,7 +1673,7 @@ onBeforeUnmount(() => { window.removeEventListener('keydown', onStudioKeydown, t
 .ss-unit { color: #666; font-size: 11px; }
 .ss-props-empty { color: #666; text-align: center; padding: 20px 4px; line-height: 1.8; font-size: 12px; }
 .ss-props-tip { color: #555; font-size: 10px; margin-top: 10px; line-height: 1.6; }
-.ss-lib { flex-shrink: 0; overflow-y: auto; background: #232323; border-right: 1px solid #333; }
+.ss-lib { flex-shrink: 0; overflow-y: auto; background: #232323; border-right: 1px solid #333; position: relative; }
 /* 垂直分割条（积木库/画布之间） */
 .ss-resizer-v {
   width: 4px; flex-shrink: 0; cursor: col-resize;
@@ -1404,7 +1789,31 @@ onBeforeUnmount(() => { window.removeEventListener('keydown', onStudioKeydown, t
 .ss-th-sw { left: -5px; bottom: -5px; cursor: nesw-resize; }
 .ss-th-w  { left: -5px; top: 50%; margin-top: -4px; cursor: ew-resize; }
 
-.ss-layers { flex-shrink: 0; overflow-y: auto; background: #232323; border-right: 1px solid #333; padding: 8px; display: flex; flex-direction: column; gap: 6px; align-items: stretch; }
+.ss-layers { flex-shrink: 0; overflow-y: auto; background: #232323; border-right: 1px solid #333; padding: 8px; display: flex; flex-direction: column; gap: 6px; align-items: stretch; position: relative; }
+/* ===== P3-1 折叠：竖条 28px（点一下展开）+ 各栏角上的收起按钮 ===== */
+.ss-rail {
+  flex-shrink: 0; width: 28px; background: #232323; border-right: 1px solid #333;
+  display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 8px;
+  color: #9aa4b2; font-size: 11px; cursor: pointer; user-select: none;
+}
+.ss-rail:hover { background: #2f2f2f; color: #8fd98f; }
+.ss-rail span { writing-mode: vertical-rl; letter-spacing: 2px; }
+.ss-rail b { font-size: 12px; color: #666; }
+.ss-rail-r { border-right: none; border-left: 1px solid #333; }
+.ss-rail-h {
+  flex-shrink: 0; height: 26px; display: flex; align-items: center; justify-content: center;
+  background: #232323; border-top: 1px solid #333; color: #9aa4b2; font-size: 11px; cursor: pointer; user-select: none;
+}
+.ss-rail-h:hover { background: #2f2f2f; color: #8fd98f; }
+.ss-fold {
+  position: absolute; top: 6px; z-index: 6; width: 18px; height: 18px; line-height: 1;
+  border: 1px solid #3a3a3a; border-radius: 4px; background: #2a2a2a; color: #9aa4b2;
+  font-size: 12px; cursor: pointer; padding: 0;
+}
+.ss-fold:hover { background: #0078d4; border-color: #0078d4; color: #fff; }
+.ss-fold-r { right: 4px; }
+.ss-fold-l { left: 4px; }
+.ss-fold-down { position: static; width: auto; padding: 0 8px; height: 20px; margin-left: auto; }
 .ss-layers-actions { display: flex; flex-direction: column; gap: 6px; border-bottom: 1px solid #333; padding-bottom: 8px; margin-bottom: 4px; }
 .ss-label { color: #999; font-size: 11px; }
 .ss-add-layer { padding: 3px 10px; border: 1px solid #4caf50; border-radius: 5px; background: #2d2d2d; color: #8fd98f; font-size: 11px; cursor: pointer; text-align: left; }

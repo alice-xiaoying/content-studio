@@ -537,70 +537,7 @@ function escAttr(s) {
   return String(s == null ? '' : s).replace(/&/g, '&amp;').replace(/"/g, '&quot;')
 }
 
-/** 图层内容 HTML（不含定位容器，供 px/百分比两种渲染复用） */
-export function layerInnerHtml(layer) {
-  if (layer.type === 'image') {
-    return layer.src
-      ? `<img src="${escAttr(layer.src)}" style="width:100%;height:100%;object-fit:cover;display:block;" />`
-      : `<div style="width:100%;height:100%;background:#e8eefb;display:flex;align-items:center;justify-content:center;color:#999;font-size:12px;">🖼 图片</div>`
-  }
-  if (layer.type === 'text') {
-    const fs = layer.fontSize || 16
-    return `<div style="font-size:${fs}px;color:${layer.color || '#333333'};font-weight:${layer.bold ? 'bold' : 'normal'};line-height:1.4;text-align:center;display:flex;align-items:center;justify-content:center;height:100%;width:100%;box-sizing:border-box;overflow:hidden;">${escHtml(layer.text || '文字')}</div>`
-  }
-  if (layer.type === 'rect') {
-    return `<div style="width:100%;height:100%;background:${layer.color || '#1a73e8'};border-radius:${layer.radius || 0}px;"></div>`
-  }
-  if (layer.type === 'circle') {
-    return `<div style="width:100%;height:100%;background:${layer.color || '#1a73e8'};border-radius:50%;"></div>`
-  }
-  if (layer.type === 'svg') {
-    return `<div style="width:100%;height:100%;overflow:hidden;">${String(layer.svg || '').replace(/<svg([^>]*)>/, '<svg$1 style="width:100%;height:100%;display:block;">')}</div>`
-  }
-  if (SHAPE_TYPES.includes(layer.type)) {
-    const w = layer.w || 120
-    const h = layer.h || 90
-    const attrs = shapeAttrs(layer, w, h)
-    return `<div style="width:100%;height:100%;overflow:hidden;"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${w} ${h}" style="width:100%;height:100%;display:block;">${shapeSvg(layer.type, w, h, layer.color, layer.radius).replace(/\/\s*>/g, `${attrs}/>`)}</svg></div>`
-  }
-  if (layer.type === 'path' && layer.pathD) {
-    // 布尔运算/文字转形状结果路径
-    const w = layer.w || 120
-    const h = layer.h || 90
-    const attrs = shapeAttrs(layer, w, h)
-    return `<div style="width:100%;height:100%;overflow:hidden;"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${w} ${h}" style="width:100%;height:100%;display:block;"><path d="${escXml(layer.pathD)}"${attrs}/></svg></div>`
-  }
-  return ''
-}
 
-/**
- * 积木画板（Scratch 式）→ 公众号兼容 HTML（自适应：图层百分比定位 + aspect-ratio 容器）
- * 画板 section 由积木 attrs.style 控制（width:100%;max-width:640px;aspect-ratio:w/h）
- */
-export function scratchToHtml(anim) {
-  const styleParts = []
-  const bodyParts = []
-  ;(anim.layers || []).forEach(l => {
-    if (!l || !l.id) return
-    const compiled = compileLayerScript(l, l.id)
-    if (compiled.hasAnim) styleParts.push(compiled.css)
-    const pct = (v, total) => (total ? ((v / total) * 100).toFixed(2) + '%' : '0%')
-    const hidden = l.visible === false ? 'display:none;' : ''
-    const style = `${hidden}position:absolute;left:${pct(l.x, anim.width)};top:${pct(l.y, anim.height)};width:${pct(l.w, anim.width)};height:${pct(l.h, anim.height)};`
-    const inner = layerInnerHtml(l)
-    if (compiled.hasAnim) {
-      const safeUid = String(l.id).replace(/\W/g, '')
-      if (compiled.isClick) {
-        bodyParts.push(`<input type="checkbox" id="sgbc-${safeUid}" hidden><label for="sgbc-${safeUid}" class="sgb-${safeUid}" style="${style}display:block;cursor:pointer;">${inner}</label>`)
-      } else {
-        bodyParts.push(`<div class="sgb-${safeUid}" style="${style}">${inner}</div>`)
-      }
-    } else {
-      bodyParts.push(`<div data-layer="${l.id}" style="${style}">${inner}</div>`)
-    }
-  })
-  return `<style>${styleParts.join(' ')}</style>` + bodyParts.join('')
-}
 
 /**
  * 积木画板（Scratch 式）→ 公众号兼容 HTML（自适应：图层百分比定位 + aspect-ratio 容器）
@@ -763,7 +700,7 @@ export function scratchToSvg(anim, opts = {}) {
  * 场景画板：单个图层 → HTML（绝对定位元素 + 该图层动画）
  * layer = { id, type:'image'|'text'|'rect'|'circle'|'svg', x, y, w, h, src?, text?, fontSize?, color?, bold?, radius?, originX?, originY?, anim? }
  */
-export function sceneLayerToHtml(layer) {
+function sceneLayerToHtml(layer) {
   if (!layer || !layer.id) return ''
   const hidden = layer.visible === false ? 'display:none;' : ''
   const rot = layer.rotate ? `transform:rotate(${layer.rotate}deg);` : ''
@@ -831,7 +768,7 @@ export function sceneLayerToHtml(layer) {
 /**
  * 场景画板：所有图层 HTML 拼接
  */
-export function sceneLayersToHtml(anim) {
+function sceneLayersToHtml(anim) {
   if (!anim || !Array.isArray(anim.layers)) return ''
   return anim.layers.map(sceneLayerToHtml).join('')
 }
@@ -839,7 +776,7 @@ export function sceneLayersToHtml(anim) {
 /**
  * 场景画板：所有图层 keyframes 的 <style> 块（+ click 触发规则）
  */
-export function sceneStyleBlock(anim) {
+function sceneStyleBlock(anim) {
   if (!anim || !Array.isArray(anim.layers)) return ''
   const parts = []
   // 积木脚本 CSS（Scratch 式）
@@ -952,68 +889,6 @@ export function pptboardToHtml(anim, opts = {}) {
   return `<div style="position:relative;width:100%;height:${h}px;${bg}overflow:hidden;">${layers}</div>`
 }
 
-/** CSS easing 名 → GSAP ease（编辑器内预览用） */
-const EASE_MAP = {
-  'linear': 'none',
-  'ease': 'power1.out',
-  'ease-in': 'power2.in',
-  'ease-out': 'power2.out',
-  'ease-in-out': 'power2.inOut',
-}
-export function gsapEase(easing) {
-  if (!easing) return 'power1.out'
-  if (EASE_MAP[easing]) return EASE_MAP[easing]
-  if (easing.startsWith('cubic-bezier')) return 'power2.inOut' // 贝塞尔近似
-  return easing
-}
-
-/**
- * 关键帧动画（单属性帧模型）→ GSAP timeline 描述（编辑器内预览）
- * 返回 { segments:[{prop,time,value,dur}], vars }；store 端用 gsap.timeline 组装
- */
-export function animToGsap(anim) {
-  const kfs = normalizeKeyframes(anim)
-  if (!kfs.length) return null
-  const groups = groupKeyframes(kfs)
-  const segments = []
-  ;['x', 'y', 'scale', 'rotate', 'opacity'].forEach(prop => {
-    const arr = groups[prop]
-    if (!arr.length) return
-    // 起始补间：从默认值平滑到第一个关键帧（否则第一个关键帧时间≠0 时
-    // 图层会"啪"地从初始位置直接跳到首帧位置，无过渡）
-    const defs = { x: 0, y: 0, scale: 1, rotate: 0, opacity: 1 }
-    const first = arr[0]
-    if (first.time > 0) {
-      segments.push({ prop, time: 0, value: defs[prop], dur: first.time / 1000, fromDefault: true })
-    }
-    // 关键帧间补间：每个关键帧 → 下一帧（连续，不重复覆盖）
-    arr.forEach((k, i) => {
-      const next = arr[i + 1]
-      // 最后一帧：若未到动画总时长，则补一个停留段（保持终值到结束）
-      if (next) {
-        segments.push({ prop, time: k.time, value: k.value, dur: (next.time - k.time) / 1000 })
-      } else {
-        const dur = ((anim.duration || 1000) - k.time) / 1000
-        if (dur > 0.01) {
-          segments.push({ prop, time: k.time, value: k.value, dur })
-        }
-      }
-    })
-  })
-  // 按时间排序（跨属性交错时 timeline 顺序正确）
-  segments.sort((a, b) => a.time - b.time)
-  return {
-    segments,
-    vars: {
-      duration: (anim.duration || 1000) / 1000,
-      ease: gsapEase(anim.easing),
-      delay: (anim.delay || 0) / 1000,
-      repeat: anim.count === -1 ? -1 : Math.max(0, (anim.count || 1) - 1),
-      yoyo: anim.direction === 'alternate',
-    },
-  }
-}
-
 /**
  * ═══ 关键帧数据模型（单属性帧，AE 式）═══
  * layer.anim.keyframes = [ { id, prop:'x|y|scale|rotate|opacity', time:毫秒, value:数值 } ]
@@ -1021,7 +896,7 @@ export function animToGsap(anim) {
  */
 
 /** 旧格式（全属性帧 {p, props}）→ 新格式（单属性帧）兼容转换 */
-export function normalizeKeyframes(layerAnim) {
+function normalizeKeyframes(layerAnim) {
   const kfs = (layerAnim && layerAnim.keyframes) || []
   if (!kfs.length) return []
   if (kfs[0].props !== undefined) {
@@ -1041,7 +916,7 @@ export function normalizeKeyframes(layerAnim) {
 }
 
 /** 按属性分组（每组按时间排序） */
-export function groupKeyframes(kfs) {
+function groupKeyframes(kfs) {
   const groups = {}
   ;['x', 'y', 'scale', 'rotate', 'opacity'].forEach(p => { groups[p] = [] })
   kfs.forEach(k => { if (groups[k.prop]) groups[k.prop].push(k) })
@@ -1050,7 +925,7 @@ export function groupKeyframes(kfs) {
 }
 
 /** 线性插值：某属性在 time 时刻的值（无帧用默认值，边界取首尾帧） */
-export function interpolateProp(kfs, time, def) {
+function interpolateProp(kfs, time, def) {
   if (!kfs || !kfs.length) return def
   // 动画开始前（严格小于首帧时间）→ 默认值（该属性还没开始动）
   // 之前 time<=首帧返回首帧值导致 0% 帧直接是首帧值 → 动画"啪"地跳到位
@@ -1093,7 +968,7 @@ const TRANSITION_EFFECTS = {
 }
 
 /** 转场效果列表（工作台下拉用） */
-export const BOARD_TRANSITIONS = [
+const BOARD_TRANSITIONS = [
   { value: 'fade', name: '淡入淡出' },
   { value: 'expand', name: '展开' },
   { value: 'slideUp', name: '向上滑入' },
@@ -1115,30 +990,34 @@ export function svgboardToHtml(anim) {
   const contentHtml = (page.content && page.content.layers || []).map(sceneLayerToHtml).join('')
   const dur = ((t.duration || 800) / 1000).toFixed(2)
   const ease = t.easing || 'ease-out'
+  // 类名必须按画板唯一化：<style> 是页面级的，一篇文章里放两块画板时，
+  // 全局 `.sgx-content{display:none}` 会把**另一块**（尤其 auto 模式那块）的内容永久隐藏。
+  const coverCls = `sgx-cover-${uid}`
+  const contentCls = `sgx-content-${uid}`
 
   if (t.trigger === 'click') {
     // 纯 CSS checkbox hack：点封面 → 内容层展开（公众号可用，无需 JS）
     const eff = boardEffectCss(t.effect)
     return `<style>
-.sgx-content { display:none; }
-#sgx-${uid}:checked ~ .sgx-content { display:block; animation:${eff.name} ${dur}s ${ease} both; }
+.${contentCls} { display:none; }
+#sgx-${uid}:checked ~ .${contentCls} { display:block; animation:${eff.name} ${dur}s ${ease} both; }
 ${eff.keyframes}
 </style>
 <input type="checkbox" id="sgx-${uid}" class="sgx-toggle" hidden>
 <label for="sgx-${uid}" style="position:absolute;inset:0;margin:0;display:block;cursor:pointer;">${coverHtml}</label>
-<div class="sgx-content" style="position:absolute;inset:0;">${contentHtml}</div>`
+<div class="${contentCls}" style="position:absolute;inset:0;">${contentHtml}</div>`
   }
   // auto：封面停留 delay 后淡出，内容淡入（CSS animation delay）
   const delay = ((t.delay || 1200) / 1000).toFixed(2)
   const eff = boardEffectCss(t.effect)
   return `<style>
-.sgx-cover { animation:sgx-cover-out ${dur}s ${ease} ${delay}s both; }
-.sgx-content { animation:${eff.name} ${dur}s ${ease} ${delay}s both; }
+.${coverCls} { animation:sgx-cover-out ${dur}s ${ease} ${delay}s both; }
+.${contentCls} { animation:${eff.name} ${dur}s ${ease} ${delay}s both; }
 @keyframes sgx-cover-out { from{opacity:1} to{opacity:0} }
 ${eff.keyframes}
 </style>
-<div class="sgx-cover" style="position:absolute;inset:0;">${coverHtml}</div>
-<div class="sgx-content" style="position:absolute;inset:0;">${contentHtml}</div>`
+<div class="${coverCls}" style="position:absolute;inset:0;">${coverHtml}</div>
+<div class="${contentCls}" style="position:absolute;inset:0;">${contentHtml}</div>`
 }
 
 function kebab(k) {
@@ -1152,7 +1031,7 @@ function cssFromObj(css) {
 }
 
 /** 可动画属性列表（大面板轨道用） */
-export const ANIM_PROPS = [
+const ANIM_PROPS = [
   { key: 'x', name: '位置 X', unit: 'px', def: 0 },
   { key: 'y', name: '位置 Y', unit: 'px', def: 0 },
   { key: 'scale', name: '缩放', unit: '', def: 1 },
@@ -1160,33 +1039,20 @@ export const ANIM_PROPS = [
   { key: 'opacity', name: '透明度', unit: '', def: 1, min: 0, max: 1, step: 0.05 },
 ]
 
-/**
- * 关键帧属性 → CSS 声明（transform 组合：x/y/scale/rotate 合并成一个 transform）
- */
-export function keyframePropsToCss(props) {
-  const t = []
-  if (props.x !== undefined && props.x !== null && props.x !== 0) t.push(`translateX(${typeof props.x === 'number' ? props.x + 'px' : props.x})`)
-  if (props.y !== undefined && props.y !== null && props.y !== 0) t.push(`translateY(${typeof props.y === 'number' ? props.y + 'px' : props.y})`)
-  if (props.scale !== undefined && props.scale !== null && props.scale !== 1) t.push(`scale(${props.scale})`)
-  if (props.rotate !== undefined && props.rotate !== null && props.rotate !== 0) t.push(`rotate(${typeof props.rotate === 'number' ? props.rotate + 'deg' : props.rotate})`)
-  const css = {}
-  if (t.length) css.transform = t.join(' ')
-  if (props.opacity !== undefined && props.opacity !== null) css.opacity = props.opacity
-  if (props.width !== undefined && props.width !== null) css.width = typeof props.width === 'number' ? props.width + 'px' : props.width
-  if (props.height !== undefined && props.height !== null) css.height = typeof props.height === 'number' ? props.height + 'px' : props.height
-  return css
-}
 
 /**
  * 自定义关键帧动画（单属性帧模型）→ CSS @keyframes（公众号导出）
  * 按属性分组 → 每个时间点插值 transform(x/y/scale/rotate 合并) + opacity → p% 声明
  */
-export function customAnimToCss(anim) {
+function customAnimToCss(anim) {
   const kfs = normalizeKeyframes(anim)
   if (!kfs.length) return null
   const duration = anim.duration || 1000
-  const groups = groupKeyframes(kfs)
-  const times = [...new Set(kfs.map(k => k.time))].sort((a, b) => a - b)
+  // 关键帧时间可能超出总时长（拖过播放头 / 旧数据 / duration 被改小）：
+  // 超出的百分比会变成 >100% 的无效帧，浏览器整帧丢弃 → 动画中途跳变。压到区间内。
+  const clamped = kfs.map(k => ({ ...k, time: Math.min(duration, Math.max(0, Number(k.time) || 0)) }))
+  const groups = groupKeyframes(clamped)
+  const times = [...new Set(clamped.map(k => k.time))].sort((a, b) => a - b)
   // 补 0% 帧（首帧前明确初始状态，避免 animation-fill-mode 下播放瞬间状态不一致）
   // 补 100% 帧（若末帧未到时长，则停在末帧值到结束）
   const frameTimes = new Set(times)
@@ -1224,33 +1090,6 @@ export function customAnimToCss(anim) {
   }
 }
 
-/**
- * 动画配置 → Web Animations API 参数（编辑器内预览：可播放/暂停/拖播放头 seek）
- */
-export function animToWaapi(anim) {
-  if (!anim) return null
-  let kfs = []
-  if (anim.type === 'custom') {
-    kfs = (anim.keyframes || [])
-      .map(k => ({ offset: k.p / 100, ...keyframePropsToCss(k.props) }))
-  } else {
-    const preset = ANIM_PRESETS[anim.effect]
-    if (!preset) return null
-    kfs = (preset.keyframes || []).map(k => ({ offset: k.p / 100, ...k.css }))
-  }
-  if (!kfs.length) return null
-  return {
-    keyframes: kfs,
-    options: {
-      duration: anim.duration || 1000,
-      easing: anim.easing || 'ease',
-      delay: anim.delay || 0,
-      iterations: anim.count === -1 ? Infinity : (anim.count || 1),
-      direction: anim.direction || 'normal',
-      fill: 'both',
-    },
-  }
-}
 
 /** 生成动画名（同一 effect 全局同名即可，keyframes 内容相同） */
 export function animName(effect) {

@@ -12,12 +12,29 @@
 
 /** 当前是否在积木内部编辑（由 SectionNodeView 维护的标志，比 activeElement 可靠） */
 let blockEditing = false
+// 本次编辑会话里用户是否真的输入过（P1-5 自动进编辑态后 Ctrl+Z 分流要用）：
+//   刚进编辑、还没打字 → Ctrl+Z 应撤「插入积木」这步结构操作（自定义栈）；
+//   打过字 → Ctrl+Z 先撤文字（contenteditable 原生撤销）。
+// 没有这个标记的话，自动进编辑态会让 Ctrl+Z 变成死键（原生栈是空的，
+// 而 KeyboardShortcuts 一见 .sg-edit 就放行原生撤销）。
+let blockEditDirty = false
 export function setBlockEditing(v) {
   blockEditing = !!v
-  if (!v) savedRange = null
+  savedRange = null
+  blockEditDirty = false
 }
 export function isBlockEditing() {
   return blockEditing
+}
+export function isBlockEditDirty() {
+  return blockEditDirty
+}
+function markBlockEditDirty() {
+  if (blockEditing) blockEditDirty = true
+}
+// capture 捕获 .sg-edit 内的一切输入（input 事件冒泡前先标脏）
+if (typeof document !== 'undefined') {
+  document.addEventListener('input', () => { if (blockEditing) blockEditDirty = true }, true)
 }
 /** 兼容旧用法：activeElement 兜底判断 */
 export function isEditingInsideBlock() {
@@ -88,6 +105,40 @@ export function inlineApplyStyle(styleCss) {
   const r = document.createRange()
   r.selectNodeContents(span)
   sel.addRange(r)
+}
+
+/**
+ * 第 46 批：真正**移除**选区内某个内联 CSS 属性（而不是再包一层 transparent span）。
+ * 旧 clearTextBgColor 在积木内部走 `inlineApplyStyle('background-color:transparent')`，
+ * 结果是在原来带颜色的 span 外面又套一个透明 span —— 浏览器按最近祖先取背景，
+ * 老颜色照旧显示，用户看到的就是"一旦有了颜色就没办法设置成透明的底"。
+ */
+export function inlineStripStyle(prop) {
+  restoreBlockSelection()
+  const sel = window.getSelection()
+  if (!sel || sel.rangeCount === 0) return
+  const range = sel.getRangeAt(0)
+  const root = range.commonAncestorContainer
+  const container = root && root.nodeType === 3 ? root.parentElement : root
+  if (!container) return
+  const candidates = []
+  if (container.nodeType === 1) {
+    candidates.push(container)
+    if (container.querySelectorAll) {
+      container.querySelectorAll('[style]').forEach(el => candidates.push(el))
+    }
+  }
+  for (const el of candidates) {
+    if (!el || !el.style || !el.style.getPropertyValue(prop)) continue
+    // 只动与选区相交的元素，别把块里其它文字的底色一起清了
+    if (range.intersectsNode && !range.intersectsNode(el)) continue
+    el.style.removeProperty(prop)
+    if (el.tagName === 'SPAN' && !(el.getAttribute('style') || '').trim() && el.parentElement) {
+      const parent = el.parentElement
+      while (el.firstChild) parent.insertBefore(el.firstChild, el)
+      parent.removeChild(el)
+    }
+  }
 }
 
 /** 给选区所在块级元素合并 CSS（行距/段距/缩进等必须作用在块上，span 无效） */

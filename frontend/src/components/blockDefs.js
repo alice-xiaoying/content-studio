@@ -19,7 +19,7 @@ const S = (def, options) => ({ type: 'select', label: '触发区域', default: d
 /** 触发区域选项（SMIL pointer-events）：
  *  painted=可见填充/描边区域（默认）；all=整个图层区域（含透明内部，noFill 时也能点）；visibleFill=仅填充；visibleStroke=仅描边；
  *  custom=用户自定义矩形区域（画板拖拽绘制，存帽子 params.areaRect={x,y,w,h}） */
-export const TRIGGER_AREAS = [
+const TRIGGER_AREAS = [
   ['painted', '填充/描边区域'],
   ['all', '整个区域（含透明）'],
   ['visibleFill', '仅填充'],
@@ -85,7 +85,7 @@ export function catColor(cat) {
 }
 
 /** 分类名 */
-export function catName(cat) {
+function catName(cat) {
   const c = BLOCK_CATS.find(x => x.key === cat)
   return c ? c.name : cat
 }

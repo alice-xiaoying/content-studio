@@ -32,8 +32,9 @@ function polyPoints(cx, cy, rx, ry, n, r) {
   return pts.join(' ')
 }
 
-/** 心形 path（单位 100×100 缩放拉伸到 w×h——宽高独立变形） */
-function heartPath(w, h) {
+/** 心形 path（单位 100×100 缩放拉伸到 w×h——宽高独立变形）
+ *  导出给 booleanOps 用：布尔运算必须按**同一条曲线**采样，否则运算结果和屏幕上看到的不是一个形状 */
+export function heartPath(w, h) {
   const pt = (x, y) => `${(x * w / 100).toFixed(1)},${(y * h / 100).toFixed(1)}`
   return `M${pt(50, 88)} ` +
     `C${pt(8, 55)} ${pt(5, 20)} ${pt(30, 10)} ` +

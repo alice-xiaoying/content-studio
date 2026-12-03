@@ -11,14 +11,21 @@
     从 1 行撑成 2 行 → 画布整体下移 32px → 首次点击时内容在指针底下移位，mouseup 落到相邻
     积木上（选中/蓝框/快捷键全错位，2026-10-21 诊断 D6/D8/D9/D11）。占位不参与点击即可。
   -->
-  <div class="ctx-bar" :style="selected ? null : { visibility: 'hidden' }">
+  <div class="ctx-bar" :class="{ 'ctx-off': !selected }" :style="selected ? null : { visibility: 'hidden' }">
     <span class="scope" :title="scopeTitle">作用于：{{ scopeText }}</span>
+    <button v-if="hasParent" class="so" @click.stop="selectOuter" title="选中当前积木所在的容器（外层）">选中外层</button>
+    <button v-if="isContainer" class="enter" @click.stop="enterDrill" title="进入这个容器，只看这一层（面包屑可返回）">进入</button>
     <button @click.stop="act('copy')" title="复制这个积木到剪贴板（Ctrl+V 粘在光标处）">复制</button>
     <button @click.stop="act('up')" title="上移一位（同级）">↑</button>
     <button @click.stop="act('down')" title="下移一位（同级）">↓</button>
-    <button :class="{ on: sizeOpen }" @click.stop="toggleSize" title="尺寸工具：浮动面板（每项都可拖）">📐 尺寸</button>
+    <button @click.stop="act('before')" title="在上方插入空行（可连续插）">＋上</button>
+    <button @click.stop="act('after')" title="在下方插入空行（可连续插）">＋下</button>
+    <!-- P3-3（2026-11-02）：尺寸与「更多」合并成**一个入口、一块面板** ——
+         以前是「📐 尺寸」+「更多」两个按钮，前者弹浮动面板、后者跳右侧属性面板；
+         现在一个按钮打开同一块面板，面板底部再给「打开属性面板 ↗」。
+         ⚠️ 面板仍然**可拖动摆位**（2026-09-13 拍板），只是入口和"更多"合并了。 -->
+    <button :class="{ on: sizeOpen }" @click.stop="toggleSize" title="尺寸 / 边距 / 更多（面板可拖动摆位；每个值都能左右拖）">📐 尺寸 / 更多</button>
     <button class="danger" @click.stop="act('del')" title="删除这个积木（可 Ctrl+Z 撤销）">删除</button>
-    <button @click.stop="act('more')" title="打开右侧属性面板">更多</button>
   </div>
 
   <Teleport to="body">
@@ -50,6 +57,7 @@
         <div class="sz-btns">
           <n-button size="tiny" @click="loadCurrent">读当前</n-button>
           <n-button size="tiny" quaternary @click="resetAll">恢复自适应</n-button>
+          <n-button size="tiny" quaternary @click="openPropsFromPanel" title="跳到右侧「属性」面板（尺寸之外的外观/变换/动画都在那）">属性面板 ↗</n-button>
         </div>
       </div>
     </div>
@@ -58,7 +66,8 @@
 
 <script setup>
 import { ref, computed, watch, onMounted, onBeforeUnmount, nextTick } from 'vue'
-import { frameSize, isBareContent } from '../../utils/overlayPlace.js'
+import { useMessage } from 'naive-ui'
+import { frameSize, isBareContent, tfOf } from '../../utils/overlayPlace.js'
 import { useEditorStore } from '../../stores/editor'
 import { collectSectionTree, getByPath } from './sectionTree.js'
 import { startDrag } from '../../utils/dragEngine.js'
@@ -66,6 +75,7 @@ import { clampNested } from '../../utils/nestedFit.js'
 import { log } from '../../utils/opLog.js'
 
 const store = useEditorStore()
+const message = useMessage()
 
 const selected = computed(() => {
   if (store.activeSectionPos !== null && store.activeSectionPos !== undefined) return true
@@ -74,6 +84,15 @@ const selected = computed(() => {
 })
 const scopeText = computed(() => (store.activeSectionPath && store.activeSectionPath.length ? '框（嵌套积木）' : '框'))
 const scopeTitle = '工具条里的动作作用在“框”（选中的这块积木）本身；框里内容的字体/间距请在右侧「间距」面板调'
+
+// 选中外层：当前选中的是嵌套积木（path 长度≥2）才有父容器可升
+const hasParent = computed(() => !!(store.activeSectionPath && store.activeSectionPath.length >= 2))
+
+// 进入容器（P2-3b drill-in）：选中的是"有子积木的容器"才出现
+const isContainer = computed(() => {
+  const d = store.getActiveSectionData ? store.getActiveSectionData() : null
+  return !!(d && Array.isArray(d.children) && d.children.length)
+})
 
 // ===== 浮动尺寸/边距面板 =====
 const sizeOpen = ref(false)
@@ -176,7 +195,19 @@ function loadCurrent() {
   // 「读当前」要读**你在画布上看到的那个框**：贴墨迹的块读出来是墨迹尺寸，
   // 不是撑满容器的 604 —— 否则用户看到 72 宽的框，点「读当前」却填进 604（第 20 批）。
   const tight = !!live && box.w == null && isBareContent(live)
-  const fs = live ? frameSize(live, tight) : null
+  // ⚠️ 变换块必须读**布局尺寸**，不能读 frameSize 的视觉尺寸（=布局×|scale|）：
+  // 这个面板写回的是 box.w/box.h（布局单位），拿视觉宽回填 → 再按 scale 放大一次（点一下「读当前」就变胖）。
+  //  · 容器：box.w 语义 = 壳宽 → live.offsetWidth（外壳不转，就是壳宽）
+  //  · 叶块：box.w 语义 = 内容盒宽 → .sg-view 的 offsetWidth（fit-content/100% 都以它为准）
+  let fs = live ? frameSize(live, tight) : null
+  if (live && tfOf(live)) {
+    const wrap = live.querySelector(':scope > .sg-view')
+    const isContainer = !!live.querySelector('section')
+    fs = {
+      w: isContainer ? live.offsetWidth : (wrap ? wrap.offsetWidth : live.offsetWidth),
+      h: wrap ? wrap.offsetHeight : live.offsetHeight,
+    }
+  }
   const w0 = fs ? Math.round(fs.w) : (r ? Math.round(r.width) : null)
   const h0 = fs ? Math.round(fs.h) : (r ? Math.round(r.height) : null)
   vals.value = {
@@ -194,9 +225,14 @@ function commit(key) {
   const v = vals.value[key]
   const patch = {}
   patch[key] = (v === null || v === undefined || v === '') ? null : Math.round(Number(v))
-  store.setActiveSectionBox(patch)
+  // 与右侧 SizePanel 同一合并键：同一积木 1s 内的连续数值输入合并成一步撤销
+  const p = store.activeSectionPath
+  const coalesceKey = 'box:' + (p && p.length ? p.join('.') : String(store.activeSectionPos))
+  store.setActiveSectionBox(patch, { coalesceKey })
   if (store.reanchorSelection) store.reanchorSelection()
-  clampNested(store, log)
+  // ⚠️ 嵌套传导必须等 DOM 重渲染（rebuildSections）落地再量，否则量到改之前的旧矩形
+  // → 外层不长大 / 内层不缩小。右侧 SizePanel.runNestedFit / 画布拖拽 onEnd 都走 rAF，这里保持一致
+  requestAnimationFrame(() => clampNested(store, log))
 }
 
 /** 手柄：按住左右拖 → 连续调这个值（拖动中只改 DOM 预览，松手才写文档：治“卡 + 边框抖”） */
@@ -245,7 +281,8 @@ function startValueDrag(e, key) {
         store.setActiveSectionBox(patch, { noUndo: true }) // 松手才写文档（一次）
       }
       if (store.reanchorSelection) store.reanchorSelection()
-      clampNested(store, log)
+      // 同 commit()：传导等下一帧 DOM 落地再量（拖拽松手才写文档，重渲染异步）
+      requestAnimationFrame(() => clampNested(store, log))
       log('CTX_SIZE_DRAG', { key, value: last })
     },
   })
@@ -272,7 +309,8 @@ function resetAll() {
 
 function syncHandles() {
   const ov = document.querySelector('#section-overlay')
-  if (ov) ov.classList.toggle('sg-resize-on', !!store.resizeMode)
+  // 手柄恒显示（与 Editor.updateOverlayOnScroll 同口径，见那里的注释）
+  if (ov) { ov.classList.add('sg-resize-on'); ov.classList.toggle('sg-size-tool', !!store.resizeMode) }
 }
 
 function toggleSize() {
@@ -292,6 +330,12 @@ function toggleSize() {
   log('CTX_SIZE_TOOL', { open: sizeOpen.value })
 }
 
+/** 面板里的「属性面板 ↗」：打开右侧属性面板并收起这块浮动面板（一个入口两件事，别让两个面板叠着） */
+function openPropsFromPanel() {
+  try { act('more') } catch {}
+  if (sizeOpen.value) toggleSize()
+}
+
 // 拖画布手柄改尺寸时 → 面板数值同步
 watch(() => store.boxRevision, () => { if (sizeOpen.value) loadCurrent() })
 
@@ -309,10 +353,34 @@ onBeforeUnmount(() => {
 })
 
 // ===== 其它动作 =====
+function selectOuter() {
+  const ok = store.selectParentSection && store.selectParentSection()
+  if (!ok) message.warning('已经是顶层，没有外层')
+  log('CTX_SELECT_OUTER', { ok })
+}
+
+function enterDrill() {
+  const p = store.getActivePath ? store.getActivePath() : null
+  const d = store.getActiveSectionData ? store.getActiveSectionData() : null
+  if (!p || !d || !Array.isArray(d.children) || !d.children.length) { message.warning('这块不是容器，进不去'); return }
+  store.drillPath = [...p]
+  log('CTX_DRILL_ENTER', { path: p.join('.') })
+}
+
 function act(kind) {
   const ed = store.editor
   const path = store.getActivePath ? store.getActivePath() : null
   if (!path || !ed) return
+  // ＋上 / ＋下：在锚点前/后插空行（与图层行的 ＋上/＋下 同源，都走 insertBlockByPath）
+  if (kind === 'before' || kind === 'after') {
+    const before = kind === 'before'
+    const ok = store.insertEmptyBlockByPath(path, { before })
+    log('CTX_BAR', { act: kind, path: path.join('.'), ok })
+    message[ok ? 'success' : 'warning'](ok
+      ? (before ? '已在上方插入空行' : '已在下方插入空行')
+      : '插入失败')
+    return
+  }
   if (kind === 'copy') {
     store.copyBlockByPath(path)
     log('CTX_BAR', { act: 'copy', path: path.join('.') })
@@ -373,6 +441,15 @@ function act(kind) {
 </style>
 
 <style>
+/* 未选中时：浮条不占位（仍留在 DOM 里，探针/尺寸面板照常可用）。
+   2026-10-31：工具栏改成两行后，这条视觉隐藏的浮条仍会吃掉 414px 宽 → 把「⋯」挤到第二行、
+   工具栏在"没选中"时看着像漏了一行。挪出文档流即可：高度仍由 .tf-bar 的 min-height 兜住，
+   选中/取消选中都不会改变工具栏高度（这条必须保住，见下面 2026-10-21 D6/D8/D9 的注释）。 */
+.ctx-bar.ctx-off {
+  position: absolute;
+  left: -99999px;
+  top: 0;
+}
 .size-float {
   position: fixed;
   z-index: 9997;

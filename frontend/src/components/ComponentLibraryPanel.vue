@@ -19,7 +19,7 @@
         <button class="cl-batch-btn" @click="myBatchMode = !myBatchMode">{{ myBatchMode ? '✕ 退出' : '☑ 批量' }}</button>
         <span v-if="myBatchMode" class="cl-batch-info">已选 {{ mySelected.size }}
           <button class="cl-batch-mini" @click="selectAllMy">全选</button>
-          <button class="cl-batch-mini" @click="mySelected.clear()">清空</button>
+          <button class="cl-batch-mini" @click="clearSelectedMy">清空</button>
           <button class="cl-batch-mini cl-batch-del" :disabled="!mySelected.size" @click="deleteSelectedMy">删除选中</button>
         </span>
       </div>
@@ -32,6 +32,11 @@
           </div>
           <div class="cl-my-info">
             <span class="cl-my-name">{{ c.name }}</span>
+            <!-- 来源角标：自制（结构，可再编辑） vs 导入（HTML 快照，改不了） -->
+            <span class="cl-my-badge" :class="isTreeComp(c) ? 'is-tree' : 'is-snap'"
+              :title="isTreeComp(c) ? '自定义组件：存的是积木结构，插入后仍可双击编辑' : '链接导入的快照：插入后只是一段静态内容，不能结构化编辑'">
+              {{ isTreeComp(c) ? '自制' : '导入' }}
+            </span>
             <span v-if="!myBatchMode" class="cl-my-add">＋插</span>
             <span v-if="!myBatchMode" class="cl-my-del" @click.stop="deleteMy(c)" title="删除此组件">🗑️</span>
           </div>
@@ -85,7 +90,7 @@
 </template>
 
 <script setup>
-import { ref, computed } from 'vue'
+import { ref, computed, onMounted, onBeforeUnmount } from 'vue'
 import { THEMES } from '../data/themeLibrary.js'
 import userSettings from '../utils/userSettings'
 
@@ -93,6 +98,12 @@ const emit = defineEmits(['insert'])
 
 const selTheme = ref(THEMES.length ? THEMES[0].id : null)
 const variantComp = ref(null)
+// 变体弹窗是自造遮罩（不是 n-modal），补 Esc 关闭
+function onVariantEsc(e) {
+  if (e.key === 'Escape' && variantComp.value) { variantComp.value = null; e.stopPropagation() }
+}
+onMounted(() => window.addEventListener('keydown', onVariantEsc, true))
+onBeforeUnmount(() => window.removeEventListener('keydown', onVariantEsc, true))
 
 // 我的组件（链接导入；P4 起镜像到 data/user_settings.json，换电脑不丢）
 const MY_COMPONENTS_KEY = 'my_components'
@@ -112,6 +123,10 @@ function toggleSelectMy(id) {
 function selectAllMy() {
   mySelected.value = new Set(myComps.value.map(c => c.id))
 }
+// 「清空」走函数只为与 selectAllMy / toggleSelectMy 成对（clear() 本身在 Vue 3 有效）
+function clearSelectedMy() {
+  mySelected.value = new Set()
+}
 function deleteSelectedMy() {
   const ids = new Set(mySelected.value)
   if (!ids.size) return
@@ -122,8 +137,21 @@ function deleteSelectedMy() {
 }
 
 function insertMy(c) {
-  if (!c || !c.html) return
+  if (!c) return
+  // ① 结构型（自制，P5）：直接把整棵积木树交给编辑器 → 插出来是**真积木**，
+  //    可选中/排序/嵌套/撤销，而且双击还能再改（用户 2026-10-30 拍板的"生死线"）。
+  if (isTreeComp(c) && c.tree) {
+    emit('insert', { name: c.name, tree: c.tree })
+    return
+  }
+  // ② 快照型（链接导入的老数据）：只能塞一段 HTML，插完就是死内容
+  if (!c.html) return
   emit('insert', { name: c.name, html: wrapSection(c.html) })
+}
+
+/** 是不是"结构型"自定义组件（相比之下老数据只有 html 快照） */
+function isTreeComp(c) {
+  return !!(c && c.kind === 'tree' && c.tree)
 }
 
 function deleteMy(c) {
@@ -217,6 +245,13 @@ function wrapSection(html) {
   font-size: 10px; color: #333; border-top: 1px solid #f5f5f5;
 }
 .cl-my-name { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+/* 来源角标：自制=可再编辑（蓝），导入=快照（灰） */
+.cl-my-badge {
+  flex-shrink: 0; font-size: 9px; line-height: 14px; padding: 0 4px; border-radius: 3px;
+  font-weight: 600; letter-spacing: 0.2px;
+}
+.cl-my-badge.is-tree { color: #1a73e8; background: #eaf2fe; }
+.cl-my-badge.is-snap { color: #8a8f98; background: #f0f1f3; }
 .cl-my-add { color: #1a73e8; font-weight: 600; flex-shrink: 0; }
 .cl-my-del { color: #ccc; font-size: 10px; flex-shrink: 0; }
 .cl-my-del:hover { color: #d93025; }

@@ -2,7 +2,7 @@
   <node-view-wrapper
     as="section"
     class="sg-block"
-    :class="{ 'sg-block-editing': editing, 'sg-block-selected': isStoreSelected, 'sg-dragging': dragging, 'sg-block-hidden': blockMeta.hidden, 'sg-block-locked': blockMeta.locked }"
+    :class="{ 'sg-block-editing': editing, 'sg-block-selected': isStoreSelected, 'sg-dragging': dragging, 'sg-block-hidden': blockMeta.hidden, 'sg-block-locked': blockMeta.locked, 'sg-tf': !!tfInfo }"
     :style="nodeStyle"
     :data-box="dataBoxAttr"
     @mousedown.prevent.stop="onMouseDown"
@@ -38,14 +38,15 @@
       @beforeinput.stop
     ></div>
     <!-- 显示模式：原样渲染内部 HTML + 嵌套子积木 -->
-    <div v-else class="sg-view" v-html="viewHtml"></div>
+    <!-- 旋转/缩放作用在**这一层**（内容层），外壳 section 保持正、只做高度自适应（用户 2026-10-31 拍板） -->
+    <div v-else class="sg-view" :style="viewStyle" v-html="viewHtml"></div>
   </node-view-wrapper>
 </template>
 
 <script setup>
 import { ref, computed, nextTick, watch, onBeforeUnmount } from 'vue'
 import { NodeViewWrapper } from '@tiptap/vue-3'
-import { parseSectionFragment, serializeSectionData, serializeSectionDataWithPath, collectSectionTree, parseChildrenAttr, parseBox, parseAnimAttr, parseMetaAttr, blockStyleString } from './sectionTree.js'
+import { parseSectionFragment, serializeSectionData, serializeSectionDataWithPath, collectSectionTree, parseChildrenAttr, parseBox, parseAnimAttr, parseMetaAttr, blockStyleString, tfValues, tfInnerStyle } from './sectionTree.js'
 import { animToStyleBlock, sceneToHtml, svgboardToHtml, scratchToSvg, pptboardToHtml } from '../animPresets.js'
 import { useEditorStore } from '../../stores/editor'
 import { log } from '../../utils/opLog.js'
@@ -64,15 +65,15 @@ const props = defineProps({
 
 const store = useEditorStore()
 const editing = ref(false)
-// 正在编辑的积木路径（null = 当前顶层积木本身）。双击落在嵌套积木上时，
-// 只编辑**那个**积木——否则事件冒泡到顶层 NodeView，会把整个两栏容器一起塞进编辑框，
-// 光标再 collapse 到末尾就落进了右栏（用户报"想编左栏却退回另外一个框里"）。
-const editPath = ref(null)
+// 说明（第 57 批 F2 更正）：这里以前有个 `editPath` ref，注释写着"双击落在嵌套积木上时只编辑那个积木"，
+// 但**从未被赋值/读取** —— 实际行为一直是"双击任意位置都把整个顶层容器放进编辑框"。
+// 光标位置由 focusEditBox 按双击坐标定位（那条修复是真的、有效的），所以用户感受上是"点哪编哪"。
+// 真要做"只编辑嵌套块"需要另开编辑载体（嵌套块没有 NodeView），属行为改动，留待拍板，不在此处擅自改。
+const editEl = ref(null)
 // 进入编辑态后的"抢焦保护窗口"：浏览器双击会执行"选词"默认行为，把焦点拉回编辑器本体
 // （实测 58ms focusin → 60ms focusout → 61ms 焦点回到 .ProseMirror），
 // 窗口内的 blur 一律不当真（不退出编辑态），并补焦一次。
 let editingFocusUntil = 0
-const editEl = ref(null)
 const isStoreSelected = ref(false)
 
 // 显示模式：嵌套子积木带 data-sg-path（点击可精确选中嵌套积木）；动画 <style> 注入最前
@@ -101,7 +102,9 @@ const viewHtml = computed(() => {
         : anim.type === 'pptboard' ? pptboardToHtml(anim, { height: box && box.h ? box.h : 0, bg })
         : sceneToHtml(anim)
     }
-    return (html || '<div style="padding:40px 20px;text-align:center;color:#999;">📑 空 PPT 板（双击打开工作台编辑）</div>')
+    return (html || (anim.type === 'pptboard'
+      ? '<div style="padding:40px 20px;text-align:center;color:#999;">📑 空 PPT 板（双击打开工作台编辑）</div>'
+      : '<div style="padding:56px 20px;text-align:center;color:#9aa4b2;font-size:13px;line-height:1.9;">🎬 空动画画板<br>双击这块画板打开工作台，添加角色并搭动画积木</div>'))
   }
   // 秀米式 SVG 画板（动画层 + 内容层 + 转场）
   if (anim && anim.type === 'svgboard') {
@@ -116,14 +119,23 @@ const viewHtml = computed(() => {
 // 动画：auto/loop/delay 直接注入内联 animation（独立属性，微信兼容）
 // ⚠️ 合成口径统一走 blockStyleString（store 的 DOM 兜底同步也用它，两边绝不漂移）
 const nodeStyle = computed(() => {
-  const out = blockStyleString({
+  return blockStyleString({
     style: props.node.attrs.style,
     box: props.node.attrs.box,
     children: parseChildrenAttr(props.node.attrs.children),
     anim: props.node.attrs.anim,
-  })
-  return out || undefined
+  }) || undefined
 })
+
+// ── 变换（第 31 批：外壳不转、内容转）────────────────────────────────
+// 用户拍板：选中容器/积木旋转时，转的是**里面的内容**；外壳永远是正的，
+// 只做"高度自适应"包住旋转后的内容（高度由 Editor 的 fit 统一算，和嵌套块同一套）。
+// 渲染口径与嵌套块共用 sectionTree.tfInnerStyle，两边绝不漂移。
+const tfInfo = computed(() => tfValues(parseBox(props.node.attrs.box)))
+const viewStyle = computed(() => tfInnerStyle(
+  { style: props.node.attrs.style, children: parseChildrenAttr(props.node.attrs.children) },
+  parseBox(props.node.attrs.box),
+) || undefined)
 
 // data-box 属性：编辑器内 PS 式隐藏检测（内容超出固定高度 → 整体隐藏）需要定位固定高度积木
 const dataBoxAttr = computed(() => {
@@ -133,6 +145,33 @@ const dataBoxAttr = computed(() => {
 
 // 图层元数据（v3.1 D1/D2/D3）：hidden/locked/name
 const blockMeta = computed(() => parseMetaAttr(props.node.attrs.meta) || {})
+
+/**
+ * 当前节点内容指纹（就地编辑缓冲只覆盖 html + children）。
+ * 用途：判断"编辑框里的内容是不是已经过期"，见下面的 watch。
+ */
+function contentFingerprint() {
+  const html = typeof props.node.attrs.html === 'string' ? props.node.attrs.html : ''
+  const kids = typeof props.node.attrs.children === 'string' ? props.node.attrs.children : '[]'
+  return html + '\u0000' + kids
+}
+let editSnapshot = ''
+
+/**
+ * 第 57 批（F2 实测）：编辑态下文档被**外部整体替换**（切换文章 / 导入 / 撤销到别的帧）时，
+ * `.sg-edit` 里还是进入编辑那一刻的旧快照 —— 而 `saveEdit()` 在 blur 时会把它
+ * `updateAttributes` 写回当前节点 → **上一篇文章的内容被写进新文章**（跨文章污染）。
+ * 对策：一旦发现 html/children 已不是编辑起点那份，立刻退出编辑态（丢弃缓冲，不回写）。
+ * 只在内容变了才退：改颜色/尺寸（style/box）不该打断正在打的字。
+ */
+watch(() => props.node, () => {
+  if (!editing.value) return
+  if (contentFingerprint() === editSnapshot) return
+  editing.value = false
+  setBlockEditing(false)
+  store.setBlockEditingUi(false)
+  log('EDIT_ABORT_REPLACED', { pos: myPos() })
+})
 
 function myPos() {
   try {
@@ -235,8 +274,11 @@ function onMouseDown(e) {
     dragState = { sourcePath: path, startX: e.clientX, startY: e.clientY, moved: false, free: freeBox, obsStopped: false }
     dragging.value = true
     window._editorDragTarget = null
-    document.addEventListener('mousemove', onDragMove)
+    document.addEventListener('mousemove', onDragMoveThrottled)
     document.addEventListener('mouseup', onDragUp)
+    lastDragEvt = { clientX: e.clientX, clientY: e.clientY }
+    stopAutoScroll()
+    autoScrollRAF = requestAnimationFrame(autoScrollTick)
     log('EDITOR_DRAG_START', { from: path.join('.'), mode: feel.dragMode })
   }
   if (store.resizeMode) {
@@ -318,12 +360,13 @@ function onGlobalMouseUp() {
 function onWindowBlur() {
   clearTimeout(dragTimer)
   clearPreMove()
+  stopAutoScroll()
   if (dragState) {
     clearFreePreview(dragState)
     dragState = null
     window._editorDragTarget = null
     hideDragLine()
-    document.removeEventListener('mousemove', onDragMove)
+    document.removeEventListener('mousemove', onDragMoveThrottled)
     document.removeEventListener('mouseup', onDragUp)
     dragging.value = false
   }
@@ -352,8 +395,11 @@ function onDragCancelKey(e) {
   e.preventDefault()
   e.stopPropagation()
   clearTimeout(dragTimer)
+  stopAutoScroll()
+  if (dragMoveRAF) { cancelAnimationFrame(dragMoveRAF); dragMoveRAF = 0 }
+  pendingDragEvt = null
   document.removeEventListener('mouseup', onGlobalMouseUp)
-  document.removeEventListener('mousemove', onDragMove)
+  document.removeEventListener('mousemove', onDragMoveThrottled)
   document.removeEventListener('mouseup', onDragUp)
   window.removeEventListener('blur', onWindowBlur)
   clearFreePreview(dragState)
@@ -365,9 +411,51 @@ function onDragCancelKey(e) {
 }
 window.addEventListener('keydown', onDragCancelKey, true)
 
+// ===== 拖拽自动滚动（问题⑦：拖到视口边缘自动滚动画布，不用手忙脚乱去拽滚动条）=====
+// 思路：拖拽期间跑一个 rAF 循环，光标进入滚动宿主上/下边缘 SCROLL_EDGE 像素内就按比例滚动；
+// 滚动后积木位置变了 → 用最后一次鼠标坐标重算落点（findDragTarget 走 elementFromPoint，天然跟随）。
+const SCROLL_EDGE = 90
+let autoScrollRAF = 0
+let lastDragEvt = null
+function dragScrollHost() {
+  const ed = props.editor
+  if (!ed || ed.isDestroyed || !ed.view || !ed.view.dom) return null
+  let h = ed.view.dom
+  while (h && h !== document.body) {
+    const cs = window.getComputedStyle(h)
+    if (cs.overflowY === 'auto' || cs.overflowY === 'scroll') return h
+    h = h.parentElement
+  }
+  return null
+}
+function autoScrollTick() {
+  autoScrollRAF = 0
+  if (!dragState || !lastDragEvt) return
+  const host = dragScrollHost()
+  if (!host) return
+  const r = host.getBoundingClientRect()
+  const y = lastDragEvt.clientY
+  let step = 0
+  if (y < r.top + SCROLL_EDGE) step = -Math.ceil(((r.top + SCROLL_EDGE) - y) / SCROLL_EDGE * 22)
+  else if (y > r.bottom - SCROLL_EDGE) step = Math.ceil((y - (r.bottom - SCROLL_EDGE)) / SCROLL_EDGE * 22)
+  if (step !== 0) {
+    host.scrollTop += step
+    // 滚动后落点可能变了：用最后一次鼠标坐标重算插入线（free 拖拽也顺带滚动）
+    const t = findDragTarget(lastDragEvt)
+    window._editorDragTarget = t
+    if (t && t.el) updateDragLine(t)
+    else hideDragLine()
+  }
+  autoScrollRAF = requestAnimationFrame(autoScrollTick)
+}
+function stopAutoScroll() {
+  if (autoScrollRAF) { cancelAnimationFrame(autoScrollRAF); autoScrollRAF = 0 }
+}
+
 // 组件卸载时清理全局监听
 onBeforeUnmount(() => {
   clearTimeout(dragTimer)
+  stopAutoScroll()
   document.removeEventListener('mouseup', onGlobalMouseUp)
   document.removeEventListener('mousemove', onDragMove)
   document.removeEventListener('mouseup', onDragUp)
@@ -452,6 +540,15 @@ function classifyTarget(el, e, forcedBefore) {
   const idx = tree.findIndex(t => t.pos === pos)
   if (idx < 0) return null
   const before = forcedBefore !== undefined ? forcedBefore : frac < 0.5
+  // 顶层**容器**也能"拖进去"（用户 2026-11-03：「卡片不可以嵌套、SVG 动画不可以往里面挪」）。
+  // 以前顶层一律 asChild:false —— 只有"已嵌套的子积木"能当落点，于是两栏布局/画板这类
+  // 顶层容器成了"进不去的墙"，用户只能开图层面板的布局模式绕路。
+  // 现在的落点语义（与 LayersPanel 右半拖拽一致）：中间 30%~70% = 放进容器；
+  // 贴上下边缘 = 仍然按"插到它前面/后面"排，不影响纯排序操作。
+  const canNest = !!(el.querySelector && el.querySelector('section'))
+  if (canNest && forcedBefore === undefined && frac > 0.3 && frac < 0.7) {
+    return { el, path: [idx], before: frac < 0.5, asChild: true }
+  }
   return { el, path: [idx], before, asChild: false }
 }
 
@@ -470,11 +567,12 @@ function updateDragLine(t) {
   if (!rect || rect.width === 0) { hideDragLine(); return }
   let y, x, w
   if (t.asChild) {
-    const inset = Math.max(8, rect.height * 0.1)
-    y = t.before ? rect.top + inset : rect.bottom - inset
-    x = rect.left + 10
-    w = Math.max(24, rect.width - 20)
+    // 放进容器：整框高亮，不画单线（单线会让人以为只是"插到前后"）
+    line.style.display = 'none'
+    updateDragBox(t)
+    return
   } else {
+    if (dragBox) dragBox.style.display = 'none'
     y = t.before ? rect.top : rect.bottom
     x = rect.left - 2
     w = Math.max(rect.width + 4, 80)
@@ -486,10 +584,60 @@ function updateDragLine(t) {
 }
 function hideDragLine() {
   if (dragLine) dragLine.style.display = 'none'
+  if (dragBox) dragBox.style.display = 'none'
+}
+// 「放进这个容器」时的落点提示：虚线框住整个容器（只画线的话用户分不清"放进"还是"排到前后"）
+let dragBox = null
+function ensureDragBox() {
+  if (!dragBox) {
+    dragBox = document.createElement('div')
+    dragBox.style.cssText = 'position:fixed;z-index:99998;border:2px dashed #1a73e8;border-radius:8px;' +
+      'background:rgba(26,115,232,.06);pointer-events:none;display:none;transition:none;'
+    document.body.appendChild(dragBox)
+  }
+  return dragBox
+}
+function updateDragBox(t) {
+  const box = ensureDragBox()
+  const r = t.el.getBoundingClientRect()
+  if (!r || !r.width) { box.style.display = 'none'; return }
+  box.style.display = 'block'
+  box.style.left = (r.left - 3) + 'px'
+  box.style.top = (r.top - 3) + 'px'
+  box.style.width = (r.width + 6) + 'px'
+  box.style.height = (r.height + 6) + 'px'
+}
+function pathStartsWith(p, prefix) {
+  if (!Array.isArray(p) || !Array.isArray(prefix)) return false
+  if (prefix.length > p.length) return false
+  for (let i = 0; i < prefix.length; i++) if (p[i] !== prefix[i]) return false
+  return true
+}
+
+/**
+ * 第 46 批：拖动延迟根因之一 —— 原来直接挂在 document.mousemove 上，
+ * 每帧都跑 findDragTarget()（collectSectionTree 全文档遍历 + 对每个 .sg-block
+ * getBoundingClientRect），SVG 画板节点一多就掉帧。改成 rAF 节流，一帧最多算一次。
+ */
+let dragMoveRAF = 0
+let pendingDragEvt = null
+function onDragMoveThrottled(e) {
+  pendingDragEvt = { clientX: e.clientX, clientY: e.clientY }
+  if (dragMoveRAF) return
+  dragMoveRAF = requestAnimationFrame(() => {
+    dragMoveRAF = 0
+    if (pendingDragEvt && dragState) onDragMove(pendingDragEvt)
+  })
+}
+function flushDragMove() {
+  if (dragMoveRAF) { cancelAnimationFrame(dragMoveRAF); dragMoveRAF = 0 }
+  if (pendingDragEvt && dragState) onDragMove(pendingDragEvt)
+  pendingDragEvt = null
 }
 
 function onDragMove(e) {
   if (!dragState) return
+  lastDragEvt = e
   // 位移阈值：长按激活后需移动 > 6px 才算真正拖动（防“按住没动、之后微动”误拖/粘连）
   if (!dragState.moved) {
     const th = Math.max(2, feelNum('dragThresholdPx', FEEL_DEFAULTS.dragThresholdPx))
@@ -524,6 +672,8 @@ function onDragMove(e) {
     return
   }
   const t = findDragTarget(e)
+  // 不能"放进自己肚子里"（自己和自己的后代都不能当容器）→ 退回排序语义
+  if (t && t.asChild && pathStartsWith(dragState.sourcePath || [], t.path || [])) t.asChild = false
   window._editorDragTarget = t
   if (t && t.el) updateDragLine(t)
   else hideDragLine()
@@ -532,8 +682,11 @@ function onDragMove(e) {
 function onDragUp(e) {
   clearTimeout(dragTimer)
   clearPreMove()
+  stopAutoScroll()
   document.removeEventListener('mouseup', onGlobalMouseUp)
   window.removeEventListener('blur', onWindowBlur)
+  // 松手前把最后一帧的落点算准，否则快速甩动时用的是上一帧的插入线位置
+  flushDragMove()
   if (dragState) {
     const t = window._editorDragTarget
     let ok = false
@@ -544,8 +697,9 @@ function onDragUp(e) {
       const cy = e && e.clientY != null ? e.clientY : dragState.startY
       const dx = cx - dragState.startX
       const dy = cy - dragState.startY
-      // 先抹预览内联样式再写文档：重渲染会带上正确值；不清的话旧 left/top 会闪一下
-      clearFreePreview(dragState)
+      // ⚠️ 第 46 批：先写文档、再撤预览。旧顺序是"先清 left/top 再写 box"，
+      // 清完到重渲染之间有一帧 DOM 还停在旧坐标，200ms 定时/点边框会读到旧几何
+      // 并把旧值回填 → 用户看到的「拖拽完成后一旦点击边框就又回去了」。
       if (dx !== 0 || dy !== 0) {
         const next = {
           ...f0,
@@ -556,6 +710,7 @@ function onDragUp(e) {
         if (store.markBlockOp) store.markBlockOp()
         if (store.reanchorSelection) store.reanchorSelection()
       }
+      clearFreePreview(dragState)
       log('EDITOR_DRAG_END', {
         from: dragState.sourcePath.join('.'),
         free: true, dx, dy, ok,
@@ -575,7 +730,7 @@ function onDragUp(e) {
     dragState = null
     window._editorDragTarget = null
     hideDragLine()
-    document.removeEventListener('mousemove', onDragMove)
+    document.removeEventListener('mousemove', onDragMoveThrottled)
     document.removeEventListener('mouseup', onDragUp)
     dragging.value = false
   }
@@ -606,6 +761,8 @@ function onMouseUp(e) {
 function enterEdit(e) {
   if (editing.value) return
   editing.value = true
+  // 记下进入编辑时的内容指纹：文档被外部整体替换（切文章/导入/撤销）时要靠它发现"编辑框里是旧快照"
+  editSnapshot = contentFingerprint()
   setBlockEditing(true)
   store.setBlockEditingUi(true)
   log('EDIT_ENTER', { pos: myPos() })
@@ -757,8 +914,7 @@ function saveEdit() {
 }
 
 // 选中高亮（跟随图层面板/工具栏选中状态）
-function syncSelected() {
-  const pos = myPos()
+function syncSelected() {  const pos = myPos()
   const hasNested = store.activeSectionPath && store.activeSectionPath.length
   isStoreSelected.value = !hasNested && pos !== null && store.activeSectionPos === pos
 }
@@ -803,6 +959,17 @@ onBeforeUnmount(() => {
 }
 .sg-view {
   display: contents;
+}
+/* ── 第 31 批：外壳不转、内容转 ───────────────────────────────────────
+   有变换时 section 自身**不再吃 transform**（inline 里那份由 boxToCss 生成，供导出用，
+   这里用 !important 压掉），变换改由内容层 .sg-view 承担 → 外壳永远横平竖直。
+   .sg-view 同时从 display:contents 变成真实盒子，才能当变换载体。 */
+.sg-tf {
+  transform: none !important;
+}
+.sg-block.sg-tf > .sg-view,
+.sg-tf > .sg-view {
+  display: block;
 }
 /* 图层增强 D1：隐藏 → 整块从画布移除（仍可在图层面板管理/恢复） */
 .sg-block-hidden {

@@ -65,6 +65,7 @@
 <script setup>
 import { ref } from 'vue'
 import { useMessage } from 'naive-ui'
+import { describeApiError } from '../utils/apiError.js'
 import axios from 'axios'
 
 const message = useMessage()
@@ -106,15 +107,34 @@ async function discoverImages() {
   try {
     const r = await axios.post('/api/scraper/discover', { url: targetUrl.value, max_images: 20 })
     scrapedImages.value = (r.data.images || []).map(img => ({ ...img, selected: false, broken: false }))
-    message.success('发现 ' + r.data.total_found + ' 张')
-  } catch { message.error('采集失败') } finally { loading.value = false }
+    if (scrapedImages.value.length) message.success('发现 ' + r.data.total_found + ' 张')
+    else message.warning('这个页面上没找到可用图片（logo/图标/按钮/banner/svg 会被过滤）')
+  } catch (e) {
+    // 别一律"采集失败"：后端对"内网/回环地址"是明确的 400 + 原因，遮掉它用户永远不知道为什么抓不到
+    message.error(describeApiError(e, '采集'))
+  } finally { loading.value = false }
 }
 
 async function downloadSelected() {
   const s = scrapedImages.value.filter(i => i.selected)
   if (!s.length) { message.warning('请先勾选'); return }
   dlLoading.value = true
-  try { await axios.post('/api/scraper/download', { urls: s.map(i => i.url) }); message.success('已下载到图库') }
-  catch { message.error('下载失败') } finally { dlLoading.value = false }
+  try {
+    // ⚠️ 后端签名是 `async def download_images(urls: list[str], ...)` —— 请求体必须是**裸数组**。
+    // 以前传 `{ urls: [...] }` → FastAPI 422 `list_type`（"Input should be a valid list"），
+    // 前端只 catch 成"下载失败"，用户完全看不出是自己参数错了、而且这条链路一次都没成功过。
+    const r = await axios.post('/api/scraper/download', s.map(i => i.url))
+    const list = Array.isArray(r.data?.results) ? r.data.results : []
+    const ok = list.filter(x => x.status === 'success').length
+    const bad = list.length - ok
+    if (ok && !bad) message.success(`已下载 ${ok} 张到图库`)
+    else if (ok) message.warning(`下载完成 ${ok} 张，失败 ${bad} 张（外链可能已失效或不允许抓取）`)
+    else message.error('下载失败：一张都没成功（外链可能已失效或不允许抓取）')
+    // 下载成功的勾掉，失败的留着让用户重试
+    const failedUrls = new Set(list.filter(x => x.status !== 'success').map(x => x.url))
+    scrapedImages.value.forEach(i => { i.selected = failedUrls.has(i.url) })
+  } catch (e) {
+    message.error(describeApiError(e, '下载'))
+  } finally { dlLoading.value = false }
 }
 </script>

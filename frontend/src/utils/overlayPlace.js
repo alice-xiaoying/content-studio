@@ -134,19 +134,64 @@ export function isBareContent(el) {
 /** 收集这块内容在**屏幕坐标**下的墨迹矩形（文字按行、图片按自身盒） */
 function screenInkRects(el) {
   const out = []
+  // 文字按**文本节点字形**取 client rects —— 不能用 selectNodeContents(el)：
+  // 那会给块级 <p> 的**整行框**（短文字被撑成整列宽），框就又变成"大空框"了。
+  // 用户 2026-10-31：内框要贴字/图的最小边界。
   try {
-    const rng = document.createRange()
-    rng.selectNodeContents(el)
-    for (const r of rng.getClientRects()) {
-      if (r.width > 0.5 && r.height > 0.5) out.push(r)
+    const walker = document.createTreeWalker(el, NodeFilter.SHOW_TEXT)
+    let n
+    while ((n = walker.nextNode())) {
+      if (!n.nodeValue || !n.nodeValue.trim()) continue
+      const rng = document.createRange()
+      rng.selectNodeContents(n)
+      for (const r of rng.getClientRects()) {
+        if (r.width > 0.5 && r.height > 0.5) out.push(r)
+      }
     }
-  } catch { /* Range 失败就不加文字部分 */ }
+  } catch { /* 失败就不加文字部分 */ }
   const media = el.querySelectorAll('img, svg, video, canvas')
   for (const m of media) {
     const r = m.getBoundingClientRect()
     if (r.width > 0.5 && r.height > 0.5) out.push(r)
   }
   return out
+}
+
+/**
+ * 内容墨迹的**轴对齐外接矩形**（视口坐标）——"旋转后内容的最小正框"。
+ *
+ * 旋转过的文字行/图片，`getClientRects()` 给的是**变换后**的轴对齐小矩形，
+ * 把它们并起来 = 紧贴旋转内容的最小**正**框；不含布局空格子，也**不随角度变斜**。
+ * 用户 2026-10-31（截图）：框要正的、贴内容最小边界，不要那块含空白的大斜框。
+ * 没墨迹（空块）→ 退回元素外接矩形。
+ */
+function contentAabb(el) {
+  const fallback = () => { const r = el.getBoundingClientRect(); return { left: r.left, top: r.top, width: r.width, height: r.height } }
+  // 文字用**文本节点字形**的 client rects（不是块级 <p> 的整行框）——
+  // 否则短文字会被撑成整列宽，框又变"大打空框"。图片/媒体用自身盒。
+  const rects = []
+  try {
+    const walker = document.createTreeWalker(el, NodeFilter.SHOW_TEXT)
+    let n
+    while ((n = walker.nextNode())) {
+      if (!n.nodeValue || !n.nodeValue.trim()) continue
+      const rng = document.createRange(); rng.selectNodeContents(n)
+      for (const q of rng.getClientRects()) if (q.width > 0.5 && q.height > 0.5) rects.push(q)
+    }
+  } catch {}
+  for (const m of el.querySelectorAll('img, svg, video, canvas')) {
+    const q = m.getBoundingClientRect(); if (q.width > 0.5 && q.height > 0.5) rects.push(q)
+  }
+  if (!rects.length) return fallback()
+  let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity
+  for (const q of rects) {
+    if (q.left < x0) x0 = q.left
+    if (q.top < y0) y0 = q.top
+    if (q.right > x1) x1 = q.right
+    if (q.bottom > y1) y1 = q.bottom
+  }
+  if (!(x1 > x0 && y1 > y0)) return fallback()
+  return { left: x0, top: y0, width: x1 - x0, height: y1 - y0 }
 }
 
 /**
@@ -212,6 +257,31 @@ function localInkBox(el) {
 }
 
 /**
+ * 未旋转时把局部墨迹框量好存缓存（key 变了才重量，避免每帧 Range 测量）。
+ * 关键：**块框调用也要调它**——否则"先选中（块框）→ 再改角度（内容框）"时
+ * 缓存是冷的，旋转后只能退回逆变换近似值，框会明显偏大（实测 160 的图标框成 302）。
+ */
+function refreshInkCache(el) {
+  const key = inkCacheKey(el)
+  const hit = inkCache.get(el)
+  if (hit && hit.key === key) return
+  const box = localInkBox(el)
+  if (box) inkCache.set(el, { key, box })
+}
+
+/**
+ * 把墨迹缓存从旧 DOM 元素搬到重建后的新元素。
+ * 嵌套积木写 box 会走 rebuildSections（整段 v-html 重渲染）→ 元素被换掉，
+ * WeakMap 按元素存 → 新元素缓存是冷的 → 旋转后只能用逆变换近似（框偏大）。
+ * 在重建前后做一次搬运，就能保住"转之前量好的"精确墨迹。
+ */
+export function transferInkCache(oldEl, newEl) {
+  if (!oldEl || !newEl || oldEl === newEl) return
+  const hit = inkCache.get(oldEl)
+  if (hit) inkCache.set(newEl, hit)
+}
+
+/**
  * 算「内容框」：返回框的未变换尺寸 + **框中心在屏幕上的坐标**。
  *
  * @param {Element} el 积木 DOM
@@ -219,12 +289,15 @@ function localInkBox(el) {
  * @returns {{w:number,h:number,cx:number,cy:number,tf:object|null}}
  *          cx/cy 是框中心（视口坐标）；把 w×h 的框以它为中心摆好、套上 tf 就是最终位置
  */
-export function frameOf(el, tight = false) {
+function frameOf(el, tight = false) {
   const tf = readTransform(el)
   const r = el.getBoundingClientRect()
   // 元素中心 = 框的旋转/缩放中心（origin:center），这个点不随 transform 移动
   const ecx = r.left + r.width / 2
   const ecy = r.top + r.height / 2
+
+  // 未旋转时顺手预热墨迹缓存（块框调用也要，见 refreshInkCache 注释）
+  if (!tf) refreshInkCache(el)
 
   if (!tight) {
     // 没变换时用 rect 的浮点值（offsetWidth 是整数，白板里会差半像素）
@@ -237,15 +310,10 @@ export function frameOf(el, tight = false) {
   const lcy = el.offsetHeight / 2
   const key = inkCacheKey(el)
 
+  // 先用缓存（未旋转时量好的精确局部框）；命中不了才退回逆变换近似
   let box = null
-  if (!tf) {
-    // 没旋转：直接量，顺便存进缓存（只算一次）
-    box = localInkBox(el)
-    if (box) inkCache.set(el, { key, box })
-  } else {
-    const hit = inkCache.get(el)
-    if (hit && hit.key === key) box = hit.box
-  }
+  const hit = inkCache.get(el)
+  if (hit && hit.key === key) box = hit.box
 
   if (!box) {
     // 冷启动 / 没有缓存：把屏幕矩形逆变换回局部，取并集。
@@ -300,11 +368,52 @@ export function frameOf(el, tight = false) {
 }
 
 /**
+ * 读出积木**实际生效**的变换（第 31 批回正，2026-11-02）。
+ * 变换的真实载体是内容层 `.sg-view`（外壳上的 transform 是被 CSS `!important` 中和的死值），
+ * 而拖拽预览只改 .sg-view 的行内 transform → 框必须**先读内容层**才能跟手。
+ * 老文章（transform 直接写在 section 上、无 .sg-view 或不带值）回退读外壳，行为不变。
+ */
+export function tfOf(el) {
+  if (!el || !el.querySelector) return readTransform(el)
+  const wrap = el.querySelector(':scope > .sg-view')
+  return (wrap && readTransform(wrap)) || readTransform(el)
+}
+
+/**
+ * 旋转/缩放块的**视觉本地盒**（Figma 式操作框的几何，2026-11-02 重做）。
+ *
+ * 业界口径（Figma/Fabric.js/PS 自由变换一致）：操作框 = 内容自己的盒子
+ * **乘上缩放、但不旋转前**的那个矩形，绕自己的中心转 θ 摆回屏幕。
+ *  · 尺寸：`.sg-view` 的 offsetWidth/Height（= 变换前布局盒，见 MEMORY 铁律）× |sx|,|sy|（= 肉眼看到的宽×高）
+ *  · 中心：AABB 中心。旋转/scale 都以 origin:center 进行 → AABB 中心 ≡ 视觉盒中心（translateY 也被 rect 吸收）
+ * 不带变换时 = rect 本身（cx/cy 为视口坐标，调用方自行换算宿主坐标）。
+ */
+function visualBox(el) {
+  const tf = tfOf(el)
+  const wrap = (el.querySelector && el.querySelector(':scope > .sg-view')) || el
+  const r = wrap.getBoundingClientRect()
+  const cx = r.left + r.width / 2
+  const cy = r.top + r.height / 2
+  if (!tf) return { w: r.width, h: r.height, cx, cy, tf: null }
+  return {
+    w: wrap.offsetWidth * Math.abs(tf.sx),
+    h: wrap.offsetHeight * Math.abs(tf.sy),
+    cx, cy, tf,
+  }
+}
+
+/**
  * 框的未变换尺寸（给拖拽基线用）。
  * ⚠️ 手柄基线必须和"你看到的框"一致：贴墨迹的框是 72 宽，拖 +40 就该是 112，
  *    不能拿块框 604 当基线（那是第 19 批"一拖就跳"的同款错误）。
  */
 export function frameSize(el, tight = false) {
+  // 旋转过 = 手柄画在"跟着内容转的操作框"上（Figma 式）→ 基线 = 它的**视觉尺寸**，
+  // 拖多少跟多少手；未变换 = 块框/墨迹框口径不变。
+  if (tfOf(el)) {
+    const v = visualBox(el)
+    return { w: Math.round(v.w), h: Math.round(v.h) }
+  }
   const f = frameOf(el, tight)
   return { w: f.w, h: f.h }
 }
@@ -316,7 +425,7 @@ export function frameSize(el, tight = false) {
  * @param {Element|null} host 框宿主（编辑器滚动容器）；不传 = 视口坐标
  * @param {boolean} tight 是否贴内容墨迹
  */
-export function overlayGeometry(el, host, tight = false) {
+function overlayGeometry(el, host, tight = false) {
   const f = frameOf(el, tight)
   // 各向外扩 2px（2px 边框要画在框外面）
   let left = f.cx - f.w / 2 - 2
@@ -331,6 +440,9 @@ export function overlayGeometry(el, host, tight = false) {
   return { left, top, width: f.w + 4, height: f.h + 4, tf: f.tf }
 }
 
+/** 外框相对"内容紧贴框"的外扩量（px）：两圈框必须分得开，别糊成一条双线。 */
+export const FRAME_PAD = 12
+
 /**
  * 把框摆到积木上（含旋转跟随）。
  *
@@ -340,63 +452,141 @@ export function overlayGeometry(el, host, tight = false) {
  * @param {'absolute'|'fixed'} mode
  * @param {boolean} tight 是否贴内容墨迹
  */
-export function placeOverlay(overlay, el, host, mode = 'absolute', tight = false) {
-  const g = overlayGeometry(el, host, tight)
+/**
+ * 手柄光标随积木旋转（用户 2026-11-03：「上下伸缩手柄，最上面那条边给我的箭头是跟边平行的」）。
+ *
+ * 背景：手柄画在**跟着内容转**的框上，但 cursor 是浏览器按"哪个光标好看"预置的字符串，
+ * 它不会跟着 transform 转 —— 块转 90° 后，"上边"那条边在屏幕上已经竖起来了，
+ * 光标却还是 `ns-resize`（竖直双箭头）→ 跟边平行，看着就是错的。
+ * 浏览器没法旋转系统光标，只能**按角度就近取四向之一**（Figma 同做法：转过 45° 才换向）。
+ *
+ * 角度约定：屏幕坐标 y 向下、角度从「东」起顺时针（与 CSS rotate(+deg) 同向），
+ * 直线无向（mod 180）：`ew`=0°、↖↘ `nwse`=45°、`ns`=90°、↗↙ `nesw`=135°。
+ *
+ * ⚠️ 2026-11-07 回正：原来两张表把 45/135 对调了（nw/se 写成 135、ne/sw 写成 45，
+ * 且 ring 里 45→nesw、135→nwse）。两处反了在 0°/90° 恰好抵消，所以一直没被发现，
+ * 但 45° 时等价于按 `base - deg` 取光标 → 上边手柄给出「跟边平行」的箭头，
+ * 正是用户反复复报的"鼠标箭头方向有误"。以 Editor.vue 建框时那张 0° 静态表为准：
+ *   nw/se → nwse-resize（45°）；ne/sw → nesw-resize（135°）。
+ */
+const HANDLE_BASE_ANGLE = { e: 0, w: 0, s: 90, n: 90, nw: 45, se: 45, ne: 135, sw: 135 }
+const CURSOR_RING = [
+  { a: 0, c: 'ew-resize' },
+  { a: 45, c: 'nwse-resize' },
+  { a: 90, c: 'ns-resize' },
+  { a: 135, c: 'nesw-resize' },
+]
+function cursorForHandle(dir, deg) {
+  const base = HANDLE_BASE_ANGLE[dir]
+  if (base == null) return ''
+  let a = (base + (Number(deg) || 0)) % 180
+  if (a < 0) a += 180
+  let best = CURSOR_RING[0]
+  let bestD = 999
+  for (const k of CURSOR_RING) {
+    let d = Math.abs(k.a - a)
+    if (d > 90) d = 180 - d
+    if (d < bestD) { bestD = d; best = k }
+  }
+  return best.c
+}
+
+export function placeOverlay(overlay, el, host, mode = 'absolute', tight = false, fixHandleCursors = true) {
+  // ── 第 31 批回正（2026-11-02，Figma 式）：外框 = **变换框**（跟内容一起转、带手柄）──
+  // 业界（Figma/Fabric.js/PS 自由变换）铁律：缩放手柄必须画在"跟内容同向"的框上——
+  // 它是操作坐标系，拖任何手柄 = 沿内容本地轴缩放，永远跟手、不拉扁。
+  // 上一轮修"框大而空"时误把带手柄的框改成了轴对齐正框：45° 时正框四角全是空白（大而空复发）、
+  // 90° 时侧手柄屏幕位移投影到本地轴为 0（拖了没反应）——"旋转后缩放一点不好用"的直接根源。
+  // 现在：框 = 内容视觉盒（本地尺寸 × |scale|），绕视觉中心转 deg → **既贴内容（问题①修复保留）、
+  // 又跟内容同向（手柄方向感恢复）**。占位问题交给虚线 AABB 框（placeAabb）。
+  const tf = tfOf(el)
+  let g
+  if (tf) {
+    const v = visualBox(el)   // 内容自己的盒×|scale|（贴内容、不含外壳空白带子）
+    let left = v.cx - v.w / 2 - 2
+    let top = v.cy - v.h / 2 - 2
+    if (host && host !== document.body) {
+      const c = host.getBoundingClientRect()
+      left = left - c.left + host.scrollLeft
+      top = top - c.top + host.scrollTop
+    }
+    g = { left, top, width: v.w + 4, height: v.h + 4, tf }
+  } else {
+    g = overlayGeometry(el, host, tight)
+  }
   let css =
-    'position:' + mode + ';pointer-events:none;z-index:9996;' +
+    'position:' + mode + ';pointer-events:none;z-index:500;' +
     'border:2px solid #1a73e8;border-radius:6px;display:block;' +
     'top:' + g.top + 'px;' +
     'left:' + g.left + 'px;' +
     'width:' + g.width + 'px;' +
-    'height:' + g.height + 'px;'
+    'height:' + g.height + 'px'
 
   if (g.tf) {
     const parts = []
     if (g.tf.deg) parts.push('rotate(' + g.tf.deg + 'deg)')
-    if (g.tf.sx !== 1 || g.tf.sy !== 1) parts.push('scale(' + g.tf.sx + ',' + g.tf.sy + ')')
-    // 顺序必须和 boxToCss 一致（rotate 先、scale 后），origin 必须也是 center
-    css += 'transform:' + parts.join(' ') + ';transform-origin:center;'
-    // 给框内文字（「已选中」标签）反向抵消用。⚠️ 不能用 inline 覆盖，
-    // 因为 placeOverlay 每次都整段重写 style，只能靠变量带下去。
-    css += '--sg-rot:' + (g.tf.deg || 0) + 'deg;--sg-fx:' + g.tf.sx + ';--sg-fy:' + g.tf.sy + ';'
+    // 框上**不再套 scale**（第 31 批回正）：视觉尺寸已按 |sx|,|sy| 算进 width/height，
+    // 框再转 θ 就是屏幕上的真身。scale 只留给 --sg-isx/isy 给手柄反向抵消用（手柄恒 10px）。
+    css += ';transform:' + parts.join(' ') + ';transform-origin:center;'
+    // 给「已选中」标签/手柄反向抵消用。⚠️ 不能用 inline 覆盖——placeOverlay 每次整段重写 style，只能靠变量带下去。
+    // 框只转不缩（scale 已算进 w/h）→ 手柄天然恒 10px，isx/isy 保留通道但恒为 1。
+    css += ';--sg-rot:' + (g.tf.deg || 0) + 'deg;--sg-fx:' + g.tf.sx + ';--sg-fy:' + g.tf.sy + ';'
+    css += ';--sg-isx:1;--sg-isy:1;'
   } else {
-    css += 'transform:none;--sg-rot:0deg;--sg-fx:1;--sg-fy:1;'
+    css += ';transform:none;--sg-rot:0deg;--sg-fx:1;--sg-fy:1;--sg-isx:1;--sg-isy:1;'
   }
 
   overlay.setAttribute('style', css)
+  // 手柄恒显示（用户 2026-11-03 反复报"拉不回来/拽不开"）：
+  // 以前这个 class 只在 updateOverlayOnScroll 里加，而**点选积木走的是 selectSection**，
+  // 它直接调 placeOverlay 不加 class → 点完一块积木根本看不到 8 个手柄，
+  // 要等滚一下/改个值才冒出来。放在这里 = 任何绘制路径都带手柄。
+  try { overlay.classList.add('sg-resize-on') } catch {}
+  // 手柄光标跟着框的角度走（否则转 90° 后上下手柄显示成"跟边平行"的箭头）
+  if (fixHandleCursors) {
+    const deg = g.tf ? (g.tf.deg || 0) : 0
+    const hs = overlay.querySelectorAll('[data-h]')
+    for (const h of hs) {
+      const c = cursorForHandle(h.getAttribute('data-h') || '', deg)
+      if (c && h.style.cursor !== c) h.style.cursor = c
+    }
+  }
   return g
 }
 
 /**
- * 第二套框：**占位框（外接矩形 / AABB）**，轴对齐、虚线。
+ * 第二套框：**占位框（外接矩形 / AABB）**，轴对齐、虚线、不带手柄。
  *
- * 它框的是**块框**（不是墨迹框）—— 因为"排版上占多少地方"由盒模型决定，
- * 和里面字写多长无关。所以你会看到：虚线 604 宽、实线 72 宽，
- * 一个回答"占了多大"，一个回答"内容有多大"，正是两个问题。
- *
- * 没有旋转/镜像时两者在视觉上没必要分家 → 不画虚线。
+ * 第 31 批回正（2026-11-02，对齐 PS/Figma 双框分工）：
+ *  · 实线框 = 变换框（placeOverlay，跟内容转、带手柄）—— 回答"内容长什么样、往哪缩"
+ *  · 虚线框 = 占位框（本函数，永远方正）—— 回答"这块排版上占了多少地方、会不会压邻居"
+ * 占位框框的是**外壳**（section 的布局盒，fitTfHeights 自适应后正好包住旋转内容的 AABB）。
+ * 没有旋转/缩放时两框重合没意义 → 不画。
  */
-export function placeAabb(box, el, host, mode = 'absolute') {
+export function placeAabb(box, el, host, mode = 'absolute', tight = false) {
   if (!box) return false
-  if (!readTransform(el)) { box.style.display = 'none'; return false }
+  const tf = tfOf(el)
+  if (!tf) { box.style.display = 'none'; return false }
   const r = el.getBoundingClientRect()
   let left = r.left
   let top = r.top
   if (host && host !== document.body) {
     const c = host.getBoundingClientRect()
-    left = r.left - c.left + host.scrollLeft
-    top = r.top - c.top + host.scrollTop
+    left = left - c.left + host.scrollLeft
+    top = top - c.top + host.scrollTop
   }
   box.setAttribute('style',
-    'position:' + mode + ';pointer-events:none;z-index:9995;' +
-    'border:1px dashed rgba(26,115,232,.45);border-radius:2px;' +
-    'display:block;' +
-    'top:' + top + 'px;' +
-    'left:' + left + 'px;' +
-    'width:' + r.width + 'px;' +
-    'height:' + r.height + 'px;'
+    'position:' + mode + ';pointer-events:none;z-index:490;' +
+    'border:1px dashed rgba(26,115,232,.45);border-radius:2px;display:block;' +
+    'top:' + top + 'px;left:' + left + 'px;' +
+    'width:' + r.width + 'px;height:' + r.height + 'px'
   )
   return true
+}
+
+/** 兼容旧调用名（第 31 批曾短暂把虚线框改成"贴内容视觉辅助框"，已回正为占位框）。 */
+function placeInnerFrame(box, el, host, mode = 'absolute') {
+  return placeAabb(box, el, host, mode)
 }
 
 /**

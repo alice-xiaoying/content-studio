@@ -155,6 +155,11 @@
       <button class="sp-btn sp-btn-primary" @click="reset">↺ 全部恢复自适应</button>
     </div>
     <div class="sp-tip">圆角作用于图片和边框（一起圆/方）；最小高只是保底下限，强制压缩请用高度；高度 &lt; 内容时整体隐藏（PS 式）。</div>
+    <!-- 第 49 批：残留缩放的说明（见 loadBox 里的解释） -->
+    <div v-if="scaleResid.x || scaleResid.y" class="sp-note">
+      这块还带着<b>缩放</b>留下的尺寸（旋转时拖角部手柄放大/缩小产生的，不写进宽高）。
+      把「宽度 / 高度」切回<b>自动</b>就会清掉缩放、回到原始尺寸。
+    </div>
   </div>
 </template>
 
@@ -183,6 +188,21 @@ const box = reactive({
 })
 const shadow = reactive({ type: 'outer', blur: 12, x: 0, y: 4, opacity: 20, color: '#000000' })
 const mode = reactive({ w: 'auto', h: 'auto', minH: 'auto', br: 'square', shadow: 'none', fit: 'auto' })
+// 残留缩放：旋转时拖角部手柄放大/缩小会把比例写进 box.tf.scale（视觉缩放，不是 width/height）。
+// 它看不见也摸不着，而「自动宽」只能把 width 交回布局 —— 缩放还挂着，块就永远回不到原样
+// （用户 2026-11-08：「旋转→放大→转回去→调自动，回不成原样」就是这么来的）。
+const scaleResid = reactive({ x: false, y: false })
+
+/** box.tf.scale 里哪个轴"不是 1"（镜像不算缩放） */
+function scaleResidueOf(b) {
+  const sc = (b && b.tf && b.tf.scale) || null
+  if (!sc) return { x: false, y: false }
+  const nx = Number(sc.x); const ny = Number(sc.y)
+  return {
+    x: Number.isFinite(nx) && Math.abs(nx - 1) > 1e-3,
+    y: Number.isFinite(ny) && Math.abs(ny - 1) > 1e-3,
+  }
+}
 
 const shadowColorValue = computed(() => {
   const c = shadow.color || '#000000'
@@ -225,8 +245,18 @@ function loadBox() {
   }
   box.shadow = b.shadow || null
   box.overflow = b.overflow || null
-  mode.w = box.w !== null ? 'custom' : 'auto'
-  mode.h = box.h !== null ? 'custom' : 'auto'
+  // autoW：用户显式把宽度设成「自动撑满」的标记（第 48 批）。
+  // 必须跟着积木走：切到别的块时清掉，否则会把上一个块的标记带过去。
+  box.autoW = b.autoW ? true : undefined
+  if (!box.autoW) delete box.autoW
+  // ⚠️ 第 49 批：有残留缩放时，宽/高**不能显示成「自动」**。
+  // 显示「自动」会让用户"再点一次自动"变成零操作（<select> 值没变 → 不发 change 事件），
+  // 这正是用户说的"调成自动完全没用"。显示「自定义」+ 下面那行说明，用户一选自动就能把缩放清掉。
+  const res = scaleResidueOf(b)
+  scaleResid.x = res.x
+  scaleResid.y = res.y
+  mode.w = (box.w !== null || res.x) ? 'custom' : 'auto'
+  mode.h = (box.h !== null || res.y) ? 'custom' : 'auto'
   mode.minH = box.minH !== null ? 'custom' : 'auto'
   mode.br = (box.br !== null || box.corners.some(c => c > 0)) ? 'round' : 'square'
   mode.shadow = (box.shadow && box.shadow.type) || 'none'
@@ -239,6 +269,7 @@ function loadBox() {
     shadow.color = box.shadow.color || '#000000'
   }
   loadingBox = false
+  loaded = snapshot()
 }
 
 function reload() { nextTick(loadBox) }
@@ -262,8 +293,57 @@ function onFitChange() {
 }
 
 function onModeChange(key) {
+  // 切「自动」= 把该键显式清成 null。diffPatch 会把 { w: null } 当成一次真实改动提交，
+  // applyBoxAtPath 据此删掉 box.w → 自适应生效；不再被 hasValue 闸门吞掉。
+  //
+  // ⚠️ 第 48 批（2026-11-08）：还要**强制提交一次**。
+  // 用户复报「旋转 30° → 转回 0°，再调成自动，完全没用」：那种状态下 box.w 本来就是 null
+  // （旋转归零已经把它撤掉了），diffPatch 算出"没有差异"→ 什么都不写 → 点击零反馈。
+  // 而视觉上块并没有撑满（box 可能是 null，渲染链压根不跑 boxToCss）。
+  // 强制写一次，让 store 把空 box 落成 `{}` → boxToCss 发 flex:1 1 0% → 真的撑满。
   if (mode[key] === 'auto') box[key] = null
-  commit({ final: true })
+  // 宽度自动要**记住**（box.autoW）：光靠"w 为 null"不够 ——
+  // 用户设自动 → 转一圈 → 归零，box 里只剩过 tf，归零后整体清空变 null，
+  // "自动=撑满"又丢了（实测宽度从 286 缩回 46）。autoW 是个显式标记，
+  // 转多少圈都跟着 box 走，归零时 box 里还留着它 → 渲染仍发 flex:1 1 0%。
+  if (key === 'w') {
+    if (mode.w === 'auto') box.autoW = true
+    else delete box.autoW
+  }
+  // 切「自动」= 回到自然尺寸：顺手把旋转/缩放留下的 tf.scale 撤掉。
+  // 不然 width 交回布局了、视觉还被 scale 顶着，用户看到的就是"点了自动没变化"（第 49 批）。
+  const extraTf = mode[key] === 'auto' ? dropScaleTf(key === 'w' ? 'x' : 'y') : undefined
+  commit({ final: true, forceKeys: mode[key] === 'auto' ? [key] : [], extraTf })
+}
+
+/**
+ * 生成"去掉残留缩放"后的 tf 补丁。
+ * @param {'x'|'y'|'both'} axis  要撤哪个轴；等比缩放（角手柄）= 两轴一起撤，避免拉扁
+ * @returns {object|null|undefined} undefined = 不需要动 tf；null = tf 整块清空
+ */
+function dropScaleTf(axis) {
+  const cur = store.getActiveSectionBox ? store.getActiveSectionBox() : null
+  const tf = cur && cur.tf
+  if (!tf || !tf.scale) return undefined
+  const nx = Number(tf.scale.x); const ny = Number(tf.scale.y)
+  const hasX = Number.isFinite(nx) && Math.abs(nx - 1) > 1e-3
+  const hasY = Number.isFinite(ny) && Math.abs(ny - 1) > 1e-3
+  if (!hasX && !hasY) return undefined
+  const sym = hasX && hasY && Math.abs(Math.abs(nx) - Math.abs(ny)) < 1e-3
+  const dropX = axis === 'both' || axis === 'x' || sym
+  const dropY = axis === 'both' || axis === 'y' || sym
+  const sx = dropX ? 1 : nx
+  const sy = dropY ? 1 : ny
+  const rest = { ...tf }
+  if (sx === 1 && sy === 1) delete rest.scale
+  else rest.scale = { x: sx, y: sy }
+  // 撤完缩放若整体回到恒等（0° / 无镜像 / 不透明）→ tf 整块清掉，别留空壳
+  const deg = ((Number(rest.rotate) || 0) % 360 + 360) % 360
+  const op = Number(rest.opacity)
+  const ident = deg === 0 && !rest.flipX && !rest.flipY && (Number.isNaN(op) || op === 1)
+  const next = ident ? null : rest
+  if (JSON.stringify(next) === JSON.stringify(tf)) return undefined
+  return next
 }
 
 // ===== 圆角（四角各自数值，0=方角） =====
@@ -348,6 +428,43 @@ function sameBox(a, b) {
     return va === vb
   })
 }
+
+/**
+ * 第 46 批：改成「最小差异补丁」。
+ * 旧实现 commit() 无脑 `{...box}` 把 16 个键全量写回，叠加 250ms 防抖与 reload 竞态：
+ *   · hasValue 闸门（全 null 就 return）让「切回自动」根本不写 store → 面板显示自动、
+ *     下次 reload 又从 store 读到旧值跳回自定义；
+ *   · 外部改 box → boxRevision → reload 覆盖面板 → 挂着的防抖又把旧全量补丁写回去
+ *     → "手填数值不生效 / 点一下空白又跳回对应数值"；
+ *   · @change 立即提交后没清 liveTimer，250ms 后再提交一次，中间 clampNested 已改过 box，
+ *     第二次把旧值覆盖回来。
+ * 现在只提交「相对上次从 store 读入的快照真的变了」的键，null 也算一次显式清除。
+ */
+let loaded = null
+function snapshot() {
+  const o = {}
+  for (const k of BOX_KEYS) o[k] = (box[k] === '' || box[k] === undefined) ? null : box[k]
+  return o
+}
+function eqVal(a, b) {
+  const na = a === undefined || a === '' ? null : a
+  const nb = b === undefined || b === '' ? null : b
+  if (na === nb) return true
+  if (Array.isArray(na) || Array.isArray(nb) || (na && typeof na === 'object') || (nb && typeof nb === 'object')) {
+    return JSON.stringify(na || null) === JSON.stringify(nb || null)
+  }
+  return false
+}
+function diffPatch() {
+  const patch = {}
+  for (const k of BOX_KEYS) {
+    let v = (box[k] === '' || box[k] === undefined) ? null : box[k]
+    let o = loaded ? (loaded[k] === undefined ? null : loaded[k]) : null
+    if (k === 'corners') { v = normCorners(v); o = normCorners(o) }
+    if (!eqVal(v, o)) patch[k] = v
+  }
+  return patch
+}
 /**
  * 嵌套自适应传导（nestedFit 规则 1/3/10）：内层超界 → 外层长大 / 外层变小 → 内层缩小 / 多栏等比。
  * ⚠️ 只在**输入结束**（Enter / 失焦的 change）时跑，不在打字途中跑：
@@ -362,7 +479,10 @@ function sameBox(a, b) {
  */
 let fitPending = false
 function runNestedFit(ctx) {
-  const p = store.activeSectionPath
+  // ⚠️ 把 path 在提交当时就固定下来：rAF 里再读 activeSectionPath，
+  // 若这 16ms 内用户点了空白换了选中，传导会打到别的积木上（第 46 批）。
+  const p = (ctx && ctx.path && ctx.path.length) ? [...ctx.path]
+    : (store.activeSectionPath ? [...store.activeSectionPath] : null)
   if (!p || !p.length) return
   const key = (ctx && ctx.coalesceKey) || null
   if (fitPending) return
@@ -379,26 +499,68 @@ function runNestedFit(ctx) {
   })
 }
 
+// 尺寸下限：40 × 24，与画布拖手柄同一口径（Editor.vue MINW/MINH）。
+// 用户 2026-11-03：布局里手填/拖到最后把容器挤成"一条缝"，八向手柄全叠在一条线上，
+// 想拽回来根本点不准 —— 手填这条路以前没有任何下限，写多少就是多少。
+const MINW = 40
+const MINH = 24
+
 function commit(opts = {}) {
-  const patch = { ...box }
-  Object.keys(patch).forEach(k => {
-    if (patch[k] === '' || patch[k] === undefined) patch[k] = null
+  // @change（Enter/失焦）与 250ms 防抖会先后触发，先取消挂着的防抖，避免同一份编辑写两次
+  clearTimeout(liveTimer)
+  const patch = diffPatch()
+  // forceKeys（切「自动」）：diffPatch 只在"和上次读入的快照不同"时才会带上这个键；
+  // 若值本来就是 null，patch 里根本没这个键 → 下面 real 为空 → 一次写都不发（点了没反应）。
+  // 所以这里先把强制键塞进 patch，再让它进 real。
+  const forced = new Set(Array.isArray(opts.forceKeys) ? opts.forceKeys : [])
+  for (const k of forced) {
+    patch[k] = (box[k] === '' || box[k] === undefined) ? null : box[k]
+  }
+  // 尺寸下限：夹住补丁并**回显到输入框**，否则"填 20 → 实际写 40 → 点一下又显示 20"
+  // 会被用户当成数值改不动。clamp 只作用于本次真正提交了的键。
+  for (const [k, min] of [['w', MINW], ['h', MINH], ['minH', MINH]]) {
+    if (typeof patch[k] === 'number' && Number.isFinite(patch[k])) {
+      const c = Math.max(min, Math.round(patch[k]))
+      patch[k] = c
+      if (box[k] !== c) box[k] = c
+    }
+  }
+  const cur = store.getActiveSectionBox() || {}
+  // 带残留缩放时，用户手填宽/高 = 明确要这个像素尺寸 → 缩放整块撤掉（否则视觉尺寸 = 填的数 × 缩放）
+  let extraTf = opts.extraTf
+  if (extraTf === undefined && (typeof patch.w === 'number' || typeof patch.h === 'number')) {
+    extraTf = dropScaleTf('both')
+  }
+  const hasTfPatch = extraTf !== undefined
+  // 只写「store 里确实还不是这个值」的键：reload 之后重复提交不会白压撤销快照
+  // forceKeys：用户显式点了「自动」——语义是"我要它撑满"，即使值没变也要落一次写，
+  // 否则 box 还是 null，渲染链不会发 flex:1 1 0%，点了等于没点（第 48 批）。
+  const real = Object.keys(patch).filter(k => {
+    if (forced.has(k)) return true
+    const nv = k === 'corners' ? normCorners(patch[k]) : patch[k]
+    const ov = k === 'corners' ? normCorners(cur[k]) : (cur[k] === undefined ? null : cur[k])
+    return !eqVal(nv, ov)
   })
-  // 积木上根本没有 box，而这份补丁也是"全空"的（面板初始的 corners 被深监听当成改动）
-  // → 什么都别写，也别压撤销快照
-  const hasValue = BOX_KEYS.some(k => k !== 'corners' && patch[k] !== null && patch[k] !== undefined && patch[k] !== '')
-  if (!hasValue) return
-  const cur = store.getActiveSectionBox()
-  // 连续输入（手填数值逐字符提交 / 连点圆角）算**一步撤销**：同一积木 1s 内的写入合并成同一帧
   const p = store.activeSectionPath
   const key = 'box:' + (p && p.length ? p.join('.') : String(store.activeSectionPos))
-  // ⚠️ 不能再靠「值变了才写」把传导一起挡掉（第 7 批实测）：
-  // 慢慢打字时 250ms 防抖早就把最终值写进文档了 → Enter 时 cur === patch → 直接 return
-  // → 传导永远不跑。所以这里只挡"写"，不挡传导。
-  const changed = !(cur && sameBox(cur, patch))
-  if (changed) store.setActiveSectionBox(patch, { coalesceKey: key })
-  // 输入结束（Enter / 失焦）才跑嵌套传导；打字途中只做实时预览
-  if (opts && opts.final) runNestedFit({ noWrite: !changed, coalesceKey: key })
+  if (real.length || hasTfPatch) {
+    const wp = {}
+    for (const k of real) wp[k] = patch[k]
+    if (hasTfPatch) wp.tf = extraTf
+    // 宽度这个键一动，就同步带上 autoW 标记（自动=true / 手填=清掉）。
+    // 它是"用户明确要撑满"的凭证：旋转归零会把 w 删掉，留着它才不会把自动宽弄丢。
+    if ('w' in wp || forced.has('w')) wp.autoW = box.autoW ? true : null
+    // 最小差异补丁：只改用户动过的键，null = 删除该键（切自动）。
+    // 不再把 shadow/br/overflow 等无关字段一起全量覆盖。
+    // keepEmptyBox：切「自动」时即使 box 被清空也要落成 {} ——
+    // 否则 box=null 时渲染链不跑 boxToCss，"自动=撑满"永远发不出去（第 48 批）。
+    store.setActiveSectionBox(wp, { coalesceKey: key, keepEmptyBox: forced.size > 0 })
+  }
+  // 同步快照：即使这次没写，也别让 250ms 后的防抖把同一份值再提交一遍
+  loaded = snapshot()
+  // ⚠️ 不能靠「没写」挡掉传导（第 7 批实测）：慢慢打字时防抖早把最终值写进文档了
+  // → Enter 时 cur === patch，若不跑传导，嵌套自适应永远不触发。
+  if (opts && opts.final) runNestedFit({ noWrite: !real.length && !hasTfPatch, coalesceKey: key, path: p })
 }
 
 function toggleOverflow(on) {
@@ -413,6 +575,9 @@ function reset() {
   store.pushUndo()
   store.clearActiveSectionBox({ noUndo: true })
   store.setActiveSectionCorner(null, null, { noUndo: true })
+  // 「全部恢复自适应」也要撤掉缩放（scale 不走 box.w/h，否则按钮按了还是老尺寸）—— 第 49 批
+  const tfp = dropScaleTf('both')
+  if (tfp !== undefined) store.setActiveSectionBox({ tf: tfp }, { noUndo: true })
   loadBox()
 }
 </script>
@@ -537,5 +702,15 @@ function reset() {
   margin-top: 8px;
   color: #999;
   line-height: 1.5;
+}
+.sp-note {
+  margin-top: 8px;
+  padding: 6px 8px;
+  border-radius: 4px;
+  background: #fff8e6;
+  border: 1px solid #ffe2a8;
+  color: #8a6100;
+  line-height: 1.55;
+  font-size: 11px;
 }
 </style>

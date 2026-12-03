@@ -2,7 +2,7 @@
   <div class="sc-overlay" v-if="visible" @mousedown.self="close">
     <div class="sc-panel" @mousedown.stop>
       <div class="sc-header">
-        <span>🔣 特殊符号</span>
+        <span>特殊符号</span>
         <button class="sc-close" @click="close">✕</button>
       </div>
       <div class="sc-tabs">
@@ -16,13 +16,21 @@
 </template>
 
 <script setup>
-import { ref, computed } from 'vue'
+import { ref, computed, watch, onBeforeUnmount } from 'vue'
 
 const props = defineProps({
   editor: { type: Object, required: true },
 })
 
 const visible = defineModel('visible', { type: Boolean, default: false })
+
+// Esc 关闭：自造浮层没有 naive-ui 那套键盘处理，得自己挂
+function onEsc(e) { if (e.key === 'Escape') { visible.value = false; e.stopPropagation() } }
+watch(visible, (v) => {
+  if (v) window.addEventListener('keydown', onEsc, true)
+  else window.removeEventListener('keydown', onEsc, true)
+}, { immediate: true })
+onBeforeUnmount(() => window.removeEventListener('keydown', onEsc, true))
 const activeTab = ref('common')
 
 const tabs = [

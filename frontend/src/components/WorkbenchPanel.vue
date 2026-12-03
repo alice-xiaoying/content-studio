@@ -1,5 +1,7 @@
 <template>
   <div class="wb-panel">
+    <AiBindingHint function-name="image_generation" label="生图" />
+
     <div style="display:flex;align-items:center;gap:8px;margin-bottom:12px;flex-wrap:wrap;">
       <n-radio-group v-model:value="mode" size="small" style="margin-right:8px;">
         <n-radio-button value="workflow">工作流</n-radio-button>
@@ -7,7 +9,16 @@
       </n-radio-group>
       <n-button size="small" @click="loadAll" :loading="loading">刷新</n-button>
       <n-button size="small" secondary @click="openComfyUI">在 ComfyUI 中打开</n-button>
-      <span v-if="!comfyRunning" style="color:#d03050;font-size:12px;">ComfyUI 未运行——本地流程不可执行（云端生图请用「文生图」tab）</span>
+    </div>
+
+    <!-- D9：插件状态可见（ComfyUI / 云端 / SAM），别等点了才报错 -->
+    <div class="wb-status">
+      <span v-for="m in aiMethods" :key="m.id" class="wb-st" :class="m.available ? 'on' : 'off'"
+            :title="m.detail ? statusDetail(m) : m.description">
+        <i class="wb-dot"></i>{{ m.name }}<b>{{ m.available ? '可用' : '不可用' }}</b>
+        <em v-if="!m.available">{{ m.description }}</em>
+      </span>
+      <span v-if="!aiMethods.length" class="wb-st off"><i class="wb-dot"></i>状态未知<em>点「刷新」重试</em></span>
     </div>
 
     <!-- 画廊卡片 -->
@@ -137,10 +148,15 @@
       </n-card>
 
       <div style="display:flex;gap:8px;">
-        <n-button type="primary" :loading="running" :disabled="selected.available === false" @click="run">
+        <n-button type="primary" :loading="running" :disabled="selected.available === false || !comfyRunning" @click="run">
           {{ running ? '执行中…' : '开始执行' }}
         </n-button>
         <n-button @click="resetForm">重置参数</n-button>
+      </div>
+      <!-- ComfyUI 没起时以前点「开始执行」只是转一圈然后报一个 ComfyUI 内部错，
+           用户看不出是环境问题（第 59 批 F4）。这里直接说清楚。 -->
+      <div v-if="!comfyRunning" class="wb-offline">
+        ComfyUI 没有在运行，执行会失败。请先启动 ComfyUI（启动器会一并拉起），再点「刷新」。
       </div>
 
       <n-alert v-if="job" :type="job.status === 'done' ? 'success' : job.status === 'error' ? 'error' : 'info'"
@@ -176,6 +192,7 @@ import { ref, computed, onMounted, onBeforeUnmount, watch, nextTick } from 'vue'
 import axios from 'axios'
 import { useMessage } from 'naive-ui'
 import GalleryPicker from './GalleryPicker.vue'
+import AiBindingHint from './AiBindingHint.vue'
 
 const message = useMessage()
 // C1（休整批C，DSH P0-2 修正方案）：从图库「去生图」跳 /ai?workflowId=img2img&imageId=X 进来。
@@ -192,8 +209,44 @@ let lastConsumedSig = ''
 const mode = ref('workflow')
 const loading = ref(false)
 const comfyRunning = ref(true)
+// D9：插件/服务实时状态（/api/ai/status 已在后端检测 ComfyUI 与 SAM）
+const aiMethods = ref([])
+
+function statusDetail (m) {
+  const d = m.detail || {}
+  return Object.keys(d).length
+    ? JSON.stringify(d, null, 0).replace(/[{}"]/g, '').replace(/,/g, ' · ')
+    : (m.description || '')
+}
+
+/**
+ * 状态带数据（ComfyUI / 云端生图 / 抠图）。
+ * ⚠️ 失败要重试一次：后端同时在跑一次"假 Key 生成"时，/api/ai/status 会被堵住几秒，
+ * 前端 axios 超时后只会得到"状态未知"——用户看到的是一条没有信息的黄条，还以为模型全挂了。
+ * 重试一次基本就回来了；仍失败才显示"状态未知 + 点刷新"。
+ */
+async function loadStatus (retry = 1) {
+  try {
+    const r = await axios.get('/api/ai/status')
+    const list = (r.data && r.data.methods) || []
+    if (!list.length && retry > 0) {
+      await new Promise((ok) => setTimeout(ok, 1200))
+      return loadStatus(retry - 1)
+    }
+    aiMethods.value = list
+  } catch (e) {
+    if (retry > 0) {
+      await new Promise((ok) => setTimeout(ok, 1200))
+      return loadStatus(retry - 1)
+    }
+    aiMethods.value = []
+  }
+}
 const workflows = ref([])
 const flows = ref([])
+// ComfyUI 真实基址（由 /api/workflows 带回）。以前两处写死 127.0.0.1:8188，
+// 端口一改就打开空白页，用户却以为 ComfyUI 挂了（第 59 批 F4）。
+const comfyUrl = ref('')
 const selected = ref(null)
 const formSteps = ref([])
 const entryParam = ref(null)       // {step, p} 入口图参数（从表单里提出来）
@@ -209,19 +262,21 @@ let pollTimer = null
 const shownItems = computed(() => (mode.value === 'flow' ? flows.value : workflows.value))
 const pk = (step, p) => `${step.step}::${p.key}`
 
-onMounted(() => { loadAll() })
-onBeforeUnmount(() => { if (pollTimer) clearInterval(pollTimer) })
+onMounted(() => { loadAll(); loadStatus() })
+onBeforeUnmount(() => { if (pollTimer) { clearInterval(pollTimer); pollTimer = null } })
 watch(mode, () => { if (selected.value) deselect() })
 // query（props）变化 → 重新消费一次（签名相同则跳过，避免重复压帧/重复预填）
 watch(() => `${props.initialWorkflowId || ''}|${props.initialImageId || ''}`, () => { consumeInitial() })
 
 async function loadAll() {
   loading.value = true
+  loadStatus()
   try {
     const [w, f] = await Promise.all([axios.get('/api/workflows'), axios.get('/api/flows')])
     workflows.value = (w.data.workflows || []).map(x => ({ ...x, kind: 'workflow' }))
     flows.value = (f.data.flows || []).map(x => ({ ...x, kind: 'flow' }))
     comfyRunning.value = !!((w.data && w.data.comfyui_running) || (f.data && f.data.comfyui_running))
+    comfyUrl.value = (w.data && w.data.comfyui_url) || (f.data && f.data.comfyui_url) || ''
   } catch (e) {
     message.error('加载列表失败：' + (e.response?.data?.detail || e.message))
   } finally {
@@ -325,7 +380,7 @@ async function polishPrompt(step, p) {
       vals.value[key] = r.data.prompt
       message.success('已润色为英文提示词')
     } else {
-      message.warning('润色返回为空（检查「设置 → 云端AI模型」是否配置了对话模型）')
+      message.warning('润色返回为空（检查「设置 → AI 模型」是否配置并绑定了对话模型）')
     }
   } catch (e) {
     message.error('润色失败：' + (e.response?.data?.detail || e.message))
@@ -348,6 +403,9 @@ const paintCanUndo = ref(false)
 const paintCanRedo = ref(false)
 const autoWmLoading = ref(false)
 const paintInitializedFor = ref('')   // 已初始化画布的图片来源 url，换图时重置
+// 涂抹画布是**单例**（页面上只有一个 canvas）。记下它归属于哪一步的哪个 mask，
+// 避免将来某个流程出现两个 mask 参数时，把同一张涂抹图悄悄塞给两个节点（第 59 批 F4）。
+const paintOwnerKey = ref('')
 
 function getPaintEl() {
   const v = paintCanvas.value
@@ -367,10 +425,9 @@ function paintSrc(step) {
       if (v && v.url) return v.url
     }
   }
-  if (entryParam.value && entryParam.value.step === step.step) {
-    const v = vals.value[pk(entryParam.value.step, entryParam.value.p)]
-    if (v && v.url) return v.url
-  }
+  // 入口图（流程级的原图）：以前这里有两个**完全相同**的分支
+  // （一个多判 `entryParam.step === step.step`，但紧接着又无条件执行同一段），
+  // 等于白写一遍。效果是：任何一步都能拿入口图当底图 —— 这是对的，保留语义、删掉重复。
   if (entryParam.value) {
     const v = vals.value[pk(entryParam.value.step, entryParam.value.p)]
     if (v && v.url) return v.url
@@ -384,6 +441,7 @@ function maybeInitPaint() {
     const src = paintSrc(step)
     if (src && src !== paintInitializedFor.value) {
       paintInitializedFor.value = src
+      paintOwnerKey.value = pk(step, primaryMask(step))
       initPaintCanvas(src)
       return
     }
@@ -520,6 +578,7 @@ async function doAutoWatermark(step) {
   autoWmLoading.value = true
   try {
     const resp = await axios.post('/api/ai/auto-watermark', { image_url: src })
+    if (resp.data?.error || !resp.data?.image_url) { message.error(resp.data?.error || '去水印未返回图片'); return }
     job.value = { status: 'done', images: [{ url: resp.data.image_url }], warnings: [] }
     message.success('一键去水印完成')
   } catch (e) {
@@ -564,6 +623,7 @@ function resetForm() {
 
 function resetPaintState() {
   paintInitializedFor.value = ''
+  paintOwnerKey.value = ''
   origCanvasImg = null
   paintMaskCanvas = null
   paintUndoStack.value = []
@@ -600,7 +660,9 @@ function onPick(img) {
   nextTick(maybeInitPaint)
 }
 
-function openComfyUI() { window.open('http://127.0.0.1:8188', '_blank') }
+// ComfyUI 基址：优先用后端带回的真实地址，兜底才是老默认值
+function comfyBase() { return comfyUrl.value || 'http://127.0.0.1:8188' }
+function openComfyUI() { window.open(comfyBase(), '_blank') }
 const pushing = ref(false)
 async function pushToComfyUI() {
   // 把当前参数值的工作流写进 ComfyUI 的 Workflows（content_studio 文件夹），再开 ComfyUI
@@ -612,7 +674,7 @@ async function pushToComfyUI() {
       ? `/api/flows/${selected.value.id}/push_comfyui`
       : `/api/workflows/${selected.value.id}/push_comfyui`
     const r = await axios.post(url, body)
-    window.open(r.data.comfyui_url || 'http://127.0.0.1:8188', '_blank')
+    window.open(r.data.comfyui_url || comfyBase(), '_blank')
     message.success('已发送到 ComfyUI：左侧 Workflows → content_studio 文件夹里点开即可')
   } catch (e) {
     message.error('发送失败：' + (e.response?.data?.detail || e.message))
@@ -661,6 +723,8 @@ async function run() {
     if (!mp) continue
     const key = pk(step, mp)
     if (vals.value[key]?.value) continue   // 已选图库遮罩，优先
+    // 涂抹画布只属于它初始化时那一步：别的 mask 参数不能顺手拿走同一张图
+    if (paintOwnerKey.value && paintOwnerKey.value !== key) continue
     try {
       const uploaded = await uploadPaintMask()
       if (uploaded) paintedMasks[key] = uploaded
@@ -690,21 +754,47 @@ async function run() {
 
 function startPoll(jobId) {
   if (pollTimer) clearInterval(pollTimer)
+  let netErrs = 0
+  const startedAt = Date.now()
   pollTimer = setInterval(async () => {
     try {
       const r = await axios.get(`/api/workflows/jobs/${jobId}`)
+      netErrs = 0
       job.value = r.data
       if (r.data.status === 'done' || r.data.status === 'error') {
         clearInterval(pollTimer); pollTimer = null
         running.value = false
         if (r.data.status === 'done') message.success('执行完成，产物已进图库')
       }
-    } catch { /* 网络抖动继续轮询 */ }
+    } catch {
+      // 网络抖动继续轮询 —— 但不能无限轮：后端重启/任务被清掉时，以前这条 setInterval
+      // 会永远转下去，「开始执行」按钮永久禁用（只能刷新页面）。
+      // 连续 8 次（约 20s）失败，或总时长超过 30 分钟 → 如实报错并解锁。
+      netErrs++
+      if (netErrs >= 8 || Date.now() - startedAt > 30 * 60 * 1000) {
+        clearInterval(pollTimer); pollTimer = null
+        running.value = false
+        job.value = { status: 'error', error: '任务状态查询失败（后端可能已重启）。请刷新后重试，产物可能已进图库。', images: [], warnings: [] }
+      }
+    }
   }, 2500)
 }
 </script>
 
 <style scoped>
+/* D9：插件状态条 —— 一行看清 ComfyUI / 云端 / SAM 到底能不能用 */
+.wb-status { display: flex; flex-wrap: wrap; gap: 6px 10px; margin-bottom: 12px; }
+.wb-st { display: inline-flex; align-items: center; gap: 5px; font-size: 11.5px;
+  border: 1px solid #e6e7eb; background: #fff; border-radius: 99px; padding: 2px 9px 2px 7px;
+  color: #3c4043; max-width: 100%; }
+.wb-st b { font-weight: 600; }
+.wb-st.on b { color: #1e6b36; }
+.wb-st.off b { color: #b42318; }
+.wb-st em { font-style: normal; color: #9aa0a6; font-size: 10.5px; }
+.wb-dot { width: 6px; height: 6px; border-radius: 50%; background: #dadce0; flex: none; }
+.wb-st.on .wb-dot { background: #1e8e3e; }
+.wb-st.off .wb-dot { background: #d93025; }
+
 .wb-grid {
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
@@ -722,4 +812,10 @@ function startPoll(jobId) {
 .wb-card-title { font-size: 14px; font-weight: 500; margin-bottom: 6px; }
 .wb-card-desc { font-size: 12px; color: #777; min-height: 32px; }
 .wb-card-meta { font-size: 11px; color: #999; margin-top: 6px; }
+/* ComfyUI 离线提示：一行琥珀色说明，不做成 alert 以免抢注意力 */
+.wb-offline {
+  margin-top: 8px; padding: 6px 10px; border-radius: 6px;
+  background: #fff8e6; border: 1px solid #ffe0a3; color: #8a6100;
+  font-size: 12px; line-height: 1.6;
+}
 </style>

@@ -1,6 +1,8 @@
 import { ref, computed } from 'vue'
 import { defineStore } from 'pinia'
 import { log } from '../utils/opLog.js'
+import { captureScroll, restoreScroll } from '../utils/scrollKeep.js'
+import { transferInkCache } from '../utils/overlayPlace.js'
 import {
   collectSectionTree,
   getByPath,
@@ -11,10 +13,10 @@ import {
   getSectionData,
   serializeSectionData,
   extractPlainText,
-  isInside,
   cleanupEmptyParagraphs,
   setImgRadiusInHtml,
 } from '../components/tiptap/sectionTree.js'
+import { clampNested, clampChildrenWidths, clampToPaper } from '../utils/nestedFit.js'
 
 export const useEditorStore = defineStore('editor', () => {
   const editor = ref(null)
@@ -23,6 +25,51 @@ export const useEditorStore = defineStore('editor', () => {
   const activeSectionPath = ref(null) // 嵌套积木的树路径 [i0, i1, ...]（优先于 pos）
   const activeSectionDom = ref(null)  // 被选中的 section DOM 元素（Editor.vue 直接设置）
   const blockEditing = ref(false)      // 积木是否处于内部文字编辑态（UI 用：右侧面板自动切到属性）
+  // 进入容器（P2-3b drill-in）：当前聚焦的容器绝对路径；null = 未进入。
+  // ⚠️ 纯视觉模式：只加 class + data-drill-* 标记，不碰数据模型/撤销栈/Tiptap 状态。
+  const drillPath = ref(null)
+
+  // ===== 视图偏好（P2-1 双色框 / P2-3 布局模式）=====
+  // 两者都是**纯显示层偏好**，不碰数据模型、不进撤销栈；持久化到 localStorage
+  // （与 `cs_arrow_move` 同一套做法，清偏好时两端一起清，见 pitfalls 69⑧）。
+  function readViewPref(key, dflt) {
+    try {
+      const v = localStorage.getItem(key)
+      return v == null ? dflt : v !== '0'
+    } catch { return dflt }
+  }
+  function writeViewPref(key, val) {
+    try { localStorage.setItem(key, val ? '1' : '0') } catch {}
+  }
+  /** 通知画布重画选中框（Editor 监听 window scroll → updateOverlayOnScroll） */
+  function nudgeOverlay() {
+    try { window.dispatchEvent(new Event('scroll')) } catch {}
+  }
+
+  /**
+   * P2-1 双色框：选中嵌套积木时，在它的**所在容器**上画一圈青色虚线框。
+   * 默认开（层级语义比"几何双框"更难自己猜出来）；设置项可关。
+   */
+  const showParentFrame = ref(readViewPref('cs_parent_frame', true))
+  function toggleParentFrame(v) {
+    showParentFrame.value = (v == null) ? !showParentFrame.value : !!v
+    writeViewPref('cs_parent_frame', showParentFrame.value)
+    nudgeOverlay()
+    return showParentFrame.value
+  }
+
+  /**
+   * P2-3 布局模式：默认**关**。
+   *  · 关：只显示操作对象框；拖拽**不允许嵌套**（右半拖拽也只做同级移动）→ 从根上消灭"不小心拖到别人底下"
+   *  · 开：画布给所有容器描一圈淡线；拖拽恢复"右半=嵌套进该行"
+   */
+  const layoutMode = ref(readViewPref('cs_layout_mode', false))
+  function toggleLayoutMode(v) {
+    layoutMode.value = (v == null) ? !layoutMode.value : !!v
+    writeViewPref('cs_layout_mode', layoutMode.value)
+    nudgeOverlay()
+    return layoutMode.value
+  }
 
   // ===== 撤销/重做（积木操作的自定义历史栈；文本编辑走 Tiptap history）=====
   const undoStack = ref([])   // 快照数组（getHTML 字符串）
@@ -208,6 +255,9 @@ export const useEditorStore = defineStore('editor', () => {
     undoStack.value.splice(idx + 1) // 丢掉 idx 之上的 cur 副本（与当前态相同，进 redo 无意义）
     undoStack.value.pop()           // 移除目标帧本体
     redoStack.value.push(cur)
+    // 撤销前记下滚动位置：setContent 整页替换会把滚动容器清空 → scrollTop 被钳到 0，
+    // clearSelection()→focus() 又把文档开头滚进视图 —— 用户「撤销后回到画布最初始的地方」的根因。
+    const scrollSnap = captureScroll(ed.view && ed.view.dom)
     // restoring：setContent 产生的 transaction 不算“文本操作”，否则下一次 Ctrl+Z 会被路由到 Tiptap（看着像无效）
     restoring = true
     suppressTextUntil = Date.now() + 400
@@ -217,6 +267,13 @@ export const useEditorStore = defineStore('editor', () => {
     structuralDepth = Math.max(0, structuralDepth - 1)
     textSteps = 0
     clearSelection()
+    // 选中被清掉了，但蓝框是 DOM 层的东西，没人通知它就停在撤销前的位置
+    // （用户看到的："撤一步，框还在那儿、还错位了"）。发个事件让 Editor 收起来。
+    try { document.dispatchEvent(new CustomEvent('sg:hide-overlays')) } catch {}
+    // 面板（变换/尺寸）靠 boxRevision 感知"文档被别的途径改了"；撤销走的是 setContent，
+    // path/pos 常常一模一样 → 不 bump 的话面板停在撤销前的值（用户点「流式」看着没反应）。
+    boxRevision.value++
+    restoreScroll(scrollSnap)
     lastBlockOpAt = Date.now() // 连按 Ctrl+Z 继续走积木栈
     setTimeout(() => { restoring = false }, 0)
     log('UNDO', { len: prev.length })
@@ -237,6 +294,7 @@ export const useEditorStore = defineStore('editor', () => {
     redoStack.value.splice(idx + 1)
     redoStack.value.pop()
     undoStack.value.push(cur)
+    const scrollSnap = captureScroll(ed.view && ed.view.dom)   // 与 undo 同因：setContent 会跳回顶部
     restoring = true
     suppressTextUntil = Date.now() + 400
     structuralDepth++
@@ -244,6 +302,13 @@ export const useEditorStore = defineStore('editor', () => {
     structuralDepth = Math.max(0, structuralDepth - 1)
     textSteps = 0
     clearSelection()
+    // 选中被清掉了，但蓝框是 DOM 层的东西，没人通知它就停在撤销前的位置
+    // （用户看到的："撤一步，框还在那儿、还错位了"）。发个事件让 Editor 收起来。
+    try { document.dispatchEvent(new CustomEvent('sg:hide-overlays')) } catch {}
+    // 面板（变换/尺寸）靠 boxRevision 感知"文档被别的途径改了"；撤销走的是 setContent，
+    // path/pos 常常一模一样 → 不 bump 的话面板停在撤销前的值（用户点「流式」看着没反应）。
+    boxRevision.value++
+    restoreScroll(scrollSnap)
     lastBlockOpAt = Date.now()
     setTimeout(() => { restoring = false }, 0)
     log('REDO', { len: next.length })
@@ -299,7 +364,7 @@ export const useEditorStore = defineStore('editor', () => {
     if (path && path.length) {
       const tree = collectSectionTree(ed)
       const node = getByPath(tree, path)
-      return node ? { style: node.style, html: node.html, children: node.children, box: node.box || null, anim: node.anim || null } : null
+      return node ? { style: node.style, html: node.html, children: node.children, box: node.box || null, anim: node.anim || null, meta: node.meta || null } : null
     }
 
     if (activeSectionPos.value !== null) {
@@ -460,6 +525,7 @@ export const useEditorStore = defineStore('editor', () => {
     const cleaned = cleanupEmptyParagraphs(ed)
     if (cleaned > 0) log('CLEANUP_EMPTY_PARAS', { removed: cleaned, source: 'move' })
 
+    clampNestedWidthToParent(insertedPath)
     // 更新选中到新位置
     activeSectionPath.value = insertedPath
     const top = collectSectionTree(ed)
@@ -467,28 +533,51 @@ export const useEditorStore = defineStore('editor', () => {
     if (topItem && typeof topItem.pos === 'number') {
       activeSectionPos.value = topItem.pos
     }
+    // ⚠️ 必须顺手重锚 DOM（随机拖拽实测，第 40 批）：
+    // `rebuildSections` 之后 Vue 会**复用** section 元素（patch 而不是重建），
+    // 旧的 activeSectionDom 仍然 connected，但它此刻代表的已经是"占了这个位置的**另一块**"
+    // → 蓝框/手柄画在别的积木上（用户看到的："拖完这块，框还留在原来那块"）。
+    // 只改 path/pos 不够，因为 updateOverlayOnScroll 优先用 activeSectionDom。
+    reanchorSelection()
     return true
   }
 
   /**
    * 在指定积木前/后插入空积木（空行占位，双击编辑填内容）——秀米式前插/后插空行
    */
-  function insertEmptyBlockByPath(path, { before = true, noUndo = false } = {}) {
+  /**
+   * 在指定积木的**前/后**插入一个新积木（内容可指定）
+   *
+   * 这是"锚点插入"的地基（P1-1）：以前只有写死内容的空行版本，只能从图层行触发；
+   * 现在参数化后，工具条、画布插入点、组件库都能往"某个积木的前/后"精确插。
+   *
+   * 顶层插入必须真的创建 PM 节点（否则 rebuildSections 按顶层数量对齐时会错位吞内容），
+   * 嵌套插入只需改父级的 children 数组。
+   */
+  function insertBlockByPath(data, path, { before = true, noUndo = false } = {}) {
     const ed = editor.value
-    if (!ed || ed.isDestroyed) return false
-    if (!path || !path.length) return false
-    // 入撤销栈：＋上/＋下 与拖拽/删除同属面板积木操作，口径统一（一步一快照）
-    if (!noUndo) pushUndo()
+    if (!ed || ed.isDestroyed) return null
+    if (!path || !path.length) return null
+    if (!data) return null
+    if (!noUndo) pushUndo()   // 与拖拽/删除/＋上＋下 口径统一：一步一快照
+
     const tree = collectSectionTree(ed)
-    const empty = { style: 'margin:12px 0;', html: '<p style="min-height:20px;color:#bbb;">空行</p>', children: [] }
-    const insertedPath = insertAtPath(tree, path, { asChild: false, before }, empty)
-    // 顶层插入：PM 文档需要真正的节点
+    const item = { style: data.style || null, html: data.html || '', children: Array.isArray(data.children) ? data.children : [] }
+    if (data.anim) item.anim = data.anim
+    if (data.box) item.box = data.box
+
+    const insertedPath = insertAtPath(tree, path, { asChild: false, before }, item)
+    if (!insertedPath || !insertedPath.length) return null
+
+    // 顶层：PM 文档需要真正的节点
     if (insertedPath.length === 1) {
       const schema = ed.state.schema
       const newNode = schema.nodes.section.create({
-        style: empty.style,
-        html: empty.html,
-        children: '[]',
+        style: item.style,
+        html: item.html,
+        children: JSON.stringify(item.children || []),
+        box: item.box ? JSON.stringify(item.box) : null,
+        anim: item.anim ? JSON.stringify(item.anim) : null,
       })
       const positions = []
       ed.state.doc.descendants((node, pos) => {
@@ -501,11 +590,84 @@ export const useEditorStore = defineStore('editor', () => {
     rebuildSections(ed, tree)
     // insertContentAt 顶层插入会残留 PM 空段落（非积木空行）——立即清理（与 moveBlockByPath 一致）
     const cleaned = cleanupEmptyParagraphs(ed)
-    if (cleaned > 0) log('CLEANUP_EMPTY_PARAS', { removed: cleaned, source: 'insertEmpty' })
-    // 选中新插入的空行
-    activeSectionPath.value = insertedPath
-    log('INSERT_EMPTY_BLOCK', { at: path.join('.'), before })
-    return true
+    if (cleaned > 0) log('CLEANUP_EMPTY_PARAS', { removed: cleaned, source: 'insertAt' })
+
+    clampNestedWidthToParent(insertedPath)
+    // 选中新积木（插入完能立刻接着操作，P1-5）
+    activeSectionPath.value = insertedPath.length > 1 ? insertedPath : null
+    const top = collectSectionTree(ed)
+    const topItem = getByPath(top, [insertedPath[0]])
+    if (topItem && typeof topItem.pos === 'number') activeSectionPos.value = topItem.pos
+    afterInsertContinuity(ed, insertedPath, item)
+    log('INSERT_BLOCK_AT', { at: path.join('.'), before, path: insertedPath.join('.') })
+    return insertedPath
+  }
+
+  /**
+   * P1-5 插入后的连续性：滚到可见 + 文字类直接进入可输入态。
+   *
+   * 秀米式"插完接着写"的落点：所有插入（组件库 / ＋空行 / 画布 +）都从
+   * insertBlockByPath 走，所以收口在这里，每个入口自动获益。
+   * 文字类判定（children 空 + 无 img/嵌套 section/svg + 纯文本不长）才自动进编辑态——
+   * 复杂组件（两栏/卡片/画板）自动进黑盒反而看不懂，只选中就好。
+   */
+  function afterInsertContinuity(ed, insertedPath, item) {
+    // 找到新积木的 DOM：顶层用 PM nodeDOM；嵌套用 data-sg-path（相对路径，pitfalls 见 serializeSectionDataWithPath）
+    let domEl = null
+    try {
+      const tree2 = collectSectionTree(ed)
+      const topIt = getByPath(tree2, [insertedPath[0]])
+      if (topIt && typeof topIt.pos === 'number') {
+        const d = ed.view.nodeDOM(topIt.pos)
+        domEl = d && d.tagName === 'SECTION' ? d : (d && d.closest ? d.closest('section') : null)
+      }
+      if (domEl && insertedPath.length > 1) {
+        const rel = insertedPath.slice(1).join('.')
+        const inner = domEl.querySelector('[data-sg-path="' + rel + '"]')
+        if (inner) domEl = inner.tagName === 'SECTION' ? inner : (inner.closest ? inner.closest('section') : inner)
+      }
+    } catch {}
+    if (!domEl || !document.body.contains(domEl)) return
+    // P1-5 连续性增强：插入即"选中"——把新积木 DOM 交给 store，蓝框与属性面板立刻跟上。
+    // 顶层容器插入后 activeSectionPos 有值但 activeSectionDom 为空 → propsContext 判成 'none'、
+    // 蓝框不显示，用户看不到"刚插的这块"、还得再点一下（也会连带"容器插完不能立即旋转"）。
+    activeSectionDom.value = domEl
+    // nearest：已在视野内就不动（不跳到屏幕中央）
+    try { domEl.scrollIntoView({ block: 'nearest', behavior: 'smooth' }) } catch {}
+
+    // 文字类 → 直接进可输入态（复用 SectionNodeView 的 enterEdit：派发 dblclick 走它自己的入口，
+    // 不绕过它内部的编辑框挂载/选区/抢焦逻辑）
+    if (!_isTypableText(item)) return
+    setTimeout(() => {
+      try {
+        if (!document.body.contains(domEl)) return
+        domEl.dispatchEvent(new MouseEvent('dblclick', { bubbles: true, cancelable: true, view: window }))
+      } catch {}
+    }, 60)   // 等 Vue NodeView 挂完（insertContentAt 后 NodeView 是异步渲染的）
+  }
+
+  /** 文字类积木判定（自动进编辑态的门槛） */
+  function _isTypableText(item) {
+    if (!item) return false
+    if (Array.isArray(item.children) && item.children.length) return false
+    const html = typeof item.html === 'string' ? item.html : ''
+    if (!html) return false
+    if (/<(img|section|svg|iframe|video|canvas)\b/i.test(html)) return false
+    const text = html.replace(/<[^>]+>/g, '').trim()
+    return text.length > 0 && text.length <= 120
+  }
+
+  /** 空行（图层行 ＋上/＋下、工具条 ＋空行 共用） */
+  const EMPTY_BLOCK_DATA = {
+    style: 'margin:12px 0;',
+    html: '<p style="min-height:20px;color:#bbb;">空行</p>',
+    children: [],
+  }
+
+  function insertEmptyBlockByPath(path, { before = true, noUndo = false } = {}) {
+    const ok = insertBlockByPath(EMPTY_BLOCK_DATA, path, { before, noUndo })
+    if (ok) log('INSERT_EMPTY_BLOCK', { at: path.join('.'), before })
+    return !!ok
   }
 
   /**
@@ -529,6 +691,10 @@ export const useEditorStore = defineStore('editor', () => {
     const node = getByPath(tree, path)
     if (!node) return false
     node.anim = anim && typeof anim === 'object' && Object.keys(anim).length ? anim : null
+    // anim 改了 → 文档变了，但 path/pos 没变。右边「动画」面板（和尺寸/变换面板一样）
+    // 靠 revision 感知"文档被别的途径改了"，不 bump 就会停在旧 anim 上 ——
+    // 表现为"给画板套了张板子，动画面板还显示选择列表，点移除直接把画板清空"（第 59 批 F4）。
+    boxRevision.value++
     if (path.length === 1) {
       const pos = typeof node.pos === 'number' ? node.pos : null
       if (pos === null) return false
@@ -568,7 +734,7 @@ export const useEditorStore = defineStore('editor', () => {
     if (!path) return false
     // 画布上连续拖拽缩放：调用方先 pushUndo 一次，后续传 noUndo
     if (!opts || !opts.noUndo) pushUndo({ coalesceKey: opts && opts.coalesceKey })
-    return applyBoxAtPath(path, patch)
+    return applyBoxAtPath(path, patch, opts)
   }
 
   /** 按路径设置 box（嵌套自适应传导用：需要改“任意一层”，不只是选中层） */
@@ -577,11 +743,115 @@ export const useEditorStore = defineStore('editor', () => {
     if (!ed || ed.isDestroyed) return false
     if (!path || !path.length) return false
     if (!opts || !opts.noUndo) pushUndo({ coalesceKey: opts && opts.coalesceKey })
-    return applyBoxAtPath(path, patch)
+    return applyBoxAtPath(path, patch, opts)
+  }
+
+  /**
+   * 「写完 box 之后」的重排后钩子（第 39 批 · B13 收尾）。
+   *
+   * 为什么需要：`fitTfHeights()`（外壳高度自适应 / `--sg-dy` 垂直补偿）住在 Editor.vue 的
+   * onCreate 闭包里，以前只在**选中/滚动/缩放拖拽**时跑。于是"在属性面板把角度改成 30°"
+   * 这条最常见的路径**根本不会触发它** → 外壳还是没转时的高度、补偿是 0，
+   * 要等用户下次点一下画布才突然长高/下移（看着像"转完没反应，点一下才动"）。
+   * 探针里也踩到过：旋转后量一次、改父容器宽度再量一次，中间那 8px 位移就是这一下补上的。
+   *
+   * 用 rAF 排一帧：写 box 引发的重渲染是异步的（rebuildSections / v-html 重刷），
+   * 同步量到的是改之前的矩形。
+   */
+  const afterBoxWriteHooks = new Set()
+  function onAfterBoxWrite(fn) {
+    if (typeof fn !== 'function') return () => {}
+    afterBoxWriteHooks.add(fn)
+    return () => afterBoxWriteHooks.delete(fn)
+  }
+  /**
+   * 嵌进容器后"装不下"收口（用户 2026-11-03：
+   * 「我的卡片是手动设置的长和宽，嵌套进两栏布局里它会超出布局外面，没有按最大长度走」）。
+   *
+   * 为什么必须在插入/移入时收：块写了 box.w 就变成 `flex:0 0 W`（不可压缩），
+   * 420 的卡片进 420 宽的栏 → 两栏都得 420 → 整个布局被顶到纸外，而它自己还"合法"。
+   * 收口逻辑：等一帧让 DOM 落定 → 量父容器的内容宽 → 超了就把 box.w 压到内容宽，
+   * 并在日志里留痕（不静默改数据，`NEST_W_CLAMPED` 可查）。
+   * 只处理**嵌进容器**的情况；顶层块不参与（顶层宽度由它自己和纸宽决定）。
+   */
+  function clampNestedWidthToParent(path) {
+    if (!path || path.length < 2) return
+    const ed = editor.value
+    if (!ed || ed.isDestroyed) return
+    // 交给 nestedFit 的传导（第 44 批）：
+    //   · 父容器**手填过宽** → 规则 1 让父跟着长（老口径，R6/R11 靠它）
+    //   · 父容器**宽度由 flex/grid 分配**（两栏布局的列）→ 父没有权力长，缩内层（用户要的"按最大长度走"）
+    // 以前这里只有一句"父 clientWidth 比子小就压成父宽"，遇到被撑大的父量到的是被撑大后的值 → 等于没夹。
+    // ⚠️ 必须把 `editor` 一起递过去：clampNested 第一句就是 `store.editor`，
+    // 少这一项会静默 return 0（它不报错，只是"什么也没做"——第一次接的时候踩了）。
+    const api = {
+      editor: ed,
+      getBoxByPath,
+      setBoxByPath,
+      resolveDomByPathExact,
+      resolveSectionDomByPath,
+      markBlockOp,
+      reanchorSelection,
+    }
+    const run = () => {
+      // B17：插入/移入带进来的"手填超宽"也要按纸宽收口。
+      // 只走 clampNested 是不够的：父容器若是自适应（没有 box.w），规则 1/3 都不会动，
+      // 于是 880 的块就原样留在 604 的纸上（`nested_overflow` N4 实测）。
+      try { clampToPaper(api, (k, v) => log(k, v), { path }) } catch {}
+      try { clampNested(api, (k, v) => log(k, v), { path }) } catch {}
+    }
+    // 两趟：插入/移入引发的重渲染是异步的，第一趟压完宽度，第二趟校验收敛（值没变就是 0）
+    requestAnimationFrame(() => { run(); requestAnimationFrame(run) })
+  }
+
+  function notifyBoxWrite(path) {
+    const p = Array.isArray(path) ? [...path] : null
+    scheduleChildFit(p)
+    if (!afterBoxWriteHooks.size) return
+    requestAnimationFrame(() => {
+      for (const fn of afterBoxWriteHooks) {
+        try { fn(p) } catch {}
+      }
+    })
+  }
+
+  // 「向下收口」排队（第 44 批）：容器被拖窄/改小之后，把里面手填过宽的子块一起收进来。
+  // 防重入：收口本身会写 box → 又会触发 notifyBoxWrite → 不设闸就会无限套娃。
+  const childFitQueue = new Set()
+  let childFitRunning = false
+  function scheduleChildFit(path) {
+    if (!path || !path.length) return
+    const key = path.join('.')
+    if (childFitQueue.has(key)) return
+    childFitQueue.add(key)
+    requestAnimationFrame(() => {
+      childFitQueue.delete(key)
+      if (childFitRunning) return
+      childFitRunning = true
+      try {
+        // B17（用户 2026-11-04 拍板：超纸自动缩回）：先把**这一块自己**收到纸宽内，
+        // 再往子块收 —— 顺序反了会"子块已经收好、父块还超纸"，还得再多跑一趟。
+        try {
+          clampToPaper({
+            editor: editor.value,
+            getBoxByPath,
+            setBoxByPath,
+            resolveDomByPathExact,
+          }, (k, v) => log(k, v), { path })
+        } catch {}
+        clampChildrenWidths({
+          editor: editor.value,
+          getBoxByPath,
+          setBoxByPath,
+          resolveDomByPathExact,
+          markBlockOp,
+        }, (k, v) => log(k, v), { path })
+      } catch {} finally { childFitRunning = false }
+    })
   }
 
   /** 真正写 box 的共同实现：顶层 setNodeMarkup / 嵌套重建树 */
-  function applyBoxAtPath(path, patch) {
+  function applyBoxAtPath(path, patch, opts = {}) {
     const ed = editor.value
     const tree = collectSectionTree(ed)
     const node = getByPath(tree, path)
@@ -590,7 +860,18 @@ export const useEditorStore = defineStore('editor', () => {
     Object.keys(next).forEach(k => {
       if (next[k] === null || next[k] === undefined || next[k] === '') delete next[k]
     })
-    node.box = Object.keys(next).length ? next : null
+    // ⚠️ 第 48 批（2026-11-08）：用户显式点「自动」时保留空对象 `{}`，不要退化成 null。
+    // 用户复报：「旋转 30° → 转回 0° → 再点宽度=自动，完全没用」。
+    // 根因：box 变 null 后 SectionNodeView 根本不跑 boxToCss（parseBox(null) = null）→
+    // 「宽度自动 = flex:1 1 0% 撑满」这条声明发不出去；面板上却显示"自动"，
+    // 再点一次也没有任何变化（值本来就是 null、diff 为空）→ 用户看到的是"点了没用"。
+    // 空对象语义与 null 一样（无任何显式约束），但能让渲染链走到"自动 = 撑满"这条分支。
+    // 只给显式动作开放（keepEmptyBox）——旋转归零这类"撤销回原样"仍回到 null，
+    // 否则一个原本贴着内容的块转一圈回来会突然被撑满，属于意外改版式。
+    // 例外：本来就是 `{}`（用户已经把它设成"自动=撑满"）→ 转一圈回来还是 `{}`，
+    // 别把用户刚设好的自动宽弄丢。
+    const wasEmptyObj = !!node.box && typeof node.box === 'object' && Object.keys(node.box).length === 0
+    node.box = Object.keys(next).length ? next : ((opts && opts.keepEmptyBox) || wasEmptyObj ? {} : null)
     boxRevision.value++
     // 写 box 一律是结构操作：① 事务不进 Tiptap history；② 引发的 docChanged 不计文字步
     // （否则"拖拽松手才写文档"这种晚到的写入会被算成文字步 → Ctrl+Z 被路由到 Tiptap → 撤不掉）
@@ -606,13 +887,65 @@ export const useEditorStore = defineStore('editor', () => {
       const activePath = getActivePath()
       if (activePath && activePath.join('.') === path.join('.')) reanchorSelection()
       syncBoxToDom(node.box, path)
+      if (node.box && node.box.tf) scheduleTopClamp(path)
+      notifyBoxWrite(path)
       return true
     }
+    // 嵌套：重建整段 v-html（DOM 元素会被换新）→ 重建前把"墨迹缓存"从旧元素搬到新元素。
+    // 否则旋转后新元素缓存是冷的，框会退回逆变换近似（实测 160 的图标框成 302）。
+    // 仅当这条 path 正是当前选中层时才搬（传导改别的层时不能张冠李戴）。
+    const oldActiveEl = activeSectionDom.value
+    const wasActive = (() => { const ap = getActivePath(); return !!ap && ap.join('.') === path.join('.') })()
     rebuildSections(ed, tree)
     const activePath2 = getActivePath()
     if (activePath2 && activePath2[0] === path[0]) reanchorSelection()
+    if (wasActive) transferInkCache(oldActiveEl, activeSectionDom.value)
     syncBoxToDom(node.box, path)
+    if (node.box && node.box.tf) scheduleTopClamp(path)
+    notifyBoxWrite(path)
     return true
+  }
+
+  /**
+   * 上边界保险（用户 2026-10-31：转过/缩放过之后不许顶出页面，越界就整体下移，
+   * 让"上边界"成为它的一条边）。
+   *
+   * 只在**带变换**的块上生效（普通积木在流里本来也顶不出去，`mt` 硬钉会跟用户抢）；
+   * 左右方向由缩放时的比例回弹负责（拖宽到白板宽就顶住）。
+   * 一帧后再量：写 box 引发的重渲染是异步的，同步量到的是旧矩形。
+   */
+  // 上边界夹取的"重试次数"（防自激：写入 → 重建 → 再量 → 再写 …）
+  const topClampTries = new Map()
+  function scheduleTopClamp(path) {
+    const key = path.join('.')
+    const n = topClampTries.get(key) || 0
+    if (n >= 3) return                       // 最多连纠 3 次，之后交给人（避免无限下推）
+    topClampTries.set(key, n + 1)
+    setTimeout(() => { if (topClampTries.get(key) === n + 1) topClampTries.delete(key) }, 600)
+    requestAnimationFrame(() => {
+      try {
+        const el = resolveDomByPathExact(path)
+        const board = document.querySelector('.ProseMirror')
+        if (!el || !board || !document.body.contains(el)) return
+        const br = board.getBoundingClientRect()
+        const r = el.getBoundingClientRect()
+        const dy = Math.round(br.top - r.top)
+        if (dy <= 1) { topClampTries.delete(key); return }
+        const b = getBoxByPath(path) || {}
+        if (!b.tf) return
+        let patch
+        if (b.mode === 'free') {
+          patch = { free: { ...(b.free || {}), y: (Number(b.free && b.free.y) || 0) + dy } }
+        } else {
+          // ⚠️ mt 必须 ≥0 且**必须真的变了**：历史数据里有负 mt，渲染时被 `mg()` 当 0，
+          // 于是"写进去 → 视觉没动 → 再写"会自激，块被无限下推（实测：整块飞出画布）。
+          const mt = Math.max(0, Math.round((Number(b.mt) || 0) + dy))
+          if (mt === Math.round(Number(b.mt) || 0) && mt === 0) { topClampTries.delete(key); return }
+          patch = { mt }
+        }
+        applyBoxAtPath(path, patch)
+      } catch {}
+    })
   }
 
   /** 读任意层的 box（嵌套自适应传导用） */
@@ -679,6 +1012,31 @@ export const useEditorStore = defineStore('editor', () => {
   }
 
   /**
+   * 按**绝对路径**精确取 DOM：
+   *   顶层用 collectSectionTree()[idx].pos → nodeDOM；嵌套用 data-sg-path 相对路径。
+   * 与 resolveSectionDomByPath 的区别：后者顶层只认 activeSectionPos（用于"重锚当前选中"），
+   * 不能取任意一层；drill-in 的面包屑/聚焦需要能取任意绝对路径。
+   */
+  function resolveDomByPathExact(path) {
+    const ed = editor.value
+    if (!ed || ed.isDestroyed || !path || !path.length) return null
+    const tree = collectSectionTree(ed)
+    const top = tree[path[0]]
+    if (!top || typeof top.pos !== 'number') return null
+    let el = null
+    try { el = ed.view.nodeDOM(top.pos) } catch {}
+    el = el && el.tagName === 'SECTION' ? el : (el && el.closest ? el.closest('section') : null)
+    if (!el) return null
+    if (path.length > 1) {
+      const rel = path.slice(1).join('.')
+      const inner = el.querySelector('[data-sg-path="' + rel + '"]')
+      if (!inner) return null
+      el = inner.tagName === 'SECTION' ? inner : (inner.closest ? inner.closest('section') : inner)
+    }
+    return el
+  }
+
+  /**
    * 重渲染（setNodeMarkup / rebuildSections）后重新锚定选中块：
    * 否则 activeSectionDom 指向已脱离的旧节点 → 蓝框、手柄、“已选中”全消失（用户报的“突然弹回去变未选中”）
    */
@@ -688,6 +1046,36 @@ export const useEditorStore = defineStore('editor', () => {
     const el = resolveSectionDomByPath(path)
     if (!el) return false
     activeSectionDom.value = el
+    return true
+  }
+
+  /**
+   * 选中外层（P2-2 / 问题⑧配套）：把当前选中积木升到它的父容器。
+   * - 嵌套积木（path.length>=2）才有父级；顶层无父级，返回 false。
+   * - 升到顶层容器（父 path 长度 1）→ 走顶层约定（activeSectionPath=null, activeSectionPos=pos），
+   *   与画布点选顶层积木完全一致，下游代码（含 hasSelection 修复）按顶层处理。
+   * - 升到嵌套容器 → 保持嵌套约定（activeSectionPath=父path）。
+   * 只切选中态，不进撤销栈、不碰数据模型。
+   */
+  function selectParentSection() {
+    const ed = editor.value
+    if (!ed || ed.isDestroyed) return false
+    const path = getActivePath()
+    if (!path || path.length < 2) return false
+    const parentPath = path.slice(0, -1)
+    const tree = collectSectionTree(ed)
+    const topNode = tree[path[0]]
+    if (parentPath.length === 1) {
+      const idx = parentPath[0]
+      const node = tree[idx]
+      if (!node || typeof node.pos !== 'number') return false
+      activeSectionPath.value = null
+      activeSectionPos.value = node.pos
+    } else {
+      activeSectionPath.value = parentPath
+      activeSectionPos.value = topNode ? topNode.pos : activeSectionPos.value
+    }
+    reanchorSelection()
     return true
   }
 
@@ -769,7 +1157,10 @@ export const useEditorStore = defineStore('editor', () => {
       const pmNode = ed.state.doc.nodeAt(pos)
       if (!pmNode) return false
       const tr = ed.state.tr
+      // ⚠️ 第 57 批（F2）：必须 spread 原 attrs —— setNodeMarkup 整份替换，
+      // 漏掉的属性会回默认值（旧实现漏了 meta → 改图片圆角/替换图片会把「隐藏/锁定」清掉）。
       tr.setNodeMarkup(pos, null, {
+        ...(pmNode.attrs || {}),
         style: node.style,
         html: node.html,
         children: JSON.stringify(node.children || []),
@@ -853,58 +1244,52 @@ export const useEditorStore = defineStore('editor', () => {
   /**
    * 上下移动（同级）：嵌套走树重建；顶层走 PM tr.move（避免 attrs 错乱/残留）
    */
+  /**
+   * 同级上移/下移一格（方向 -1 / +1）
+   *
+   * ⚠️ 这个函数原来自己写了一套（顶层用 `tr.move`，嵌套改 children），但它是**死代码**，
+   * 从未被 UI 调用过 —— 结果实测一接上就炸：当前 ProseMirror 版本**没有 `tr.move`**
+   * （`TypeError: io.move is not a function`），而且它按 `$pos.index()` 取邻居，
+   * 中间夹着空段落时会把 section 和 paragraph 对调，文档直接错乱。
+   *
+   * 正解：统一走 `moveBlockByPath` —— 上下文工具条的上移/下移一直用它，
+   * 里面已经处理了「删源 → 在目标位置新建/插入 → 重建 attrs → 清理空段落 → 更新选中」。
+   *
+   * 语义：**只在本层级内交换顺序，绝不改变嵌套深度**。跨层级请用 moveOut。
+   */
   function moveAdjacent(direction) {
     const ed = editor.value
-    if (!ed || ed.isDestroyed) return
+    if (!ed || ed.isDestroyed) return false
     const path = getActivePath()
-    if (!path) return
+    if (!path || !path.length) return false
     const tree = collectSectionTree(ed)
-    const item = getByPath(tree, path)
-    if (!item) return
     const parentPath = path.slice(0, -1)
-    // 入撤销栈：与 moveBlockByPath 一致（顶层 tr.move / 嵌套重建都是一步一快照）。
-    // 当前无 UI 触发点（死导出），但将来接入键盘/菜单时不能又踩"不可撤销"的坑。
-    pushUndo()
-    // 顶层：PM 级移动（tr.move 交换顺序）
-    if (parentPath.length === 0) {
-      const pos = item.pos
-      if (typeof pos !== 'number') return
-      const node = ed.state.doc.nodeAt(pos)
-      if (!node) return
-      const $pos = ed.state.doc.resolve(pos)
-      const idx = $pos.index()
-      const parent = $pos.parent
-      const targetIdx = idx + direction
-      if (targetIdx < 0 || targetIdx >= parent.childCount) return
-      const tr = ed.state.tr
-      let target
-      if (direction < 0) {
-        const prevNode = parent.child(targetIdx)
-        target = pos - prevNode.nodeSize
-      } else {
-        const nextNode = parent.child(targetIdx)
-        target = pos + node.nodeSize + nextNode.nodeSize
-      }
-      tr.move(pos, pos + node.nodeSize, target)
-      ed.view.dispatch(tr)
-      activeSectionPos.value = direction < 0 ? target : target - node.nodeSize
-      return
-    }
-
-    // 嵌套：树操作（改 attrs.children，不涉及 PM 顺序）
-    const parent = getByPath(tree, parentPath)
-    const arr = parent ? parent.children : tree
+    const parentNode = parentPath.length ? getByPath(tree, parentPath) : null
+    if (parentPath.length && !parentNode) return false
+    const siblings = parentPath.length ? (parentNode.children || []) : tree
     const idx = path[path.length - 1]
+    if (!Array.isArray(siblings) || idx < 0 || idx >= siblings.length) return false
     const targetIdx = idx + direction
-    if (targetIdx < 0 || targetIdx >= arr.length) return
-    arr.splice(idx, 1)
-    arr.splice(targetIdx, 0, item)
-    rebuildSections(ed, tree)
-    const newPath = [...parentPath, targetIdx]
-    activeSectionPath.value = newPath
-    const top = collectSectionTree(ed)
-    const topItem = getByPath(top, [newPath[0]])
-    if (topItem && typeof topItem.pos === 'number') activeSectionPos.value = topItem.pos
+    // 边界检查放在最前面：越界就什么都不做（包括不压撤销栈）
+    if (targetIdx < 0 || targetIdx >= siblings.length) return false
+    const toPath = [...parentPath, targetIdx]
+    return moveBlockByPath(path, toPath, { asChild: false, before: direction < 0 })
+  }
+
+  /**
+   * 把当前积木**移出所在容器**（升一级，放到该容器后面）
+   *
+   * 同样交给 moveBlockByPath：target = 父容器、asChild=false（与父同级）、before=false（排在父之后）。
+   * 自己写树操作会踩 rebuildSections 的硬约束 —— 它按「PM 顶层 section 的下标」对应 tree 的下标，
+   * 顶层数量不一致时会错位覆盖、吞内容（实测把 7 个节点吃成 3 个）。
+   */
+  function moveOut() {
+    const ed = editor.value
+    if (!ed || ed.isDestroyed) return false
+    const path = getActivePath()
+    if (!path || path.length < 2) return false      // 顶层没有"容器"可移出
+    const parentPath = path.slice(0, -1)
+    return moveBlockByPath(path, parentPath, { asChild: false, before: false })
   }
 
   /**
@@ -1024,23 +1409,24 @@ export const useEditorStore = defineStore('editor', () => {
   }
 
   return {
-    editor, selectedNode, activeSectionPos, activeSectionPath, activeSectionDom,
+    editor, selectedNode, activeSectionPos, activeSectionPath, activeSectionDom, drillPath,
     blockEditing, setBlockEditingUi,
     setEditor, updateSelectedNode,
     getActiveSectionData, getActiveSectionStyle, updateActiveSectionStyle,
     getActiveSectionBox, setActiveSectionBox, setBoxByPath, getBoxByPath, clearActiveSectionBox,
     setSectionMetaByPath,
-    resolveSectionDomByPath, reanchorSelection,
+    resolveSectionDomByPath, resolveDomByPathExact, reanchorSelection, onAfterBoxWrite,
     setActiveSectionCorner,
     getActiveSectionAnim, setActiveSectionAnim, clearActiveSectionAnim,
     updateBlockByPath,
-    getActivePath, canMoveAdjacent,
-    moveBlockByPath, deleteBlockByPath, deleteActiveBlock, moveAdjacent, copyActiveBlock, cutActiveBlock,
+    getActivePath, canMoveAdjacent, selectParentSection,
+    moveBlockByPath, insertBlockByPath, deleteBlockByPath, deleteActiveBlock, moveAdjacent, moveOut, copyActiveBlock, cutActiveBlock,
     copyBlockByPath, cutBlockByPath,
     setClipboardBlock, getClipboardBlock,
     insertEmptyBlockByPath,
     undo, redo, pushUndo, resetCoalesce, clearHistory, markTextOp, markInnerTextOp, markBlockOp,
     getLastOpType, boxRevision, resizeMode,
+    showParentFrame, toggleParentFrame, layoutMode, toggleLayoutMode,
     clearSelection, undoDepth, textStepsDbg,
     isStructural, beginStructural, endStructural, onDocChanged, textStepCount,
     pauseTextCounting, resumeTextCounting, consumeTextStep, addTextStep,

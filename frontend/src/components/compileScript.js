@@ -49,16 +49,18 @@ function actionToAnim(type, p, tx = 0, ty = 0, rot = 0, sc = 1) {
     ], dur: p.duration }
     case 'bounce': {
       const h = p.height || 30
-      const kf = [
-        { p: 0, css: { transform: withPre('translateY(0px)') } },
-        { p: 15, css: { transform: withPre(`translateY(${-h}px)`) } },
-        { p: 30, css: { transform: withPre('translateY(0px)') } },
-        { p: 45, css: { transform: withPre(`translateY(${-h * 0.6}px)`) } },
-        { p: 60, css: { transform: withPre('translateY(0px)') } },
-        { p: 75, css: { transform: withPre(`translateY(${-h * 0.3}px)`) } },
-        { p: 100, css: { transform: withPre('translateY(0px)') } },
-      ]
-      return { kf, dur: p.duration * (p.times || 3) }
+      // times = 弹几下：把 7 帧曲线重复 times 次（旧实现只是把 duration×times，
+      // 结果是"同一次弹跳放慢 3 倍"，用户设 3 次看到的还是 1 次）
+      const times = Math.max(1, Math.round(p.times || 1))
+      const one = [[0, 0], [0.15, -h], [0.3, 0], [0.45, -h * 0.6], [0.6, 0], [0.75, -h * 0.3], [1, 0]]
+      const kf = []
+      for (let r = 0; r < times; r++) {
+        one.forEach(([f, y], i) => {
+          if (r > 0 && i === 0) return
+          kf.push({ p: Math.round((r + f) / times * 100), css: { transform: withPre(`translateY(${y}px)`) } })
+        })
+      }
+      return { kf, dur: p.duration * times }
     }
     case 'fadeIn': return { kf: [{ p: 0, css: { opacity: 0 } }, { p: 100, css: { opacity: 1 } }], dur: p.duration }
     case 'fadeOut': return { kf: [{ p: 0, css: { opacity: 1 } }, { p: 100, css: { opacity: 0 } }], dur: p.duration }
@@ -334,7 +336,7 @@ export function compileLayerScript(layer, uid) {
 }
 
 /** 图层 HTML 包装（有脚本时）：onClick 用 label 包装 + checkbox */
-export function wrapLayerHtml(layer, uid, innerHtml) {
+function wrapLayerHtml(layer, uid, innerHtml) {
   const compiled = compileLayerScript(layer, uid)
   if (!compiled.hasAnim) return innerHtml
   const safeUid = String(uid || 'ly').replace(/\W/g, '')

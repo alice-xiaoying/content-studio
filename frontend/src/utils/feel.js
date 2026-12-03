@@ -2,7 +2,7 @@
  * 手感参数（v3.0）
  *
  * 用户 2026-09-13 定：**沙盒页下线**（试过了、手感满意）→ 参数直接作为主编辑器默认值，写在这里集中维护。
- * 想再拧：临时把 views/FeelSandbox.vue 从 _deprecated/ 拿回来挂个路由即可（本文件不用改）。
+ * 想再拧：调 FEEL 里的常量即可（历史上的 FeelSandbox 调试页已随 _deprecated/ 清理下线）。
  *
  * P4：持久层改走 userSettings（data/user_settings.json），localStorage 仅剩本地缓存。
  * 本文件是 import 期求值（早于 main.js 的 hydrate）→ 靠 cs-user-settings-hydrated 事件补刷。

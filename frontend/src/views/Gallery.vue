@@ -1,5 +1,23 @@
 <template>
-  <div style="padding: 20px; max-width: 1200px; margin: 0 auto;">
+  <div class="gal-page">
+    <!-- 两个页签：图库 / 编辑图片。
+         以前「编辑」是藏在图片详情弹窗底部、跳去一个没有返回按钮的独立页
+         （只能靠点左侧导航再回来才能退出），这里改成同一页面内切换。 -->
+    <div class="gal-tabs">
+      <button class="gal-tab" :class="{ on: tab === 'gallery' }" @click="tab = 'gallery'">
+        图库
+      </button>
+      <button class="gal-tab" :class="{ on: tab === 'editor' }" @click="openEditor()">
+        编辑图片
+      </button>
+      <span class="gal-tab-hint">
+        {{ tab === 'editor'
+          ? '画完可「覆盖原图」（路径不变，文章里的引用跟着更新）或「另存为新图」'
+          : '在图片详情里点「编辑」会带着这张图直接进编辑页' }}
+      </span>
+    </div>
+
+    <div v-show="tab === 'gallery'" class="gal-inner">
     <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 20px; flex-wrap: wrap; gap: 8px;">
       <h2 style="margin: 0;">图片库</h2>
       <div style="display: flex; gap: 8px; flex-wrap: wrap; align-items: center;">
@@ -69,7 +87,7 @@
           <n-descriptions-item label="尺寸">{{ selectedImage.width }} x {{ selectedImage.height }}</n-descriptions-item>
           <n-descriptions-item label="文件大小">{{ formatSize(selectedImage.file_size) }}</n-descriptions-item>
           <n-descriptions-item label="来源">{{ selectedImage.source }}</n-descriptions-item>
-          <n-descriptions-item label="上传时间">{{ selectedImage.created_at?.slice(0, 10) }}</n-descriptions-item>
+          <n-descriptions-item label="上传时间">{{ fmtDate(selectedImage.created_at) }}</n-descriptions-item>
           <n-descriptions-item label="标签">{{ selectedImage.tags?.join(', ') || '无' }}</n-descriptions-item>
         </n-descriptions>
         <div v-if="selectedImage.description" style="text-align: left; margin-top: 8px;">
@@ -81,8 +99,8 @@
         <div style="display: flex; gap: 8px;">
           <n-button @click="editImage">编辑</n-button>
           <!-- C1（休整批C，DSH P0-2）：图库送生图入口（img2img 链路原先只有消费端没发起端）。
-               带 imageId + workflowId=img2img 跳 /ai，WorkbenchPanel 收到 props 后自动选中
-               图生图工作流并把本图填进入口图位（详见 WorkbenchPanel/AiGenerate）。 -->
+               带 imageId + workflowId=img2img 跳 /ai-workflow?tab=workbench，WorkbenchPanel 收到 props 后自动选中
+               图生图工作流并把本图填进入口图位（详见 WorkbenchPanel；AI 生成已并入「AI 工作流」页）。 -->
           <n-button tertiary @click="sendToGenerate" title="把这张图作为原图送进图生图工作流">去生图</n-button>
           <n-button @click="aiAnalyzeImage" :loading="analyzeLoading">AI 分析标签</n-button>
           <n-popconfirm @positive-click="deleteSelectedImage">
@@ -92,17 +110,45 @@
         </div>
       </template>
     </n-modal>
+    </div>
+
+    <!-- 编辑页：图库页签不动（v-show 保状态），切回来还是原来的筛选/滚动 -->
+    <ImageEditor
+      v-if="tab === 'editor'"
+      :image-id="editImageId"
+      embedded
+      @back="tab = 'gallery'"
+      @saved="onEditedSaved"
+    />
   </div>
 </template>
 
 <script setup>
-import { ref, onMounted } from 'vue'
+import { fmtDate } from '../utils/datetime.js'
+import { ref, nextTick, onMounted } from 'vue'
 import { useMessage } from 'naive-ui'
-import { useRouter } from 'vue-router'
+import { useRoute, useRouter } from 'vue-router'
+import ImageEditor from './ImageEditor.vue'
+import { describeApiError } from '../utils/apiError.js'
 import axios from 'axios'
 
 const message = useMessage()
+const route = useRoute()
 const router = useRouter()
+
+// 页签：gallery（图库）/ editor（编辑图片）
+const tab = ref(route.query?.tab === 'editor' ? 'editor' : 'gallery')
+const editImageId = ref(route.query?.imageId ? Number(route.query.imageId) : null)
+
+function openEditor(img) {
+  if (img && img.id) editImageId.value = img.id
+  tab.value = 'editor'
+}
+
+function onEditedSaved() {
+  // 覆盖原图后图库里的缩略图要重拉（文件名没变，但内容变了）
+  loadImages()
+}
 
 const images = ref([])
 const tags = ref([])
@@ -118,9 +164,9 @@ const analyzeLoading = ref(false)
 
 // 批量选择
 const selectedIds = ref(new Set())
-const selectedKeys = ref([])
 const batchWmLoading = ref(false)
 const batchWmDone = ref(0)
+const batchWmFailed = ref(0)
 const batchWmCancelled = ref(false)
 
 // C10（休整批C）：批量去水印在跑的时候，「取消选择」不能只是清勾选——在途循环要真的停下来
@@ -130,8 +176,8 @@ function cancelSelection() {
     batchWmCancelled.value = true
     message.info('正在停止批量去水印…')
   }
-  selectedIds.value.clear()
-  selectedKeys.value = []
+  // 换新 Set 与其它批量面板写法统一（clear() 在 Vue 3 集合 handler 下同样有效）
+  selectedIds.value = new Set()
 }
 
 async function batchWatermark() {
@@ -139,12 +185,16 @@ async function batchWatermark() {
   if (ids.length === 0) return
   batchWmLoading.value = true
   batchWmDone.value = 0
+  batchWmFailed.value = 0
   for (const id of ids) {
     try {
       // C10（休整批C）：用户在跑的过程中点了「取消选择」→ 立刻停，不再处理剩余图片
       if (batchWmCancelled.value) break
       const info = (await axios.get('/api/images/' + id)).data
       const result = await axios.post('/api/ai/auto-watermark', { image_url: '/' + info.filepath.replace(/\\/g, '/') })
+      // 后端失败时是 200 + {error}（ComfyUI 离线/没检出蒙版），
+      // 旧代码直接 fetch(undefined) → 抛错 → 被裸 catch 吞掉 → 用户看到"批量完成"其实一张没成
+      if (result.data?.error || !result.data?.image_url) throw new Error(result.data?.error || '未返回图片')
       // 保存去水印结果到图库
       // C1+（休整批C）：原写死 http://127.0.0.1:8000 —— 后端换端口就取回失败（同 F1 前端侧）
       const resp = await fetch(result.data.image_url)
@@ -153,15 +203,16 @@ async function batchWatermark() {
       form.append('file', blob, 'wm_' + Date.now() + '_' + id + '.png')
       form.append('tags', '去水印')
       await axios.post('/api/images/upload', form)
-    } catch { /* 单个失败继续 */ }
+    } catch { batchWmFailed.value++ }
     batchWmDone.value++
   }
   const cancelled = batchWmCancelled.value
   batchWmCancelled.value = false
   selectedIds.value = new Set()
-  selectedKeys.value = []
   batchWmLoading.value = false
   if (cancelled) message.info(`已取消批量去水印（完成 ${batchWmDone.value} 张）`)
+  else if (batchWmFailed.value >= ids.length) message.error(`批量去水印全部失败（${batchWmFailed.value} 张）：检查 ComfyUI 是否已启动`)
+  else if (batchWmFailed.value) message.warning(`批量去水印完成 ${batchWmDone.value - batchWmFailed.value} 张，失败 ${batchWmFailed.value} 张`)
   else message.success('批量去水印完成')
   await loadImages()
   await loadTags()
@@ -175,7 +226,6 @@ function onImageClick(e, img) {
     } else {
       selectedIds.value.add(img.id)
     }
-    selectedKeys.value = [...selectedIds.value]
   } else {
     // 普通点击：打开详情
     showDetail(img)
@@ -196,7 +246,6 @@ async function batchDelete() {
     } catch { /* 单个失败继续下一个 */ }
   }
   selectedIds.value = new Set()
-  selectedKeys.value = []
   message.success('成功删除 ' + success + ' / ' + count + ' 张')
   await loadImages()
   await loadTags()
@@ -235,16 +284,20 @@ async function loadTags() {
   try { const r = await axios.get('/api/tags/stats'); tags.value = r.data } catch (e) { /* */ }
 }
 
-async function handleUpload({ fileList }) {
-  for (const f of fileList) {
-    const form = new FormData()
-    form.append('file', f.file)
-    try {
-      await axios.post('/api/images/upload', form)
-      message.success('上传成功: ' + (f.name || ''))
-    } catch (e) {
-      message.error('上传失败: ' + (f.name || ''))
-    }
+// ⚠️ 只处理**这一次新增的那个文件**（file），不要遍历 fileList。
+// naive-ui 的 onChange 回传的是「累积后的完整列表」，且这里没绑 v-model:file-list，
+// 列表只增不减 → 选第 2 张时会把第 1 张再传一遍，第 3 张时前两张各再传一遍
+// （图库里凭空多出一堆重复图，用户只看到"上传了 1 张却出来 3 张"）。
+async function handleUpload({ file }) {
+  const raw = file && file.file
+  if (!raw) return
+  const form = new FormData()
+  form.append('file', raw)
+  try {
+    await axios.post('/api/images/upload', form)
+    message.success('上传成功: ' + (file.name || raw.name || ''))
+  } catch (e) {
+    message.error('上传失败: ' + (file.name || raw.name || '') + describeApiError(e, '上传').replace(/^上传失败/, ''))
   }
   await loadImages(); await loadTags()
 }
@@ -290,7 +343,12 @@ function showDetail(img) {
 
 function editImage() {
   if (!selectedImage.value) return
-  router.push({ path: '/image-editor', query: { imageId: selectedImage.value.id } })
+  const id = selectedImage.value.id
+  const name = selectedImage.value.original_name
+  showDetailModal.value = false
+  editImageId.value = null       // 先清掉，保证同一个 id 也能触发子组件重新载入
+  nextTick(() => openEditor({ id }))
+  console.log('[gallery] 打开编辑:', id, name)
 }
 
 // C1（休整批C）：图库 → 生图。默认送「图生图 · 重绘」（img2img）工作流，
@@ -298,8 +356,25 @@ function editImage() {
 function sendToGenerate() {
   if (!selectedImage.value) return
   showDetailModal.value = false
-  router.push({ path: '/ai', query: { workflowId: 'img2img', imageId: selectedImage.value.id } })
+  router.push({ path: '/ai-workflow', query: { tab: 'workbench', workflowId: 'img2img', imageId: selectedImage.value.id } })
 }
 
 onMounted(() => { loadImages(); loadTags() })
 </script>
+
+<style scoped>
+.gal-page { padding: 16px 20px 24px; max-width: 1240px; margin: 0 auto; }
+.gal-tabs {
+  display: flex; align-items: center; gap: 6px;
+  border-bottom: 1px solid #eef0f3; margin-bottom: 14px; padding-bottom: 8px;
+  flex-wrap: wrap;
+}
+.gal-tab {
+  height: 32px; padding: 0 14px; border-radius: 7px; cursor: pointer;
+  border: 1px solid #e3e6eb; background: #fff; color: #444; font-size: 13px;
+}
+.gal-tab:hover { border-color: #cfe0fb; color: #1a73e8; }
+.gal-tab.on { background: #1a73e8; border-color: #1a73e8; color: #fff; font-weight: 600; }
+.gal-tab-hint { font-size: 11.5px; color: #9aa0a6; margin-left: 6px; }
+.gal-inner { }
+</style>

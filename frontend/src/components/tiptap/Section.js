@@ -2,7 +2,15 @@ import { Node } from '@tiptap/core'
 import { VueNodeViewRenderer } from '@tiptap/vue-3'
 import { parseSectionElement, serializeSectionDataWithPath, parseBox, mergeBoxStyle, parseAnimAttr } from './sectionTree.js'
 import { animToCss, animToStyleBlock, sceneToHtml, svgboardToHtml, scratchToSvg, pptboardToHtml } from '../animPresets.js'
+import { sceneToSvg, hasSmilAnim } from '../sceneSmil.js'
 import SectionNodeView from './SectionNodeView.vue'
+
+/**
+ * 空动画画板的提示文案（插入时 data.html 为空，渲染时会走到这里）。
+ * ⚠️ 别复用 pptboard 的那句「📑 空 PPT 板」—— 两种画板不是一回事，
+ *    用户看到动画画板上写着"PPT 板"会以为插错了东西（2026-11-02）。
+ */
+const SCRATCH_EMPTY_HINT = '<div style="padding:56px 20px;text-align:center;color:#9aa4b2;font-size:13px;line-height:1.9;">🎬 空动画画板<br>双击这块画板打开工作台，添加角色并搭动画积木</div>'
 
 /**
  * 积木节点（Tiptap v3 兼容版）
@@ -140,10 +148,18 @@ export const Section = Node.create({
       const animBg = anim.bg ? String(anim.bg).trim() : ''
       const bg = (isDefaultBg && animBg && !/^(#fff{1,3}|white|transparent)$/i.test(animBg)) ? animBg : ''
       const fitH = box && box.h ? 1 : 0
+      // 第 56 批 C2：**有真动画的场景画板**在导出/序列化时改渲染成 SVG+SMIL。
+      // 为什么只在这条链上换：renderHTML 是 getHTML→导出/复制的路径（微信只认 SMIL）；
+      // 屏幕显示走 SectionNodeView（CSS 动画保真度高，不改）。纯静态画板继续用 HTML（字体排版更准）。
+      const smilScene = anim.type === 'scene' && hasSmilAnim(anim)
       const rendered = anim.type === 'scratchboard' ? scratchToSvg(anim, { fitHeight: fitH, bg })
         : anim.type === 'pptboard' ? pptboardToHtml(anim, { height: box && box.h ? box.h : 0, bg })
+        : smilScene ? sceneToSvg(anim, { fitHeight: fitH, bg }).svg
         : sceneToHtml(anim)
-      el.innerHTML = (anim.layers && anim.layers.length) ? rendered : html
+      el.innerHTML = (anim.layers && anim.layers.length) ? rendered
+        // 空画板：**不能**退回 data.html —— 插入时的占位文案是「PPT 板」那句（复制粘贴 PPT 板按钮的残留），
+        // 空动画画板上显示"📑 空 PPT 板（双击打开工作台编辑）"完全驴唇不对马嘴（用户 2026-11-02 看到的就是这个）。
+        : (anim.type === 'pptboard' ? html : SCRATCH_EMPTY_HINT)
       return el
     }
     // 秀米式 SVG 画板（动画层 + 内容层 + 转场）
@@ -156,7 +172,11 @@ export const Section = Node.create({
     const animCss = anim ? animToCss(anim) : null
     if (animCss) {
       let inject = ''
-      if (anim.trigger !== 'click' && anim.trigger !== 'hover' && animCss.animCss) inject += animCss.animCss
+      // 导出链上 click/hover **一律降级成自动播放**：公众号会剥掉脚本、webview 也没有
+      // 可靠的 :hover，这两类触发在发布后根本不会发生 —— 以前这里直接跳过内联样式，
+      // 结果"编辑器里会动、发出去是死的"，而且没有任何提示。开头的 style 块里那条
+      // .sg-anim-click-*/:hover 规则照旧保留（编辑器预览用），这里再把动画内联一份。
+      if (animCss.animCss) inject += animCss.animCss
       if (animCss.extraCss) inject += (inject ? ';' : '') + animCss.extraCss
       if (inject) {
         const cur = el.getAttribute('style') || ''

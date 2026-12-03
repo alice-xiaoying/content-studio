@@ -19,8 +19,9 @@
 const MANAGED_KEYS = [
   'chatFabPos',                                    // AI 浮球位置（App.vue）
   'cs_feel_v1',                                    // 手感参数（utils/feel.js）
-  'awf-mode', 'awf-flow', 'awf-flow-learn', 'awf-flow-apply', // AI 工作流（AiWorkflow.vue）
+  'awf-mode', 'awf-flow', 'awf-flow-apply',        // AI 工作流（awf-flow-learn 随「模板学习」模式一起下线）
   'layersWidth', 'rightWidth', 'csFolderOpen',     // 编辑器面板（Editor.vue）
+  'cs_studio_shell',                               // 工作台外壳形态/尺寸（StudioShell：动画/PPT 板）
   'wx_appid', 'wx_secret',                         // 公众号密钥（Editor.vue，secret 后端混淆落盘）
   'my_components', 'my_templates',                 // 我的组件库 / 我的模板（ComponentLibraryPanel/TemplateLibrary）
 ]
@@ -164,7 +165,9 @@ export async function hydrate(timeoutMs = 1500) {
   return { pulled: remote ? Object.keys(remote).length : 0, pushed: toPush.length }
 }
 
-export const MANAGED = [...MANAGED_KEYS]
+// ⚠️ 这里原来还有 `const MANAGED = [...MANAGED_KEYS]`，只是为了在默认导出上凑一个
+// 不叫 MANAGED_KEYS 的别名 —— 没有任何外部代码 import 过 `MANAGED`（C 档清理时核实）。
+// 现在默认导出直接挂 MANAGED_KEYS 本身，少一层无意义的浅拷贝。
 export const HYDRATED_EVENT = HYDRATE_EVENT
 
-export default { getSync, set, remove, hydrate, MANAGED_KEYS: MANAGED, HYDRATED_EVENT: HYDRATE_EVENT }
+export default { getSync, set, remove, hydrate, MANAGED_KEYS, HYDRATED_EVENT: HYDRATE_EVENT }

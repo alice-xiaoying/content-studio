@@ -50,7 +50,16 @@
             <label>文字底色</label>
             <div class="fp-color-row">
               <input type="color" v-model="textBgColor" @input="setTextBgColor" class="fp-color-picker" />
-              <button class="fp-clear-btn" @click="clearTextBgColor" title="清除底色">✕</button>
+              <button class="fp-clear-btn" @click="clearTextBgColor" title="无底色（彻底移除）">✕</button>
+            </div>
+            <!-- 第 46 批：补 Alpha 通道。0% = 完全透明、100% = 不透明；
+                 旧文档存的是 #rrggbb，读进来自动当 100%，无需迁移。 -->
+            <div class="fp-color-row" style="margin-top:4px;align-items:center;gap:4px;">
+              <span style="font-size:10px;color:#999;white-space:nowrap;">透明</span>
+              <input type="range" min="0" max="100" step="1" v-model.number="textBgAlpha"
+                     @input="setTextBgColor" style="flex:1;min-width:0;height:16px;"
+                     title="底色不透明度（0% = 全透明）" />
+              <span style="font-size:10px;color:#888;min-width:30px;text-align:right;">{{ textBgAlpha }}%</span>
             </div>
           </div>
         </div>
@@ -166,7 +175,7 @@
 <script setup>
 import { ref, onMounted, onBeforeUnmount } from 'vue'
 import { applyInlineStyle, removeInlineStyle, getInlineStyle } from './StyleExtension.js'
-import { inlineExec, inlineApplyStyle, applyToBlockEl, readBlockElStyle, inlineWrapTag, restoreBlockSelection, isBlockEditing } from '../../utils/inlineEdit.js'
+import { inlineExec, inlineApplyStyle, inlineStripStyle, applyToBlockEl, readBlockElStyle, inlineWrapTag, restoreBlockSelection, isBlockEditing } from '../../utils/inlineEdit.js'
 import { FONTS } from '../fonts.js'
 
 const props = defineProps({
@@ -182,6 +191,38 @@ const fontFamily = ref('')
 const fontSize = ref('')
 const textColor = ref('#000000')
 const textBgColor = ref('#ffff00')
+const textBgAlpha = ref(100)   // 底色不透明度（%）；0 = 全透明
+
+/**
+ * 颜色值 → (6 位 hex, alpha%)。兼容三种历史形态：
+ *   · #rrggbb（旧文档，绝大多数）→ alpha 100
+ *   · #rrggbbaa / rgba(r,g,b,a)（本批新增）→ 拆出 alpha
+ *   · transparent → alpha 0
+ */
+function parseBgColor(v) {
+  const s = String(v || '').trim()
+  if (!s || s === 'transparent') return { hex: '#ffff00', alpha: s ? 0 : 100 }
+  if (/^#[0-9a-fA-F]{8}$/.test(s)) {
+    return { hex: '#' + s.slice(1, 7), alpha: Math.round(parseInt(s.slice(7, 9), 16) / 255 * 100) }
+  }
+  const m = s.match(/^rgba?\(\s*(\d+)\s*,\s*(\d+)\s*,\s*(\d+)\s*(?:,\s*([\d.]+)\s*)?\)/i)
+  if (m) {
+    const hex = '#' + [m[1], m[2], m[3]].map(x => Math.max(0, Math.min(255, Number(x))).toString(16).padStart(2, '0')).join('')
+    return { hex, alpha: m[4] === undefined ? 100 : Math.round(parseFloat(m[4]) * 100) }
+  }
+  if (/^#[0-9a-fA-F]{6}$/.test(s)) return { hex: s, alpha: 100 }
+  return { hex: '#ffff00', alpha: 100 }
+}
+/** hex + alpha% → CSS 颜色；alpha=100 时仍输出 6 位 hex，保证旧文档 diff 最小 */
+function composedBgColor() {
+  const hex = /^#[0-9a-fA-F]{6}$/.test(textBgColor.value) ? textBgColor.value : '#ffff00'
+  const a = Math.max(0, Math.min(100, Number(textBgAlpha.value) || 0))
+  if (a >= 100) return hex
+  const r = parseInt(hex.slice(1, 3), 16)
+  const g = parseInt(hex.slice(3, 5), 16)
+  const b = parseInt(hex.slice(5, 7), 16)
+  return `rgba(${r}, ${g}, ${b}, ${(a / 100).toFixed(2)})`
+}
 const isBold = ref(false)
 const isItalic = ref(false)
 const isUnderline = ref(false)
@@ -255,7 +296,6 @@ function refreshState() {
   isSuper.value = ed.isActive('superscript')
   isCode.value = ed.isActive('code')
 
-  const alignAttrs = { textAlign: 'left' }
   align.value = ed.isActive({ textAlign: 'left' }) ? 'left'
     : ed.isActive({ textAlign: 'center' }) ? 'center'
     : ed.isActive({ textAlign: 'right' }) ? 'right'
@@ -266,22 +306,42 @@ function refreshState() {
   const fontFamilyAttrs = ed.getAttributes('textStyle')
   fontFamily.value = fontFamilyAttrs?.fontFamily || ''
 
-  // 字号
+  // 字号：两条来源都要认 —— textStyle（外部 HTML 里的 font-size）和 inlineStyle（本面板写的那条）。
+  // 只认 textStyle 的话，用本面板设过 24px 的正文回来仍显示"默认"，用户会以为没生效。
   const fontSizeVal = ed.isActive('textStyle') ? ed.getAttributes('textStyle') : {}
-  fontSize.value = fontSizeVal?.fontSize || ''
+  fontSize.value = fontSizeVal?.fontSize || getInlineStyle(ed, 'font-size') || ''
 
   // 颜色
   const colorAttrs = ed.getAttributes('textStyle')
   textColor.value = colorAttrs?.color || '#000000'
 
-  // 文字高亮底色
+  // 文字高亮底色：外部文字走 highlight mark，积木内部就地编辑走 raw span 的 background-color
   const hlAttrs = ed.getAttributes('highlight')
-  textBgColor.value = hlAttrs?.color || '#ffff00'
+  const rawBg = hlAttrs?.color || getInlineStyle(ed, 'background-color')
+  const bg = parseBgColor(rawBg)
+  textBgColor.value = bg.hex
+  textBgAlpha.value = bg.alpha
 
   // 行内样式
   lineHeight.value = getInlineStyle(ed, 'line-height') || ''
   letterSpacing.value = getInlineStyle(ed, 'letter-spacing') || ''
-  shadowColor.value = getInlineStyle(ed, 'text-shadow') ? '#000000' : '#000000'
+  // 文字阴影回显（旧实现是 `cond ? '#000000' : '#000000'` —— 两个分支一样，等于永远不回显，
+  // 面板重新打开时明明有红阴影也显示黑色 2px）
+  const ts = getInlineStyle(ed, 'text-shadow')
+  if (ts && ts !== 'none') {
+    const off = /(-?[\d.]+)px/.exec(ts)
+    shadowOffset.value = off ? Math.abs(parseFloat(off[1])) : 2
+    const rgb = /rgba?\(([^)]+)\)/.exec(ts)
+    if (rgb) {
+      const nums = rgb[1].split(',').map((x) => Number(x.trim()))
+      if (nums.length >= 3 && nums.slice(0, 3).every((n) => Number.isFinite(n))) {
+        shadowColor.value = '#' + nums.slice(0, 3)
+          .map((n) => Math.max(0, Math.min(255, Math.round(n))).toString(16).padStart(2, '0')).join('')
+      }
+    }
+  } else {
+    shadowOffset.value = 0   // 0 = 没有阴影（面板里 0 就是"关"）
+  }
 
   // 检测首行缩进
   const textIndent = getInlineStyle(ed, 'text-indent')
@@ -302,7 +362,9 @@ function applyInlineToSelection(styleCss) {
 function setFontFamily() {
   // 积木内部：直接给选区包裹 font-family span
   if (isInsideBlock()) {
-    if (!fontFamily.value) { document.execCommand('removeFormat', false); return }
+    // ⚠️ 不能 `execCommand('removeFormat')`：那会把选区的粗体/斜体/颜色/底色**一起**清掉。
+    // 用户只是把字体改回"默认"，结果整段格式全没了（第 57 批 F2）。
+    if (!fontFamily.value) { inlineStripStyle('font-family'); return }
     applyInlineToSelection(`font-family: ${fontFamily.value}`)
     return
   }
@@ -316,14 +378,20 @@ function setFontFamily() {
 function setFontSize() {
   // 积木内部：直接给选区包裹 font-size span
   if (isInsideBlock()) {
-    if (!fontSize.value) { document.execCommand('removeFormat', false); return }
+    // 同 setFontFamily：清字号只剥 font-size 这一条，别用 removeFormat 把整段格式连坐
+    if (!fontSize.value) { inlineStripStyle('font-size'); return }
     applyInlineToSelection(`font-size: ${fontSize.value}`)
     return
   }
   if (!fontSize.value) {
+    removeInlineStyle(props.editor, 'font-size')
     props.editor.chain().focus().unsetMark('textStyle').run()
   } else {
-    props.editor.chain().focus().setMark('textStyle', { fontSize: fontSize.value }).run()
+    // ⚠️ 不能 `setMark('textStyle', { fontSize })`：@tiptap/extension-text-style 的
+    // addAttributes 里**没有 fontSize**，多传的属性会被静默丢掉 → 面板上选了 24，正文纹丝不动
+    // （用户 2026-11-03「正文里的文字不能调字号」实测就卡在这）。
+    // 走项目自己的 inlineStyle mark（行距/字距/缩进都是它），renderHTML 直接吐 style。
+    applyInlineStyle(props.editor, `font-size:${fontSize.value}`)
   }
 }
 
@@ -341,19 +409,23 @@ function clearTextColor() {
 }
 
 function setTextBgColor() {
-  // 积木内部：span 包背景色
-  if (isInsideBlock()) { inlineApplyStyle(`background-color:${textBgColor.value}`); return }
-  props.editor.chain().focus().toggleHighlight({ color: textBgColor.value }).run()
+  const color = composedBgColor()
+  // 积木内部：span 包背景色（走 raw HTML，rgba 能原样存进 section.html）
+  if (isInsideBlock()) { inlineApplyStyle(`background-color:${color}`); return }
+  // 外部文字：highlight mark 的 color 属性会写进 data-color，rgba 可无损 round-trip
+  props.editor.chain().focus().toggleHighlight({ color }).run()
 }
 
 function clearTextBgColor() {
-  // 积木内部：恢复透明背景（去掉选区元素上的背景色）
+  // 积木内部：旧实现又调 hiliteColor 又包一层 transparent span，
+  // 老的颜色在更外层/更内层照样生效 → "一旦有颜色就没法变透明"。
+  // 现在直接从选区里相交的元素上把 background-color 属性摘掉，并拆掉空 span。
   if (isInsideBlock()) {
-    inlineExec('hiliteColor', 'transparent')
-    inlineApplyStyle('background-color:transparent')
-    return
+    inlineStripStyle('background-color')
+  } else {
+    props.editor.chain().focus().unsetHighlight().run()
   }
-  props.editor.chain().focus().unsetHighlight().run()
+  textBgAlpha.value = 100
 }
 
 // ===== 样式按钮（积木内部：execCommand；PM：chain 命令） =====

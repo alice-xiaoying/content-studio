@@ -1,8 +1,37 @@
 <template>
   <div class="layers-panel" ref="panelRef">
-    <div class="lp-header"><SgIcon name="blocks" :size="13" /> 积木 <span class="lp-count">{{ items.length }}项</span></div>
+    <div class="lp-header"><SgIcon name="blocks" :size="13" /> 积木 <span class="lp-count">{{ items.length }}项</span>
+      <span class="lp-hdr-acts">
+        <button class="lp-mini" :class="{ on: focusActive }" @click="toggleFocus" title="只展开当前选中所在的路径（其余折叠），再点恢复">聚焦</button>
+        <button class="lp-mini" @click="expandAll" title="全部展开">展开</button>
+        <button class="lp-mini" @click="collapseAll" title="全部折叠">折叠</button>
+      </span>
+    </div>
+    <!-- 视图偏好条（P2-1 双色框 / P2-3 布局模式）：两个开关都只影响"看得见什么、能不能嵌套"，
+         不碰文档、不进撤销栈。默认：容器框开、布局模式关（关 = 拖拽只能同级，从根上防误嵌套）。 -->
+    <div class="lp-viewbar">
+      <button class="lp-chip" :class="{ on: store.showParentFrame }" @click="store.toggleParentFrame()"
+        title="选中嵌套积木时，用青色虚线标出「它所在的容器」；点那条青线可直接切到容器">
+        <span class="lp-chip-dot" style="background:#0d9488"></span>容器框
+      </button>
+      <button class="lp-chip" :class="{ on: store.layoutMode }" @click="store.toggleLayoutMode()"
+        title="开：画布描出所有容器 + 允许把积木拖进容器；关：只显示当前块，拖拽只能同级移动">
+        <span class="lp-chip-dot" style="background:#1a73e8"></span>布局模式
+      </button>
+      <span class="lp-viewbar-hint">{{ store.layoutMode ? '可拖入容器' : '拖拽仅同级' }}</span>
+    </div>
+    <!-- 面包屑：选中嵌套积木时显示它到根的整条路径，点任一节直接切到该层。
+         图层行不再缩进（用户嫌啰嗦），所以深层位置全靠这一条。 -->
+    <div class="lp-crumbs" v-if="layerCrumbs.length">
+      <template v-for="(c, i) in layerCrumbs" :key="i">
+        <span v-if="i" class="lp-crumb-sep">›</span>
+        <button class="lp-crumb" :class="{ on: c.isCurrent }"
+                :title="c.isCurrent ? '当前选中' : ('选中「' + c.label + '」这一层')"
+                @click.stop="gotoCrumb(c)">{{ c.label }}</button>
+      </template>
+    </div>
     <div class="lp-list" ref="listRef" v-if="items.length > 0">
-      <div v-for="item in visibleItems" :key="item.key"
+      <div v-for="item in items" :key="item.key"
         class="lp-layer"
         :class="rowClass(item)"
         :style="rowIndentStyle(item)"
@@ -15,7 +44,7 @@
           <span class="lp-arrow-glyph">{{ item.collapsed ? '▶' : '▼' }}</span>
         </div>
         <div v-else class="lp-arrow-spacer"></div>
-        <div class="lp-grip" title="拖拽移动（左半=同级，右半=嵌套）">⠿</div>
+        <div class="lp-grip" :title="store.layoutMode ? '拖拽移动（左半=同级，右半=嵌套）' : '拖拽移动（布局模式关：只能同级；要嵌套请先开「布局模式」）'">⠿</div>
         <div class="lp-preview" :style="{ background: item.bgColor || 'transparent' }">
           <span class="lp-icon">◈</span>
         </div>
@@ -27,6 +56,14 @@
           <div class="lp-preview-text">{{ item.preview }}</div>
         </div>
         <div class="lp-acts">
+          <!-- 同级移动：确定性操作，解决"只能拖、拖完却不是想要的"
+               hover / 选中时才显形，图层多的时候不给每行都塞两个箭头 -->
+          <button class="lp-act lp-move" data-act="up" @click.stop="moveItem(item, -1)" title="上移一格（同一层级，Alt+↑）">
+            <span class="lp-move-glyph">↑</span>
+          </button>
+          <button class="lp-act lp-move" data-act="down" @click.stop="moveItem(item, 1)" title="下移一格（同一层级，Alt+↓）">
+            <span class="lp-move-glyph">↓</span>
+          </button>
           <button class="lp-act" :class="{ on: item.hidden }" data-act="hidden" @click.stop="toggleHidden(item)" :title="item.hidden ? '显示' : '隐藏'">
             <SgIcon :name="item.hidden ? 'eyeOff' : 'eye'" :size="13" />
           </button>
@@ -35,6 +72,7 @@
           </button>
         </div>
         <div class="lp-ins">
+          <button v-if="item.path.length > 1" class="lp-ins-btn lp-out-btn" @click.stop="moveOutItem(item)" title="移出当前容器（升一级，Alt+Shift+↑）">⤴</button>
           <button class="lp-ins-btn" @click.stop="insertBefore(item)" title="前插空行">＋上</button>
           <button class="lp-ins-btn" @click.stop="insertAfter(item)" title="后插空行">＋下</button>
         </div>
@@ -66,12 +104,14 @@
 
 <script setup>
 import { ref, computed, onMounted, onBeforeUnmount, watch, nextTick } from 'vue'
+import { useMessage } from 'naive-ui'
 import { useEditorStore } from '../stores/editor'
-import { collectSectionTree, isInside } from './tiptap/sectionTree.js'
+import { collectSectionTree } from './tiptap/sectionTree.js'
 import { log } from '../utils/opLog.js'
 import SgIcon from './SgIcon.vue'
 
 const store = useEditorStore()
+const message = useMessage()
 const panelRef = ref(null)
 const listRef = ref(null)
 const dropLineRef = ref(null)
@@ -84,6 +124,28 @@ const ghostRef = ref(null)
 // 只哈希 style+html+子数会让两栏指纹相同（折叠一个=折叠一双，矩阵探针 T8 复现）。
 // 两个完全相同的子树仍视为同一个（内容一模一样，用户也分不清拖的是哪一个）。
 const collapsedPrints = ref(new Set())
+
+// P2-4（2026-11-02）：**记住折叠状态**，下次打开不用重新折一遍。
+// 存的是"指纹"（递归含内容），所以结构没变就能对上；换文章也复用同一份
+// （两层不同文章里各有一模一样的两栏时，会一起折叠——内容相同用户也分不清，无害）。
+// 只记最近 400 条，防止长期使用无限增长；默认仍是"全展开"，不动所有人的既有观感。
+const FOLD_LS_KEY = 'cs_layer_folded'
+const FOLD_LS_MAX = 400
+function loadFolded() {
+  try {
+    const arr = JSON.parse(localStorage.getItem(FOLD_LS_KEY) || '[]')
+    if (Array.isArray(arr)) return new Set(arr.filter((x) => typeof x === 'string'))
+  } catch {}
+  return new Set()
+}
+function saveFolded(set) {
+  try {
+    const arr = [...set].slice(-FOLD_LS_MAX)
+    localStorage.setItem(FOLD_LS_KEY, JSON.stringify(arr))
+  } catch {}
+}
+collapsedPrints.value = loadFolded()
+watch(collapsedPrints, (s) => saveFolded(s))
 
 // FNV-1a 32 位 → base36 短键（碰撞概率可忽略；真碰撞也只是两个节点一起折叠，无害）
 function hashStr(s) {
@@ -209,8 +271,6 @@ function scanEditor() {
   items.value = flatten(tree.value, 0, [])
 }
 
-const visibleItems = computed(() => items.value)
-
 function guessName(node, text) {
   if (node.children && node.children.length) return `容器（${node.children.length}）`
   const t = text || ''
@@ -266,6 +326,109 @@ function toggleCollapse(item) {
   scanEditor()
 }
 
+// ===== P2-4：路径面包屑 + 聚焦 / 全部展开 / 全部折叠 =====
+// 聚焦默认关（保持"全部展开"的旧行为，避免打断既有图层探针）；开了才"只展开当前选中所在路径"。
+const focusActive = ref(false)
+
+function activePathResolved() {
+  const ap = store.activeSectionPath
+  if (ap && ap.length) return [...ap]
+  if (store.activeSectionPos !== null && store.activeSectionPos !== undefined) {
+    const idx = tree.value.findIndex((n) => n.pos === store.activeSectionPos)
+    if (idx >= 0) return [idx]
+  }
+  return null
+}
+
+/**
+ * 面包屑（"正文 › 卡片 › 标题"）—— 深层嵌套的**唯一定位手段**。
+ *
+ * 为什么必须有：v3.1 按用户要求去掉了图层行的缩进（"太啰嗦"），
+ * 于是"当前选中的积木到底在第几层、它的祖先是谁"在列表里看不出来了 ——
+ * 面包屑就是这个信息的最小载体，点任一节直接选中该层（=升到该祖先）。
+ * 只在选中嵌套积木（path.length >= 2）时显示；顶层积木没有祖先可跳，不占高度。
+ *
+ * ⚠️ 历史坑：原来的 `gotoLayerCrumb()` 兜底调用 `store.reanchorSelection`，
+ * 当时判断"该函数不存在"于是整段删了。**这个判断是错的** —— 它在
+ * `stores/editor.js:1043` 有定义、`:794` 也在导出表里。现在改走 `selectItem()`，
+ * 它比 reanchor 多做一件必要的事：滚动到可视区 + 同步蓝框 overlay。
+ */
+const layerCrumbs = computed(() => {
+  const p = activePathResolved()
+  if (!p || p.length < 2) return []   // 顶层没有祖先，面包屑无意义
+  const out = [{ path: null, label: '正文' }]
+  for (let i = 1; i <= p.length; i++) {
+    const sub = p.slice(0, i)
+    const it = items.value.find((x) => x.key === sub.join('.'))
+    out.push({ path: sub, label: it ? it.name : '容器', isCurrent: i === p.length })
+  }
+  return out
+})
+
+/** 点面包屑 → 选中该祖先层。path=null 表示"正文"= 取消选中。 */
+function gotoCrumb(crumb) {
+  if (crumb.isCurrent) return
+  if (!crumb.path) { store.clearSelection(); return }
+  const key = crumb.path.join('.')
+  const it = items.value.find((x) => x.key === key)
+  if (it) { selectItem(it); return }
+  // 列表被折叠/尚未扫到该层：直接按路径设选中态，再补一次扫描让行能显形
+  store.activeSectionPath = [...crumb.path]
+  const top = items.value.find((x) => x.depth === 0 && x.path[0] === crumb.path[0])
+  if (top && top.pos !== undefined) store.activeSectionPos = top.pos
+  nextTick(scanEditor)
+}
+
+function expandAll() {
+  collapsedPrints.value = new Set()
+  scanEditor()
+}
+
+function collapseAll() {
+  const s = new Set()
+  const walk = (nodes) => nodes.forEach((n) => {
+    if (n.children && n.children.length) { const p = nodePrints.get(n); if (p) s.add(p); walk(n.children) }
+  })
+  walk(tree.value)
+  collapsedPrints.value = s
+  scanEditor()
+}
+
+// 只展开"当前选中所在的路径"，其余容器折叠（仅聚焦开启时调用）
+function applyFocus() {
+  const p = activePathResolved()
+  const activeKey = p ? p.join('.') : null
+  if (!activeKey) return
+  const s = new Set(collapsedPrints.value)
+  const walk = (nodes, prefix) => {
+    nodes.forEach((n, i) => {
+      const path = [...prefix, i]
+      const key = path.join('.')
+      const hasKids = n.children && n.children.length
+      if (hasKids) {
+        const pr = nodePrints.get(n)
+        const isAncestor = activeKey.startsWith(key + '.')
+        if (pr) { if (isAncestor) s.delete(pr); else s.add(pr) }
+        walk(n.children, path)
+      }
+    })
+  }
+  walk(tree.value, [])
+  collapsedPrints.value = s
+  scanEditor()
+}
+
+function toggleFocus() {
+  focusActive.value = !focusActive.value
+  if (focusActive.value) applyFocus()
+}
+
+// 选中变化时：聚焦开着就自动重算"只展开当前路径"
+watch(
+  () => `${store.activeSectionPath ? store.activeSectionPath.join('.') : ''}#${store.activeSectionPos}`,
+  () => { if (focusActive.value) applyFocus() }
+)
+
 // ===== 选中 =====
 
 function selectItem(item) {
@@ -309,6 +472,44 @@ function removeItem(item) {
 }
 
 // 秀米式：前插/后插空行（空积木占位，双击编辑填内容）
+/**
+ * 同级上移 / 下移一格
+ *
+ * 关键：moveAdjacent 依据"当前选中"，所以先把这一行选中再移；
+ * 它只在本层级内交换，**不会**改变嵌套深度（这就是用户要的"往上挪一格"）。
+ */
+function moveItem(item, dir) {
+  const parentKey = item.path.slice(0, -1).join('.')
+  const sibs = items.value.filter((x) => x.path.slice(0, -1).join('.') === parentKey)
+  const oldIdx = sibs.findIndex((x) => x.key === item.key)
+  selectItem(item)
+  const ok = store.moveAdjacent(dir)
+  if (!ok) {
+    message.warning(dir < 0
+      ? '已经在最上面了（同一层级内没有更靠前的）'
+      : '已经在最下面了（同一层级内没有更靠后的）')
+    return
+  }
+  const label = dir < 0 ? '上移' : '下移'
+  if (oldIdx >= 0 && sibs.length) {
+    message.success(`已${label}：同级第 ${oldIdx + 1 + dir}/${sibs.length} 项`)
+  } else {
+    message.success(`已${label}`)
+  }
+  nextTick(scanEditor)
+}
+
+/** 移出当前容器（升一级，放到容器后面） */
+function moveOutItem(item) {
+  selectItem(item)
+  if (store.moveOut()) {
+    message.success('已移出到上一层（与外层同级）')
+    nextTick(scanEditor)
+  } else {
+    message.warning('它已经在最外层，没有可移出的容器')
+  }
+}
+
 function insertBefore(item) {
   store.insertEmptyBlockByPath(item.path, { before: true })
   setTimeout(scanEditor, 50)
@@ -639,8 +840,39 @@ function updateIndicator(e) {
   // - 右半 = 嵌套进该行；左半 = 与该行同级（上/下半决定插到它前/后）
   // - 旧实现只对顶层行区分左右、嵌套行一律嵌套 → ①左半拖拽和 tooltip 承诺不符；
   //   ②两栏没法互换；③内容没法放到"所在栏的行"上移出去，只能去找顶层行（矩阵探针 T6）
-  const asChild = relX > r.width * 0.5
-  const targetDepth = baseDepth + (asChild ? 1 : 0)
+  //
+  // 布局模式关闭（P2-3，默认）：拖拽**不许改变嵌套深度**。
+  // ⚠️ 只把右半降级成"同级"是不够的（实测）：悬停行本身就在容器里时，
+  //    "与它同级"= 落进那个容器 —— 深度照样从 0 变 1。所以关模式下还要**按源深度收敛**：
+  //    · 悬停行比源深 → 上溯到"与源同深的那一级祖先"，落成它的前后邻居（等于"贴着容器放"）
+  //    · 悬停行比源浅 → 拒绝（拖出容器是"开"模式的行为）
+  const rightHalf = relX > r.width * 0.5
+  const srcDepth = Math.max(0, (dragSourcePath ? dragSourcePath.length : 1) - 1)
+  let asChild = store.layoutMode && rightHalf
+  let effItem = targetItem
+  let effBefore = atTop
+  let blocked = false
+  if (!store.layoutMode) {
+    if (baseDepth >= srcDepth) {
+      if (baseDepth > srcDepth) {
+        const upPath = targetItem.path.slice(0, srcDepth + 1)
+        const upItem = items.value.find((i) => i.key === upPath.join('.'))
+        if (upItem) effItem = upItem
+        // 指针在容器内部 → 落成"容器之后"，比按内部行的上下半判定更符合直觉
+        effBefore = false
+      }
+    } else {
+      blocked = true
+    }
+  }
+  const targetDepth = (effItem.path.length - 1) + (asChild ? 1 : 0)
+
+  if (blocked) {
+    // 关模式下的"拖出容器"：不给落点、松手什么都不发生（⤴ 按钮才是移出的正路）
+    clearDropHint()
+    ghostLabel.value = '要拖出容器，请先开「布局模式」'
+    return
+  }
 
   // v3.1：缩进已移除，落点线不再随深度缩短（旧公式 lineWidth = panelW - 12 - depth*14）。
   // 层级改由"目标行高亮 + 虚线落点线 + ghost 文案"表达；深度仅在拖拽时以临时缩进
@@ -649,15 +881,18 @@ function updateIndicator(e) {
   dropX.value = 6 - list.scrollLeft
   dropW.value = lineWidth
 
-  dropTargetKey.value = key
+  dropTargetKey.value = effItem.key
   dropAsChild.value = asChild
   dropPreviewDepth.value = targetDepth
-  ghostLabel.value = asChild ? ('拖入「' + targetItem.name + '」') : dragSourceName
+  // 文案要说清"这次会落到哪"：关模式下贴容器放 / 右半想嵌套被降级
+  ghostLabel.value = asChild
+    ? ('拖入「' + effItem.name + '」')
+    : (rightHalf && !store.layoutMode ? '同级移动（布局模式关）' : dragSourceName)
 
   window._dropTarget = {
-    targetPath: [...targetItem.path],
+    targetPath: [...effItem.path],
     depth: targetDepth,
-    before: atTop,
+    before: effBefore,
     asChild,
   }
 }
@@ -713,8 +948,39 @@ onBeforeUnmount(() => {
 
 <style scoped>
 .layers-panel { font-size:12px; position:relative; display:flex; flex-direction:column; flex:1; min-height:0; }
-.lp-header { flex-shrink:0; padding:6px 12px; font-size:11px; color:#999; border-bottom:1px solid #eee; }
+.lp-header { flex-shrink:0; display:flex; align-items:center; gap:4px; padding:6px 12px; font-size:11px; color:#999; border-bottom:1px solid #eee; }
 .lp-count { font-size:10px; color:#ccc; }
+.lp-hdr-acts { margin-left:auto; display:flex; gap:4px; }
+.lp-mini {
+  height:20px; padding:0 7px; font-size:11px; font-family:inherit; color:#666;
+  background:#fff; border:1px solid #e3e6ea; border-radius:5px; cursor:pointer; line-height:1;
+}
+.lp-mini:hover { border-color:#bcd4fb; color:#1a73e8; }
+.lp-mini.on { background:#1a73e8; border-color:#1a73e8; color:#fff; }
+/* 视图偏好条（P2-1 / P2-3）：小圆点 = 颜色图例（青=容器、蓝=布局），on 时实心 */
+.lp-viewbar { flex-shrink:0; display:flex; align-items:center; gap:4px; padding:4px 10px; background:#fafbfd; border-bottom:1px solid #f0f0f0; }
+.lp-chip {
+  display:inline-flex; align-items:center; gap:4px; height:18px; padding:0 6px;
+  font-size:10px; font-family:inherit; line-height:1; color:#8a9199;
+  background:#fff; border:1px solid #e3e6ea; border-radius:4px; cursor:pointer;
+}
+.lp-chip .lp-chip-dot { width:6px; height:6px; border-radius:50%; opacity:.3; }
+.lp-chip.on { color:#374151; border-color:#cfd8e3; background:#f1f5f9; }
+.lp-chip.on .lp-chip-dot { opacity:1; }
+.lp-chip:hover { border-color:#bcd4fb; }
+.lp-viewbar-hint { margin-left:auto; font-size:10px; color:#c2c8d0; white-space:nowrap; }
+.lp-crumbs {
+  flex-shrink: 0; display: flex; align-items: center; flex-wrap: nowrap; gap: 1px;
+  height: 24px; box-sizing: border-box; padding: 0 10px; overflow: hidden;
+  font-size: 11px; border-bottom: 1px solid #f0f0f0; background: #fafbfd;
+}
+.lp-crumb-sep { color:#c2c9d4; }
+.lp-crumb {
+  border:none; background:none; color:#1a73e8; cursor:pointer; font-size:11px;
+  padding:1px 3px; border-radius:4px; max-width:120px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap;
+}
+.lp-crumb:hover { background:#e8f0fe; }
+.lp-crumb.on { color:#333; font-weight:600; cursor:default; }
 /* 自包含滚动：列表内部自己滚，横向滚动条固定在面板可视区底部（不用翻到最底） */
 .lp-list { flex:1; min-height:0; overflow-y:auto; overflow-x:scroll; scrollbar-width:thin; scrollbar-color:#b6c2d2 rgba(0,0,0,0.06); }
 .lp-list::-webkit-scrollbar { height:8px; width:6px; }
@@ -753,10 +1019,22 @@ onBeforeUnmount(() => {
 .lp-act { width:18px;height:18px;border:none;background:transparent;border-radius:4px;cursor:pointer;display:flex;align-items:center;justify-content:center;color:#9aa4b2;padding:0; }
 .lp-act:hover { background:#e8eef7; color:#1a73e8; }
 .lp-act.on { color:#1a73e8; background:#e3edff; }
+/* 移动按钮：hover/选中才显形（图层多时减少视觉噪音），未显形时不挡点击 */
+.lp-move { opacity:0; pointer-events:none; transition:opacity .12s; }
+.lp-layer:hover .lp-move, .lp-layer.active .lp-move { opacity:1; pointer-events:auto; }
+.lp-move-glyph { font-size:11px; font-weight:700; line-height:1; }
+.lp-move:hover { background:#e8eef7; color:#1a73e8; }
+.lp-out-btn { color:#7a5af8; border-color:#ddd6fe; }
+.lp-out-btn:hover { background:#f3efff; border-color:#a78bfa; color:#6d28d9; }
 .lp-del { position:absolute; right:4px; top:50%; transform:translateY(-50%); width:16px;height:16px;border-radius:4px;display:flex;align-items:center;justify-content:center;font-size:10px;color:#bbb;cursor:pointer;flex-shrink:0;z-index:2; }
 .lp-del:hover { background:#fce4ec; color:#d32f2f; }
 .lp-ins { position:absolute; right:60px; top:50%; transform:translateY(-50%); display:none; gap:2px; flex-shrink:0; z-index:2; }
-.lp-layer:hover .lp-ins { display:flex; }
+/* ⚠️ 只在**选中行**显示，不要放 :hover（2026-11-02 实测坑）：
+   面板收窄到 ~214px 时，这一组「⤴/＋上/＋下」正好压住行的点击中心（右 60px 起、宽约 90）。
+   若 hover 就显形，用户"想点一下这行"的第一下会落在 ＋上/＋下 上 —— 表现是
+   "我点了个图层，结果多出一个空积木"，而选中/删除全部失灵（矩阵探针 H11 就是这么红的）。
+   改成选中后才出现：第一下永远是干净的选择，按钮出现时用户也看得见。 */
+.lp-layer.active .lp-ins { display:flex; }
 .lp-ins-btn { border:1px solid #e0e0e0; background:#fff; border-radius:4px; font-size:9px; color:#1a73e8; cursor:pointer; padding:1px 3px; line-height:1.4; }
 .lp-ins-btn:hover { background:#e8f0fe; border-color:#1a73e8; }
 .lp-empty { text-align:center; padding:26px 14px; }

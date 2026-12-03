@@ -7,7 +7,7 @@ const MAX = 1000
 const KEY = 'content_studio_oplog'
 
 // ⚠️ 每次构建发布时更新此版本号（写进日志，排查时确认用户加载的版本）
-export const BUILD = '2026-08-05 21:50'
+const BUILD = '2026-08-05 21:50'
 
 // 当前文章 id（null = 全局日志：APP_LOAD/JS_ERROR 等非文章操作）
 let currentArticle = null

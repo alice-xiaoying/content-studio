@@ -5,7 +5,7 @@
         <!-- 顶部导航 -->
         <n-layout-header style="height: 56px; display: flex; align-items: center; padding: 0 20px; background: #fff; border-bottom: 1px solid #e5e5e5;">
           <div style="display: flex; align-items: center; gap: 8px; font-size: 18px; font-weight: 700; color: #1a73e8; margin-right: 32px; white-space: nowrap; line-height: 1;">
-            <SgIcon name="write" :size="20" />
+            <img src="/app-icon.png" alt="" style="width: 24px; height: 24px; border-radius: 6px; display: block;" />
             <span style="line-height: 1;">内容工作室</span>
           </div>
           <n-menu v-model:value="activeKey" mode="horizontal" :options="menuOptions" style="flex: 1; min-width: 0;" />
@@ -47,12 +47,12 @@
             <div class="chat-panel-head">
               <SgIcon name="chat" :size="15" />
               <span class="chat-panel-title">工作室助手</span>
-              <span class="chat-panel-sub">监控/巡检/使用帮助</span>
+              <span class="chat-panel-sub">内置 Agent · 文档 / 图片 / 页面 / 排版</span>
               <span style="flex: 1;"></span>
-              <n-button size="tiny" quaternary @click="openChatTab" title="新窗口打开">↗</n-button>
               <n-button size="tiny" quaternary @click="showChat = false" title="关闭"><SgIcon name="close" :size="13"/></n-button>
             </div>
-            <iframe :src="chatUrl" style="flex: 1; border: 0; width: 100%; background: #fff;" allow="clipboard-read; clipboard-write"></iframe>
+            <AgentConsole />
+            <div class="chat-resize" title="拖动调整面板大小" @mousedown="onResizeDown"></div>
           </div>
         </transition>
         <button
@@ -70,29 +70,49 @@
 import { ref, computed, h, onMounted, onBeforeUnmount } from 'vue'
 import { useRouter, useRoute } from 'vue-router'
 import SgIcon from './components/SgIcon.vue'
+import AgentConsole from './components/AgentConsole.vue'
 import userSettings from './utils/userSettings'
 
 const router = useRouter()
 const route = useRoute()
 
-const menuMap = { '/': 'editor', '/gallery': 'gallery', '/ai': 'ai', '/image-editor': 'image-editor', '/scraper': 'scraper', '/trash': 'trash', '/templates': 'templates', '/ai-workflow': 'ai-workflow', '/settings': 'settings' }
+// 导航 11 项 → 8 项：
+//   模板库 + 风格库 合并成「模板与风格」；AI 生成 并入「AI 工作流」；
+//   图片编辑 不再占导航位（从图库「去编辑」进入，这里把它高亮到图片库上，别让用户以为点丢了）。
+const menuMap = {
+  '/': 'editor', '/gallery': 'gallery', '/image-editor': 'gallery',
+  '/ai-workflow': 'ai-workflow', '/scraper': 'scraper', '/trash': 'trash',
+  '/templates': 'templates', '/settings': 'settings',
+}
 
 // 内容匠全屏工作台（iframe 内嵌，服务在 3001）
 const showCcStudio = ref(false)
 const ccStudioUrl = 'http://localhost:3001'
 function openCcNewTab() { window.open(ccStudioUrl, '_blank') }
 
-// AI 聊天入口（内嵌 CowAgent，服务在 9899）
+// AI 助手入口（第 79 批 P4：去掉外接 CowAgent 9899，改用内置 Agent 控制台）
 const showChat = ref(false)
-const chatUrl = 'http://127.0.0.1:9899/chat'
-function openChatTab() { window.open(chatUrl, '_blank') }
 
 // ===== 可拖动浮球（第 14 批）=====
 const FAB_SIZE = 48          // 浮球直径，与 CSS 里 .chat-fab 保持一致
 const FAB_MARGIN = 10        // 离视口边缘的最小留白
 const FAB_TOP_MIN = 56       // 不让拖进顶栏
-const CHAT_W = 380           // 面板宽，与 CSS 保持一致
-const CHAT_H = 560           // 面板高
+// 第 82 批：480×640 太挤（能力卡、文档附件、步骤全都要位置）→ 620×780，
+// 并且可以拖右下角改大小，尺寸记在 user_settings.json 里（换电脑也跟着走）。
+const PANEL_W = 620
+const PANEL_H = 780
+const PANEL_MIN_W = 440
+const PANEL_MIN_H = 520
+const _savedSize = userSettings.getSync('chatPanelSize', null) || {}
+function clampPanelW(w) {
+  return Math.max(PANEL_MIN_W, Math.min(Math.round(w || PANEL_W), Math.max(PANEL_MIN_W, window.innerWidth - 20)))
+}
+function clampPanelH(h) {
+  return Math.max(PANEL_MIN_H, Math.min(Math.round(h || PANEL_H), Math.max(PANEL_MIN_H, window.innerHeight - 20)))
+}
+const chatW = ref(clampPanelW(_savedSize.w || PANEL_W))
+const chatH = ref(clampPanelH(_savedSize.h || PANEL_H))
+let panelResize = null
 // 视口尺寸提成 ref：缩放窗口时面板要跟着重算（computed 里裸读 innerWidth 不响应 resize）
 const vw = ref(window.innerWidth)
 const vh = ref(window.innerHeight)
@@ -123,6 +143,9 @@ let fabDragEndAt = 0
 
 function onFabDown(e) {
   if (e.button !== 0) return
+  // 第 79 批：面板里现在有输入框，容器上的 mousedown 若 preventDefault，
+  // 焦点永远进不去（外接 iframe 时代收不到外层事件，所以一直没暴露）。
+  if (e.target && e.target.closest && e.target.closest('.chat-panel')) return
   e.preventDefault()                              // 防选中文字 / 图片拖影
   fabDrag = { sx: e.clientX, sy: e.clientY, ox: fab.value.x, oy: fab.value.y, moved: false }
   window.addEventListener('mousemove', onFabMove)
@@ -165,27 +188,52 @@ const chatPanelStyle = computed(() => {
   const GAP = 10                     // 面板与浮球的间距（与旧版一致：上/下都是 10px）
   const mg = 10                      // 面板离视口边缘的留白
   // 横向：默认朝屏幕中心展开（右半屏向左开、左半屏向右开），再整体钳回视口
-  let px = fab.value.x > vw.value / 2 ? fab.value.x + FAB_SIZE - CHAT_W : fab.value.x
-  px = Math.min(Math.max(mg, px), Math.max(mg, vw.value - CHAT_W - mg))
+  const W = Math.min(chatW.value, vw.value - mg * 2)
+  const H = Math.min(chatH.value, vh.value - mg * 2)
+  let px = fab.value.x > vw.value / 2 ? fab.value.x + FAB_SIZE - W : fab.value.x
+  px = Math.min(Math.max(mg, px), Math.max(mg, vw.value - W - mg))
   // 纵向：浮球在下半屏向上开、上半屏向下开；哪面放得下放哪面，两面都放不下贴边钳
   const below = fab.value.y + FAB_SIZE + GAP
-  const above = fab.value.y - GAP - CHAT_H
+  const above = fab.value.y - GAP - H
   let py
-  if (below + CHAT_H <= vh.value - mg) py = below
+  if (below + H <= vh.value - mg) py = below
   else if (above >= mg) py = above
-  else py = Math.min(Math.max(mg, below), Math.max(mg, vh.value - CHAT_H - mg))
+  else py = Math.min(Math.max(mg, below), Math.max(mg, vh.value - H - mg))
   // 面板是 .chat-fab-wrap（fixed 于浮球处）的 absolute 子元素 → 换算成相对容器的偏移
   return {
-    width: CHAT_W + 'px',
-    height: CHAT_H + 'px',
+    width: W + 'px',
+    height: H + 'px',
     left: (px - fab.value.x) + 'px',
     top: (py - fab.value.y) + 'px',
   }
 })
 
+/* 面板右下角拖拽改尺寸：尺寸落 user_settings.json，下次打开还是这么大 */
+function onResizeDown(e) {
+  if (e.button !== 0) return
+  e.preventDefault()
+  e.stopPropagation()
+  panelResize = { sx: e.clientX, sy: e.clientY, ow: chatW.value, oh: chatH.value }
+  window.addEventListener('mousemove', onResizeMove)
+  window.addEventListener('mouseup', onResizeUp)
+}
+function onResizeMove(e) {
+  if (!panelResize) return
+  chatW.value = clampPanelW(panelResize.ow + (e.clientX - panelResize.sx))
+  chatH.value = clampPanelH(panelResize.oh + (e.clientY - panelResize.sy))
+}
+function onResizeUp() {
+  if (panelResize) userSettings.set('chatPanelSize', { w: chatW.value, h: chatH.value })
+  panelResize = null
+  window.removeEventListener('mousemove', onResizeMove)
+  window.removeEventListener('mouseup', onResizeUp)
+}
+
 function onWindowResize() {
   vw.value = window.innerWidth
   vh.value = window.innerHeight
+  chatW.value = clampPanelW(chatW.value)
+  chatH.value = clampPanelH(chatH.value)
   const c = clampFab(fab.value.x, fab.value.y)
   if (c.x !== fab.value.x || c.y !== fab.value.y) {
     fab.value = c
@@ -203,7 +251,8 @@ const activeKey = computed({
   get: () => menuMap[route.path] || 'editor',
   set: (key) => {
     if (key === 'contentcraft') { showCcStudio.value = true; return }
-    const pathMap = { editor: '/', gallery: '/gallery', ai: '/ai', 'image-editor': '/image-editor', scraper: '/scraper', trash: '/trash', templates: '/templates', 'ai-workflow': '/ai-workflow', settings: '/settings' }
+    const pathMap = { editor: '/', gallery: '/gallery', 'ai-workflow': '/ai-workflow',
+      scraper: '/scraper', trash: '/trash', templates: '/templates', settings: '/settings' }
     router.push(pathMap[key] || '/')
   },
 })
@@ -211,13 +260,11 @@ const activeKey = computed({
 const menuOptions = [
   { label: '写文章', key: 'editor', icon: () => h(SgIcon, { name: 'write', size: 16 }) },
   { label: '图片库', key: 'gallery', icon: () => h(SgIcon, { name: 'gallery', size: 16 }) },
-  { label: 'AI 生成', key: 'ai', icon: () => h(SgIcon, { name: 'ai', size: 16 }) },
-  { label: '图片编辑', key: 'image-editor', icon: () => h(SgIcon, { name: 'imageEdit', size: 16 }) },
-  { label: '图片采集', key: 'scraper', icon: () => h(SgIcon, { name: 'scrape', size: 16 }) },
   { label: 'AI 工作流', key: 'ai-workflow', icon: () => h(SgIcon, { name: 'workflow', size: 16 }) },
+  { label: '图片采集', key: 'scraper', icon: () => h(SgIcon, { name: 'scrape', size: 16 }) },
+  { label: '模板与风格', key: 'templates', icon: () => h(SgIcon, { name: 'templates', size: 16 }) },
   { label: '废稿区', key: 'trash', icon: () => h(SgIcon, { name: 'delete', size: 16 }) },
   { label: '内容匠', key: 'contentcraft', icon: () => h(SgIcon, { name: 'tools', size: 16 }) },
-  { label: '模板库', key: 'templates', icon: () => h(SgIcon, { name: 'templates', size: 16 }) },
   { label: '设置', key: 'settings', icon: () => h(SgIcon, { name: 'settings', size: 16 }) },
 ]
 
@@ -279,6 +326,8 @@ body { margin: 0; padding: 0; }
 }
 
 /* 面板：absolute 溢出容器，位置由 chatPanelStyle 决定（上/下、左/右） */
+.chat-resize { position: absolute; right: 0; bottom: 0; width: 16px; height: 16px; cursor: nwse-resize; z-index: 5; background: linear-gradient(135deg, transparent 46%, #ccd6e4 46%, #ccd6e4 56%, transparent 56%, transparent 68%, #ccd6e4 68%, #ccd6e4 78%, transparent 78%); border-bottom-right-radius: 12px; opacity: .75; }
+.chat-resize:hover { opacity: 1; }
 .chat-panel {
   position: absolute;
   background: #fff;

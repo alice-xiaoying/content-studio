@@ -124,6 +124,16 @@
 
         <div class="ctx-sep"></div>
 
+        <!-- 存为自定义组件（P5）：右键任何积木都能把它连结构存进「我的组件」，
+             以后插入的是**可再编辑的积木**，不再是死的 HTML 快照 -->
+        <div class="ctx-item" :class="{ disabled: !canEditText }" @click="canEditText && saveAsComponent()">
+          <span class="ctx-icon">📦</span>
+          <span>存为自定义组件…</span>
+          <span v-if="!canEditText" class="ctx-disabled-tip">右键积木时可用</span>
+        </div>
+
+        <div class="ctx-sep"></div>
+
         <!-- 清除格式 -->
         <div class="ctx-item" @click="clearFormat">
           <span class="ctx-icon">🧹</span>
@@ -141,6 +151,12 @@ import { collectSectionTree, getByPath, removeImgBySrc, serializeSectionData } f
 import { isPointInsideVisual } from '../../utils/overlayPlace.js'
 import { log } from '../../utils/opLog.js'
 import { isEditingInsideBlock, inlineExec } from '../../utils/inlineEdit.js'
+import userSettings from '../../utils/userSettings.js'
+import { useMessage } from 'naive-ui'
+
+/** 「我的组件」存储键（与 ComponentLibraryPanel / TemplateLibrary 共用同一份） */
+const MY_COMPONENTS_KEY = 'my_components'
+const message = useMessage()
 
 const props = defineProps({
   editor: { type: Object, required: true },
@@ -541,6 +557,74 @@ function removeLink() {
 
 function clearFormat() {
   props.editor.chain().focus().clearNodes().unsetAllMarks().run()
+  close()
+}
+
+/**
+ * 存为「自定义组件」（P5，2026-11-02）。
+ *
+ * 用户 2026-10-30 拍板的「思想转变」：画布产物不该是死图，而是**能反复复用的积木**。
+ * 生死线是「存结构、不存快照」：
+ *   · 这里存 `{ style, box, html, children, anim, meta }`（= 积木树），不是渲染后的 HTML；
+ *   · 插回文章时走 insertBlockByPath，插出来的是一个**真积木**（可选中/排序/嵌套/撤销）；
+ *   · 每个副本都是独立实例，改其中一个不影响别的副本，也都还能再改。
+ *
+ * 为什么放右键：用户的心智是"这块积木我做好了，留着以后用"，
+ * 右键点在哪块就存哪块，比先开一个面板再挑对象省事。
+ */
+function saveAsComponent() {
+  const path = blockPath.value
+  if (!path) { close(); return }
+  try {
+    const tree = collectSectionTree(props.editor)
+    const node = getByPath(tree, path)
+    if (!node) { close(); return }
+    // 打包成**结构**（递归带 children），而不是 serializeSectionData 出来的 HTML 串
+    const pack = (n) => ({
+      style: n.style || null,
+      html: n.html || '',
+      box: n.box || null,
+      anim: n.anim || null,
+      meta: n.meta || null,
+      children: (Array.isArray(n.children) ? n.children : []).map(pack),
+    })
+    // 名字：取积木里（含子积木）的第一段文字当默认名（用户能一眼认出是哪块）；
+    // ⚠️ 组合件的外层 html 通常是空的（文字都在 children 里），只看 node.html 会永远取到空
+    //    → 组件库里堆一排「组件 11/02 21:02」。所以要递归收集。
+    const plain = (() => {
+      const d = document.createElement('div')
+      const collect = (n) => {
+        if (!n) return ''
+        d.innerHTML = n.html || ''
+        const t = (d.textContent || '').replace(/\s+/g, ' ').trim()
+        if (t) return t
+        for (const c of (Array.isArray(n.children) ? n.children : [])) {
+          const ct = collect(c)
+          if (ct) return ct
+        }
+        return ''
+      }
+      return collect(node).slice(0, 14)
+    })()
+    const name = plain || ('组件 ' + new Date().toLocaleString('zh-CN', { month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit' }))
+    // 存进「我的组件」，用 **tree** 字段标记它是"结构型"（可再编辑）；
+    // 老的链接导入项只有 html 字段 → 组件库里自动标成「导入（仅快照）」。
+    const list = userSettings.getSync(MY_COMPONENTS_KEY, []) || []
+    list.unshift({
+      id: 'cmp' + Date.now().toString(36),
+      name,
+      kind: 'tree',
+      tree: pack(node),
+      html: serializeSectionData(node),   // 仅供卡片缩略预览（不参与插入）
+      createdAt: Date.now(),
+    })
+    userSettings.set(MY_COMPONENTS_KEY, list)
+    log('SAVE_AS_COMPONENT', { path: path.join('.'), name })
+    message.success(`已存为自定义组件「${name}」，在右栏「组件」里能找到`)
+  } catch (err) {
+    log('SAVE_AS_COMPONENT_ERR', { err: String(err && err.message) })
+    message.error('存为组件失败：' + (err && err.message ? err.message : err))
+  }
   close()
 }
 

@@ -11,9 +11,9 @@
       <template v-if="batchMode">
         <span style="font-size: 12px; color: #666;">已选 {{ selected.size }} 项</span>
         <button class="trash-batch-mini" @click="selectAll">全选</button>
-        <button class="trash-batch-mini" @click="selected.clear()">清空</button>
+        <button class="trash-batch-mini" @click="clearSelection">清空</button>
         <button class="trash-batch-mini" style="color: #1a73e8; border-color: #cfe0ff;" :disabled="!selected.size" @click="batchRestore">↩️ 恢复选中（{{ selected.size }}）</button>
-        <n-popconfirm @positive-click="batchPurge" positive-button-props="{ type: 'error' }"
+        <n-popconfirm @positive-click="batchPurge" :positive-button-props="{ type: 'error' }"
           :positive-text="'彻底删除'" :negative-text="'取消'" :disabled="!selected.size">
           <template #trigger>
             <button class="trash-batch-mini trash-batch-danger" :disabled="!selected.size">🗑️ 彻底删除选中（{{ selected.size }}）</button>
@@ -41,13 +41,13 @@
       <div style="flex: 1; min-width: 0;">
         <div style="font-weight: 500; color: #444; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;">{{ a.title }}</div>
         <div style="font-size: 12px; color: #999; margin-top: 2px;">
-          删除于 {{ a.updated_at?.replace('T', ' ').slice(0, 16) }}
+          删除于 {{ fmtDateTime(a.updated_at) }}
           <span v-if="a.summary" style="margin-left: 8px;">{{ a.summary }}</span>
         </div>
       </div>
       <template v-if="!batchMode">
         <n-button size="small" type="primary" ghost @click="restoreArticle(a.id)">↩️ 恢复</n-button>
-        <n-popconfirm @positive-click="purgeArticle(a.id)" positive-button-props="{ type: 'error' }"
+        <n-popconfirm @positive-click="purgeArticle(a.id)" :positive-button-props="{ type: 'error' }"
           :positive-text="'彻底删除'" :negative-text="'取消'">
           <template #trigger>
             <n-button size="small" type="error" ghost>🗑️ 彻底删除</n-button>
@@ -60,6 +60,7 @@
 </template>
 
 <script setup>
+import { fmtDateTime } from '../utils/datetime.js'
 import { ref, onMounted } from 'vue'
 import axios from 'axios'
 import { useMessage } from 'naive-ui'
@@ -105,6 +106,12 @@ async function purgeArticle(id) {
 }
 
 // ===== 批量管理 =====
+// 注：`@click="selected.clear()"` 是**可以**的 —— Vue 3 的集合 handler（ref(new Set())）
+// 对 `clear` 会触发该集合的全部依赖（实测 @vue/reactivity 3.5：size / has 都重算），
+// 别被"改内部不换引用"的直觉骗去改代码。真正的旧 bug 是下面的"报成功数"。
+function clearSelection() {
+  selected.value = new Set()
+}
 function toggleSelect(id) {
   const s = new Set(selected.value)
   s.has(id) ? s.delete(id) : s.add(id)
@@ -116,23 +123,29 @@ function selectAll() {
 async function batchRestore() {
   const ids = [...selected.value]
   if (!ids.length) return
+  let ok = 0
   for (const id of ids) {
-    try { await axios.post(`/api/articles/${id}/restore`) } catch { /* 单个失败继续 */ }
+    try { await axios.post(`/api/articles/${id}/restore`); ok++ } catch { /* 单个失败继续 */ }
   }
-  message.success(`已恢复 ${ids.length} 篇文章`)
+  // 以前不管成败都报「已恢复 N 篇」（N=选中的个数），用户以为全好了，其实可能一篇都没恢复
+  if (ok === ids.length) message.success(`已恢复 ${ok} 篇文章`)
+  else message.warning(`已恢复 ${ok} / ${ids.length} 篇（其余失败，可重试）`)
   selected.value = new Set()
   await loadTrash()
 }
 async function batchPurge() {
   const ids = [...selected.value]
   if (!ids.length) return
+  let ok = 0
   for (const id of ids) {
     try {
       await axios.delete(`/api/articles/${id}/purge`)
       removeArticleLog(id)
+      ok++
     } catch { /* 单个失败继续 */ }
   }
-  message.success(`已彻底删除 ${ids.length} 篇文章（日志已清除）`)
+  if (ok === ids.length) message.success(`已彻底删除 ${ok} 篇文章（日志已清除）`)
+  else message.warning(`已彻底删除 ${ok} / ${ids.length} 篇（其余失败，可重试）`)
   selected.value = new Set()
   await loadTrash()
 }

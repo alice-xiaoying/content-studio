@@ -7,6 +7,7 @@
 import pcModule from 'polygon-clipping'
 import * as opentypeNS from 'opentype.js'
 import { fontFileFor } from './fonts.js'
+import { heartPath } from './shapes.js'
 
 // CJS/ESM interop 兼容（node/vite 下 default 结构可能不同）
 const PC = (pcModule && pcModule.union) ? pcModule : (pcModule && pcModule.default) || pcModule
@@ -127,7 +128,7 @@ function organizeRings(rings) {
 }
 
 /** 形状图层 → 多边形环（画板绝对坐标；带描边时描边区域并入几何）；不可运算返回 null */
-export function shapeToPolygon(l) {
+function shapeToPolygon(l) {
   if (!l) return null
   const x = l.x || 0, y = l.y || 0, w = l.w || 120, h = l.h || 90
   let result = null
@@ -175,18 +176,11 @@ export function shapeToPolygon(l) {
       break
     }
     case 'heart': {
-      // 采样心形贝塞尔路径
-      const pts = [
-        [x, y + h * 0.88],
-        [x + w / 2, y + h * 0.58], [x + w / 2, y + h * 0.18],
-        [x + w * 0.8, y + h * 0.1], [x + w, y + h * 0.35],
-        [x + w, y + h * 0.6], [x + w / 2, y + h * 0.9],
-        [x + w / 2, y + h * 0.9], [x, y + h * 0.6],
-        [x, y + h * 0.35], [x + w * 0.2, y + h * 0.1],
-        [x + w / 2, y + h * 0.18], [x + w / 2, y + h * 0.58],
-      ]
-      // 简化：用点集近似（11 点心形）
-      result = [[ensureCCW(pts)]]
+      // 旧实现是 13 个手写点凑的"心形"，和 shapes.js 真正渲染的贝塞尔心形**不是一条曲线**
+      // （布尔一算完，形状就变了样）。这里直接按 heartPath 采样，两处永远一致。
+      const ring = pathDToPolygon(heartPath(w, h), x, y)[0]
+      if (!ring || ring.length < 3) return null
+      result = [[ensureCCW(ring)]]
       break
     }
     case 'path':
@@ -206,7 +200,7 @@ export function shapeToPolygon(l) {
 }
 
 /** SVG path d（M/L/C/Q/Z）→ 多边形环（坐标 + 偏移量 ox,oy） */
-export function pathDToPolygon(d, ox = 0, oy = 0) {
+function pathDToPolygon(d, ox = 0, oy = 0) {
   const cmds = d.match(/[MLCQZmlcqz][^MLCQZmlcqz]*/g) || []
   const rings = []
   let cur = null
@@ -259,7 +253,7 @@ export function pathDToPolygon(d, ox = 0, oy = 0) {
 }
 
 /** 多边形数组 → SVG path d（polygon-clipping 结果 = [[环]]；外环+洞都输出，SVG nonzero 规则自动挖洞） */
-export function polygonsToPathD(polys) {
+function polygonsToPathD(polys) {
   return (polys || []).map(poly =>
     (poly || []).map(ring => {
       if (!ring || ring.length < 3) return ''
@@ -340,21 +334,30 @@ export async function textToShape(layer) {
     const path = font.getPath(layer.text, 0, 0, fs)
     const bb = path.getBoundingBox()
     if (!bb || bb.x2 <= bb.x1 || bb.y2 <= bb.y1) { console.error('[textToShape] 文字包围盒无效'); return null }
-    // 归一化：平移路径到 (0,0) 起，并按对齐方式在图层内放置（保持视觉位置由图层 x/y 承担）
     const textW = bb.x2 - bb.x1
-    let offX = 0
+    const textH = bb.y2 - bb.y1
+    // ⚠️ 坐标系必须对齐清楚（这里改过一次，旧实现把文字转出来是**看不见的**）：
+    //   文字图层 `.ss-tx` 是 flex 居中（align-items:center / justify-content:center），
+    //   而 path 图层渲染成 `<svg viewBox="0 0 w h"><path d="…"/></svg>`，
+    //   pathD 的局部原点就是那个 box 的左上角。
+    //   ⇒ ① pathD 必须以 (0,0) 起（不能把居中量 offX 烘进 pathD，否则字形跑到 viewBox 外面被裁掉）；
+    //      ② 形状 box 的位置按"居中"反推；③ 垂直方向同样要居中，直接用 bb.y1 会正好差一个 ascender。
+    const boxW = layer.w || textW
+    const boxH = layer.h || textH
     const align = layer.align || 'center'
-    if (align === 'center') offX = Math.max(0, ((layer.w || textW) - textW) / 2)
-    else if (align === 'right') offX = Math.max(0, (layer.w || textW) - textW)
-    const p2 = font.getPath(layer.text, -bb.x1 + offX, -bb.y1, fs)
+    let posX = layer.x
+    if (align === 'center') posX = layer.x + (boxW - textW) / 2
+    else if (align === 'right') posX = layer.x + boxW - textW
+    const posY = layer.y + (boxH - textH) / 2
+    const p2 = font.getPath(layer.text, -bb.x1, -bb.y1, fs)
     // 斜体：斜切变换（x' = x + tan(12°)·y，模拟 CSS italic）
     let pathD = p2.toPathData(1)
     if (layer.italic) pathD = skewPathD(pathD, 0.213)
-    // 下划线：追加一条矩形子路径（基线下方）
+    // 下划线：追加一条矩形子路径（基线下方；坐标同样是局部 0..textW）
     if (layer.underline) {
       const x0 = 0
-      const x1 = bb.x2 - bb.x1
-      const yBase = -bb.y1 + fs * 0.1 // 基线在归一化坐标位置
+      const x1 = textW
+      const yBase = -bb.y1 + fs * 0.1 // 基线在局部坐标里的位置
       const thick = fs * 0.06
       pathD += ` M${x0.toFixed(1)} ${yBase.toFixed(1)} L${x1.toFixed(1)} ${yBase.toFixed(1)} L${x1.toFixed(1)} ${(yBase + thick).toFixed(1)} L${x0.toFixed(1)} ${(yBase + thick).toFixed(1)} Z`
     }
@@ -363,8 +366,8 @@ export async function textToShape(layer) {
     return {
       type: 'path',
       pathD,
-      x: Math.round(layer.x + bb.x1), y: Math.round(layer.y + bb.y1),
-      w: Math.round(bb.x2 - bb.x1) || 10, h: Math.round(bb.y2 - bb.y1) || 10,
+      x: Math.round(posX), y: Math.round(posY),
+      w: Math.round(textW) || 10, h: Math.round(textH) || 10,
       strokeWidth: bold,
       strokeColor: bold ? (layer.color || '#333333') : undefined,
       strokeDash: '',

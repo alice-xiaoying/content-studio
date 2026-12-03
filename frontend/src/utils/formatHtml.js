@@ -27,15 +27,26 @@ export function formatArticleHtml(rawHtml, options = {}) {
   // 3. 为裸露的块元素添加边距
   normalizeBlockMargins(body)
 
-  // 4. 处理图片 URL
-  normalizeImageUrls(body)
+  // 4. 处理图片 URL（保持原样，见函数注释）
+  dropDeadRefs(body)
 
   // 5. 移除空节点
   removeEmptyNodes(body)
 
+  // 5.5 缩放折算成字号（P4 · 2026-11-02）
+  // 编辑器里"缩放文字块"用的是 transform:scale；公众号/剪贴板对 transform 的支持不可靠，
+  // 于是导出的字号还是原来的 → 编辑器里看着大、发出去变回去。
+  // 这里把**纯文字块**的等比 scale 折成 font-size（并把 scale 从 transform 里摘掉），
+  // 折完等于"用字号变大"，浏览器 / 微信算出来都一样；非等比（图片类）不折，保持原样。
+  foldTextScale(body)
+
   // 6. 获取干净的 HTML
   let cleanHtml = body.innerHTML
   const bgStyle = background ? ` style="background:${escapeHtml(background)}"` : ''
+  // 导出模式的 body CSS 里**不能再带 `style="…"`**（那是 HTML 属性语法，写进 CSS 整条声明失效）。
+  // 旧实现直接 slice(1) 拼进去 → `body { …; style="background:#f5f5f5" }`，
+  // 浏览器整条丢弃，于是「文章背景」在导出的单文件里从来没生效过。
+  const bgCss = background ? ` background:${escapeHtml(background)};` : ''
 
   // 7. 根据模式输出
   if (mode === 'clipboard') {
@@ -53,7 +64,7 @@ export function formatArticleHtml(rawHtml, options = {}) {
   <title>${escapeHtml(title)}</title>
   <style>
     * { margin: 0; padding: 0; box-sizing: border-box; }
-    body { font-family: -apple-system, BlinkMacSystemFont, sans-serif; font-size: 15px; line-height: 1.8; color: #333; padding: 20px; max-width: 640px; margin: 0 auto;${bgStyle ? ' ' + bgStyle.slice(1) : ''} }
+    body { font-family: -apple-system, BlinkMacSystemFont, sans-serif; font-size: 15px; line-height: 1.8; color: #333; padding: 20px; max-width: 640px; margin: 0 auto;${bgCss} }
     img { max-width: 100%; height: auto; }
   </style>
 </head>
@@ -120,12 +131,6 @@ async function inlineImages(html) {
   return temp.innerHTML
 }
 
-/**
- * 公众号导入（纯内容，样式内联）
- */
-export function getWechatHtml(rawHtml, title = '') {
-  return formatArticleHtml(rawHtml, { title, mode: 'wechat' })
-}
 
 // ====== 辅助函数 ======
 
@@ -162,8 +167,71 @@ function normalizeBlockMargins(root) {
   })
 }
 
-function normalizeImageUrls(root) {
-  // 确保图片 URL 是完整的（导出模式会再转 base64；此处保持原样）
+/**
+ * 导出/复制前清掉「已经无用但会被微信优先采用」的图片引用。
+ *
+ * 旧实现这里是**空壳**（`function normalizeImageUrls(root) {}`，只有一句注释），
+ * 但装配/公众号导入进来的 `<img>` 常常是「src + data-src 双写」：
+ * 本地化之后 `src` 已经指向 `/uploads/…`，`data-src` 还留着 `https://mmbiz.qpic.cn/…`，
+ * 微信侧懒加载优先读 `data-src` → 发出去照样是外链（要么裂、要么被抓取）。
+ * 所以这里做一件确定的事：**src 已经是本地路径时，删掉 data-src**，避免两份地址打架。
+ */
+function dropDeadRefs(root) {
+  root.querySelectorAll('img').forEach((el) => {
+    const src = el.getAttribute('src') || ''
+    const dataSrc = el.getAttribute('data-src')
+    if (!dataSrc) return
+    const srcLocal = /^(\/|https?:\/\/(localhost|127\.0\.0\.1)\/|data:)/i.test(src)
+    if (srcLocal || src === dataSrc) el.removeAttribute('data-src')
+  })
+}
+
+/**
+ * 把纯文字块的等比 `transform: scale(f)` 折算成 `font-size × f`，并把 scale 从 transform 里摘掉。
+ *
+ * 为什么不担心"双重放大"：折完**同时删掉 scale**，所以浏览器里视觉等价；
+ * 微信若保留 transform，此时也没有 scale 可保留；若丢弃 transform，字号已经变大 —— 两种情况都对。
+ * 边界：只折"没有图片/嵌套积木/媒体"且有文字的元素；非等比（sx≠sy）一律不动（图片块就是这种）。
+ */
+function foldTextScale(root) {
+  const RE_SCALE = /scale\(\s*(-?[\d.]+)\s*(?:,\s*(-?[\d.]+)\s*)?\)/i
+  const els = [...root.querySelectorAll('[style*="scale("]')]
+  for (const el of els) {
+    const st = el.getAttribute('style') || ''
+    const m = RE_SCALE.exec(st)
+    if (!m) continue
+    const sx = Math.abs(parseFloat(m[1]))
+    const sy = m[2] != null ? Math.abs(parseFloat(m[2])) : sx
+    if (!(sx > 0) || !(sy > 0)) continue
+    if (Math.abs(sx - 1) < 0.01 && Math.abs(sy - 1) < 0.01) continue
+    if (Math.abs(sx - sy) > 0.02) continue                       // 非等比：多半是图片，别折
+    if (el.querySelector('img,svg,video,canvas,section')) continue // 只折纯文字叶子
+    if (!(el.textContent || '').trim()) continue
+
+    // 往下把每个显式 font-size 都乘上去；一个都没有就在外层补一个（正文默认 15px）
+    let hit = false
+    const bump = (node) => {
+      const s = node.getAttribute && node.getAttribute('style')
+      if (!s) return false
+      const fs = /font-size\s*:\s*([\d.]+)px/i.exec(s)
+      if (!fs) return false
+      const v = Math.round(parseFloat(fs[1]) * sx * 10) / 10
+      node.setAttribute('style', s.replace(/font-size\s*:\s*[\d.]+px/i, 'font-size:' + v + 'px'))
+      return true
+    }
+    if (bump(el)) hit = true
+    el.querySelectorAll('*').forEach((n) => { if (bump(n)) hit = true })
+    if (!hit) {
+      const v = Math.round(15 * sx * 10) / 10
+      el.setAttribute('style', st + (st.trim().endsWith(';') ? '' : ';') + 'font-size:' + v + 'px;')
+    }
+
+    // 摘掉 scale，保留 rotate / translate / flip 等
+    const kept = st.replace(/scale\(\s*-?[\d.]+\s*(?:,\s*-?[\d.]+\s*)?\)/gi, '')
+      .replace(/;;+/g, ';').replace(/^\s*;\s*/, '').replace(/[\s;]+$/, '')
+    if (kept.replace(/[\s;]/g, '')) el.setAttribute('style', kept + ';')
+    else el.removeAttribute('style')
+  }
 }
 
 function removeEmptyNodes(root) {

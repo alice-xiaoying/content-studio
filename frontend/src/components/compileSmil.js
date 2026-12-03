@@ -84,6 +84,10 @@ export function compileLayerSmilParts(layer) {
  * init：进入序列时的位移累计 {tx,ty}；center：旋转/缩放中心
  */
 function compileSequenceSmil(blocks, base, init = { tx: 0, ty: 0 }, center = { x: 60, y: 45 }, absCenter = null) {
+  // fill 语义：事件触发（click/mouseenter）→ 演完回初状态（remove）；时间轴 → 保持末状态（freeze）。
+  // 见 actionToSmil 顶部注释（2026-11-02 用户拍板）。
+  const fillMode = base.type === 'event' ? 'remove' : 'freeze'
+  const fzAttr = fillMode === 'remove' ? ' fill="remove"' : ' fill="freeze"'
   // ===== 全时间线预计算：整个脚本展开成绝对状态时间线（世界位移+角度）=====
   // 所有动作（顺序/同时/重复/等待/移动/旋转/浮动...）都更新一条时间线，
   // 最后输出恰好 1 个 rotate（挂外层 g）+ 1 个 translate（挂内容，全程预补偿）——
@@ -123,13 +127,18 @@ function compileSequenceSmil(blocks, base, init = { tx: 0, ty: 0 }, center = { x
           clock.t += subCursorDur(b.children || [])
         } else {
           // repeat：展开 count 次进时间线（位移累计正确，比 repeatCount 回弹更优）
-          const n = (b.params && b.params.count) || 1
-          for (let i = 0; i < n; i++) walk(b.children || [])
+          // ⚠️ 变量名别用 n —— 模块顶上的 n() 是数值格式化函数，遮蔽后这块里再调 n(x) 会炸
+          const cnt = (b.params && b.params.count) || 1
+          for (let i = 0; i < cnt; i++) walk(b.children || [])
         }
       } else {
         const dur = (b.params && b.params.duration) || 0.5
         const t0 = clock.t
         const t1 = t0 + dur
+        // end = 这个动作真正播完的时刻。多数动作就是 t0+dur，但 shake/wave/bounce 的
+        // `times`（次数）会把时长拉长成 dur×times —— 指针必须按**真实**结束时间推进，
+        // 否则后面的动作会在它还在播的时候就开始（同一 transform 属性上两个动画打架）。
+        let end = t1
         switch (b.type) {
           case 'moveX': addSeg({ t0, t1, dx: (b.params && b.params.distance) || 0, dy: 0, rot: 0 }); break
           case 'moveY': addSeg({ t0, t1, dx: 0, dy: (b.params && b.params.distance) || 0, rot: 0 }); break
@@ -146,11 +155,13 @@ function compileSequenceSmil(blocks, base, init = { tx: 0, ty: 0 }, center = { x
           case 'shake':
           case 'wave': {
             const kfs = translateKeyframes(b)
-            if (kfs) {
+            if (kfs && kfs.length > 1) {
               for (let i = 1; i < kfs.length; i++) {
                 const a = kfs[i - 1], c = kfs[i]
                 addSeg({ t0: t0 + a.t, t1: t0 + c.t, dx: c.x - a.x, dy: c.y - a.y, rot: 0 })
               }
+              // 关键帧的最后时刻才是真实时长（shake/wave/bounce 含 times 次重复）
+              end = t0 + kfs[kfs.length - 1].t
             }
             break
           }
@@ -159,7 +170,7 @@ function compileSequenceSmil(blocks, base, init = { tx: 0, ty: 0 }, center = { x
             others.push({ b, t: t0 })
             break
         }
-        clock.t = t1
+        clock.t = end
       }
     })
   }
@@ -210,7 +221,7 @@ function compileSequenceSmil(blocks, base, init = { tx: 0, ty: 0 }, center = { x
     const cy = absCenter ? n(absCenter.y) : n(center.y)
     if (hasRot) {
       // rotate 动画（外层 g，画布绝对中心）
-      outer = `<animateTransform attributeName="transform" type="rotate" values="${points.map(p => `${n(p.rot)} ${cx} ${cy}`).join('; ')}" keyTimes="${keyTimes}" dur="${n(total)}s" begin="${beginStr}" repeatCount="1" fill="freeze"/>`
+      outer = `<animateTransform attributeName="transform" type="rotate" values="${points.map(p => `${n(p.rot)} ${cx} ${cy}`).join('; ')}" keyTimes="${keyTimes}" dur="${n(total)}s" begin="${beginStr}" repeatCount="1"${fzAttr}/>`
     }
     if (hasSc) {
       // scale 动画（中间层 g；flipX 用 scale(-1,1)）
@@ -218,7 +229,7 @@ function compileSequenceSmil(blocks, base, init = { tx: 0, ty: 0 }, center = { x
       const vals = hasFlip
         ? points.map(p => `${n(Math.max(-1, p.sc))},1`).join('; ')
         : points.map(p => `${n(p.sc)},${n(p.sc)}`).join('; ')
-      outerScale = `<animateTransform attributeName="transform" type="scale" values="${vals}" keyTimes="${keyTimes}" dur="${n(total)}s" begin="${beginStr}" repeatCount="1" fill="freeze"/>`
+      outerScale = `<animateTransform attributeName="transform" type="scale" values="${vals}" keyTimes="${keyTimes}" dur="${n(total)}s" begin="${beginStr}" repeatCount="1"${fzAttr}/>`
     }
     // translate 全程预补偿：p = R(-θ)·(init + d)（位移在 scale 层外，不被缩放放大；只逆旋转）
     const values = points.map(p => {
@@ -227,12 +238,12 @@ function compileSequenceSmil(blocks, base, init = { tx: 0, ty: 0 }, center = { x
       const wx = init.tx + p.dx, wy = init.ty + p.dy
       return `${n(wx * cos + wy * sin)},${n(-wx * sin + wy * cos)}`
     }).join('; ')
-    transTags.push(`<animateTransform attributeName="transform" type="translate" values="${values}" keyTimes="${keyTimes}" dur="${n(total)}s" begin="${beginStr}" repeatCount="1" fill="freeze"/>`)
+    transTags.push(`<animateTransform attributeName="transform" type="translate" values="${values}" keyTimes="${keyTimes}" dur="${n(total)}s" begin="${beginStr}" repeatCount="1"${fzAttr}/>`)
   }
   // 独立动作（fade/color/show/hide 等）
   others.forEach(o => {
     if (o.html) { otherTags.push(o.html); return }
-    const tag = actionToSmil(o.b, fmtBegin(addBegin(base, o.t)), { tx: init.tx, ty: init.ty }, center)
+    const tag = actionToSmil(o.b, fmtBegin(addBegin(base, o.t)), { tx: init.tx, ty: init.ty }, center, fillMode)
     if (tag) otherTags.push(tag)
   })
   return { tags: transTags.concat(otherTags), trans: transTags.join(''), other: otherTags.join(''), outer, outerScale }
@@ -243,9 +254,15 @@ function subCursorDur(blocks) {
   let d = 0
   ;(blocks || []).forEach(b => {
     if (!b) return
-    if (b.type === 'wait') d += (b.params && b.params.seconds) || 0
-    else if (BLOCK_DEFS[b.type] && BLOCK_DEFS[b.type].wrap) d += subCursorDur(b.children || []) * ((b.params && b.params.count) || 1)
-    else d += (b.params && b.params.duration) || 0.5
+    const p = b.params || {}
+    if (b.type === 'wait') d += p.seconds || 0
+    else if (b.type === 'float' || b.type === 'bounce' || b.type === 'shake' || b.type === 'wave') {
+      // 这四种的关键帧里已经含 times 次重复，必须按关键帧末时刻算（与 walk 口径一致，
+      // 否则 forever 里的 shake 之后接的动作会提前开始）
+      const kfs = translateKeyframes(b)
+      d += kfs && kfs.length ? kfs[kfs.length - 1].t : (p.duration || 0.5)
+    } else if (BLOCK_DEFS[b.type] && BLOCK_DEFS[b.type].wrap) d += subCursorDur(b.children || []) * ((b.params && b.params.count) || 1)
+    else d += p.duration || 0.5
   })
   return d
 }
@@ -260,12 +277,22 @@ function translateKeyframes(b) {
     case 'float': return [{ t: 0, x: 0, y: 0 }, { t: dur / 2, x: 0, y: -(p.distance || 20) }, { t: dur, x: 0, y: 0 }]
     case 'bounce': {
       const h = p.height || 30
-      return [
-        { t: 0, x: 0, y: 0 }, { t: dur / 6, x: 0, y: -h },
-        { t: dur / 3, x: 0, y: 0 }, { t: dur / 2, x: 0, y: -h * 0.6 },
-        { t: dur * 2 / 3, x: 0, y: 0 }, { t: dur * 5 / 6, x: 0, y: -h * 0.3 },
-        { t: dur, x: 0, y: 0 },
+      // times = 弹几下（积木面板「次」）。旧实现完全忽略它 → 用户设 3 次也只弹一下。
+      const times = Math.max(1, Math.round(p.times || 1))
+      const one = [
+        { t: 0, y: 0 }, { t: dur / 6, y: -h },
+        { t: dur / 3, y: 0 }, { t: dur / 2, y: -h * 0.6 },
+        { t: dur * 2 / 3, y: 0 }, { t: dur * 5 / 6, y: -h * 0.3 },
+        { t: dur, y: 0 },
       ]
+      const frames = []
+      for (let r = 0; r < times; r++) {
+        one.forEach((f, i) => {
+          if (r > 0 && i === 0) return // 与上一轮末帧同为 y=0，省略重复点
+          frames.push({ t: f.t + r * dur, x: 0, y: f.y })
+        })
+      }
+      return frames // 总时长 = dur * times
     }
     case 'shake': {
       const amp = p.amplitude || 8
@@ -327,14 +354,24 @@ function heartbeatCurve(p) {
   return Math.sin(x) > 0 ? Math.sin(x) : 0 // 0-π 峰 1，π-2π 峰 2（取正半波）
 }
 
-/** 动作积木 → SMIL 标签（全部带 fill="freeze"：动画结束保持状态，移动不回弹；
- *  rotate 绕元素中心（values 带 cx,cy），scale/flipX 用 translate 补偿绕中心，防"回原点/绕画板原点"）
- *  center：旋转/缩放中心（画板绝对坐标或蒙版嵌套局部坐标） */
-function actionToSmil(b, begin, pos, center = { x: 60, y: 45 }) {
+/** 动作积木 → SMIL 标签
+ *
+ * fill 语义（2026-11-02 用户拍板）：
+ * - 时间轴动画（自动播放）→ `freeze`：结束保持末状态，移动不回弹（原来的一贯行为）。
+ * - **点击/悬停触发**（begin="click" / "mouseenter"）→ `remove`：演完**自动回到初状态**。
+ *   用户原话："点击完之后它会处于一个末状态，我想要的是它点击完之后回到初状态，而不是停留在末状态"。
+ *   fill="remove" 正是 SMIL 里"演完撤销动画、属性回到基线值"的标准写法，
+ *   而且撤销后动画重新变为"未激活"→ 再点一次 beginElement() 仍能从初态重播（点击重播不受影响）。
+ *
+ * rotate 绕元素中心（values 带 cx,cy），scale/flipX 用 translate 补偿绕中心，防"回原点/绕画板原点"。
+ * center：旋转/缩放中心（画板绝对坐标或蒙版嵌套局部坐标）
+ * fillMode：'freeze' | 'remove'（见上）
+ */
+function actionToSmil(b, begin, pos, center = { x: 60, y: 45 }, fillMode = 'freeze') {
   const p = b.params || {}
   const dur = `${n(p.duration || 0.5)}s`
   const rc = ' repeatCount="1"'
-  const fz = ' fill="freeze"'
+  const fz = fillMode === 'remove' ? ' fill="remove"' : ' fill="freeze"'
   const beginAttr = ` begin="${begin}"`
   const cx = n(center.x)
   const cy = n(center.y)

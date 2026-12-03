@@ -91,6 +91,7 @@ export const ICONS = {
   /* ---------- 折叠小三角（LayersPanel 15 行：▶ / ▼） ---------- */
   caretRight: '<path d="M9 6l6 6-6 6"/>',
   caretDown: '<path d="M6 9l6 6 6-6"/>',
+  play: '<path d="M8.5 5.8v12.4L18.6 12z"/>',
 
   /* ---------- 图层增强（D1/D2/D3：隐藏 / 锁定 / 显示） ---------- */
   eye: '<path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7-10-7-10-7z"/><circle cx="12" cy="12" r="3"/>',
@@ -171,6 +172,7 @@ export const ICON_NOTES = {
   rotate: '旋转',
   caretRight: '折叠态小三角（▶）',
   caretDown: '展开态小三角（▼）',
+  play: '运行（工作流节点标题条的单步执行）',
   eye: '显示（眼睛，图层取消隐藏）',
   eyeOff: '隐藏（睁眼划线，图层隐藏）',
   lock: '锁定（图层防误拖）',
@@ -188,4 +190,4 @@ export function getIcon(name) {
   return null
 }
 
-export const ALL_ICON_NAMES = [...Object.keys(ICONS), ...Object.keys(ICONS_FILL)]
+const ALL_ICON_NAMES = [...Object.keys(ICONS), ...Object.keys(ICONS_FILL)]

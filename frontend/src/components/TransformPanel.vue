@@ -137,7 +137,9 @@ const freeZ = ref(1)
 
 const QUICK = [0, 90, 180, 270]
 
-const hasSelection = computed(() => !!(store.activeSectionPath && store.activeSectionPath.length))
+// 选中态判定：顶层积木（activeSectionPos 有值）或嵌套积木（activeSectionPath 有长度）都算"已选中"。
+// 旧写法只认 activeSectionPath → 顶层积木（含顶层容器）永远拿不到变换面板，表现为"容器本身不能旋转"。
+const hasSelection = computed(() => !!(store.activeSectionPath && store.activeSectionPath.length) || store.activeSectionPos != null)
 
 const normalizedRotate = computed(() => {
   const r = ((Math.round(Number(rotate.value) || 0) % 360) + 360) % 360
@@ -158,9 +160,19 @@ function normTf(src) {
   let op = Number(src.opacity)
   if (Number.isNaN(op)) op = 1
   op = Math.round(Math.min(1, Math.max(0, op)) * 100) / 100
-  if (r === 0 && !fx && !fy && op === 1) return null
+  // 整体缩放（拖手柄写进来的 box.tf.scale）：面板不改它，但要**原样保留**，
+  // 否则调一下角度就把缩放抹了。缺省/≈1 视作没有。
+  const sc = src.scale || {}
+  const nx = Number(sc.x); const ny = Number(sc.y)
+  const hasScale = (Number.isFinite(nx) && Math.abs(nx - 1) > 1e-6) || (Number.isFinite(ny) && Math.abs(ny - 1) > 1e-6)
+  if (r === 0 && !fx && !fy && op === 1 && !hasScale) return null
   // 字段顺序固定，保证 JSON.stringify 判等可靠
-  return { rotate: r, flipX: fx, flipY: fy, opacity: op }
+  const out = { rotate: r, flipX: fx, flipY: fy, opacity: op }
+  if (hasScale) out.scale = { x: Math.round((Number.isFinite(nx) ? nx : 1) * 1000) / 1000, y: Math.round((Number.isFinite(ny) ? ny : 1) * 1000) / 1000 }
+  // 第 46 批：首次旋转时自动冻结的宽高原值，角度归零时据此精确撤销（不能拍脑袋清 w/h，
+  // 那会连用户后来手填的尺寸一起抹掉）。旧文档没有这个字段 → 完全向后兼容。
+  if (src && src.frozenSize && typeof src.frozenSize === 'object') out.frozenSize = src.frozenSize
+  return out
 }
 
 function loadFromStore() {
@@ -238,7 +250,12 @@ function freeContainingBlock(el) {
 }
 
 function setMode(m) {
-  if (!hasSelection.value || m === mode.value) return
+  if (!hasSelection.value) return
+  // ⚠️ 判重要用**文档里的真实模式**，不能用面板缓存 mode（第 44 批实测）：
+  // 撤销一步之后 path/pos 没变、boxRevision 又没通知 → 面板可能停在旧值，
+  // 这时点「流式」会被 `m === mode.value` 直接吞掉（用户看到的：点了没反应）。
+  const live = normBoxMode(store.getActiveSectionBox ? store.getActiveSectionBox() : null)
+  if (m === live) { mode.value = live; return }
   const key = 'mode:' + (store.activeSectionPath && store.activeSectionPath.length
     ? store.activeSectionPath.join('.') : String(store.activeSectionPos))
   if (m === 'free') {
@@ -279,20 +296,63 @@ function commit(immediate = false) {
   clearTimeout(timer)
   const run = () => {
     if (!hasSelection.value) return
+    const cur = store.getActiveSectionBox ? store.getActiveSectionBox() : null
+    const curTf = normTf(cur && cur.tf)
     const next = normTf({
       rotate: rotate.value,
       flipX: flipX.value,
       flipY: flipY.value,
       opacity: opacityPct.value / 100,
+      // 拖手柄写进来的缩放在 box.tf.scale —— 面板改角度时原样带回去，别抹掉
+      scale: cur && cur.tf ? cur.tf.scale : null,
+      // 冻结标记也要跨角度改动保留（45°→90° 时不能丢），否则归零时无从撤销
+      frozenSize: cur && cur.tf ? cur.tf.frozenSize : null,
     })
-    const cur = store.getActiveSectionBox ? store.getActiveSectionBox() : null
-    const curTf = normTf(cur && cur.tf)
     // 判等：一次没变就别写（否则白压撤销快照 + 把最近操作误标成"积木操作"，
     // 导致接下来的打字 Ctrl+Z 撤不掉 —— 第 7 批踩过，见 pitfalls 36）
     if (JSON.stringify(next) === JSON.stringify(curTf)) return
     const p = store.activeSectionPath
     const key = 'tf:' + (p && p.length ? p.join('.') : String(store.activeSectionPos))
-    store.setActiveSectionBox({ tf: next }, { coalesceKey: key })
+    const patch = { tf: next }
+    // 问题 F「两栏图随改宽滑动」：嵌套**叶块**第一次被旋转时，把自身宽高冻结成当前实测值。
+    // 否则它的箱体会随父容器（flex 列/行）重排 → 绕中心旋转 → 内容视觉位置漂移（实测 5~9px）。
+    // 只冻叶块（有子积木的容器不冻，否则两栏布局被冻死）；只冻"从无转有"那一次。
+    const nested = !!(p && p.length >= 2)
+    const data = store.getActiveSectionData ? store.getActiveSectionData() : null
+    const leaf = !(data && Array.isArray(data.children) && data.children.length)
+    const wasRot = !!(cur && cur.tf && Number(cur.tf.rotate))
+    const nowRot = !!(next && Number(next.rotate))
+    const el = store.activeSectionDom
+    const frozenBefore = (cur && cur.tf && cur.tf.frozenSize && typeof cur.tf.frozenSize === 'object')
+      ? cur.tf.frozenSize : null
+    if (nested && leaf && !wasRot && nowRot && el && el.offsetWidth) {
+      const cb = cur || {}
+      const frozen = {}
+      if (cb.w == null) {
+        const v = Math.round(el.offsetWidth)
+        patch.w = v
+        frozen.w = v
+      }
+      const media = !!(el.querySelector && el.querySelector('img,svg,video,canvas'))
+      if (media && cb.h == null && el.offsetHeight) {
+        const v = Math.round(el.offsetHeight)
+        patch.h = v
+        frozen.h = v
+      }
+      // 记下"这块是我们冻的、原值多少"，归零时只撤这些
+      if (Object.keys(frozen).length && patch.tf) patch.tf = { ...patch.tf, frozenSize: frozen }
+    }
+    // 角度归零：把当初自动冻结的宽高撤掉 → 外壳重新自适应、位置不再被钉死。
+    // 只撤"值仍等于冻结原值"的键，用户后来手填过的尺寸不动。
+    // 用户 2026-11-07 复报：「调回去没有办法自适应，然后位置有所偏移」根因就在这里 ——
+    // 旧实现只写 {tf:null}，被 mergeBoxStyle 抑制的 box.h 立刻变成生效的固定高，
+    // 把外壳撑高并把下面内容推下去。
+    if (next === null && frozenBefore) {
+      for (const k of ['w', 'h']) {
+        if (frozenBefore[k] != null && cur && cur[k] === frozenBefore[k]) patch[k] = null
+      }
+    }
+    store.setActiveSectionBox(patch, { coalesceKey: key })
   }
   if (immediate) run()
   else timer = setTimeout(run, 250)
@@ -314,12 +374,15 @@ function toggleFlip(axis) {
 
 // 切换选中 / 文档被别的途径改了 → 重新读（和 SizePanel 同一套）
 watch(hasSelection, (v) => { if (v) loadFromStore() })
-watch(() => store.activeSectionPath && store.activeSectionPath.join('.'), () => loadFromStore())
+// 选中键 = 嵌套路径 + 顶层 pos（顶层积木 activeSectionPath 为 null，仅靠 activeSectionPos 区分，
+// 不把它并进 key 会在两个顶层积木间切换时读不到新值 —— 修了 container 旋转后顶层也会进面板）
+watch(() => `${store.activeSectionPath ? store.activeSectionPath.join('.') : ''}#${store.activeSectionPos}`, () => loadFromStore())
 watch(() => store.boxRevision, () => {
   // 自己刚写完也会触发；只在值确实不同时才覆盖面板，避免打断正在输入的数字
   const b = store.getActiveSectionBox ? store.getActiveSectionBox() : null
   const next = normTf((b && b.tf) || {})
-  const cur = normTf({ rotate: rotate.value, flipX: flipX.value, flipY: flipY.value, opacity: opacityPct.value / 100 })
+  // 面板自己不存缩放：拿文档里当前的 scale 参与判等，避免"一拖手柄就误判成面板值变了 → 重读打断"
+  const cur = normTf({ rotate: rotate.value, flipX: flipX.value, flipY: flipY.value, opacity: opacityPct.value / 100, scale: b && b.tf ? b.tf.scale : null })
   // 第 21 批：模式/自由参数也要跟着文档走（拖拽改的是 box.free，面板得跟上）
   const modeChanged = normBoxMode(b) !== mode.value
   const freeChanged = !sameFree(normFreeVals(), b && b.free)

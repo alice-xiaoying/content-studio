@@ -1,8 +1,12 @@
 <template>
   <div class="tpl-lib">
     <div class="tl-header">
-      <h2>📚 模板库</h2>
-      <span class="tl-sub">选主题 / 文章模板 → 一键新建文章。主题 = 整篇文章的视觉风格，文章模板 = 结构骨架。</span>
+      <h2>模板与风格</h2>
+      <span class="tl-sub">
+        主题 / 文章模板 = 现成排版，一键新建文章；
+        链接导入 = 把别人的排版拆成可复用模板；
+        <b>风格库</b> = 从多篇文章里学出「风格画像」，生成新文章时用来收敛（不改内容，只管版式与写法）。
+      </span>
     </div>
 
     <!-- Tab：主题 / 文章模板 / 链接导入 / 学习库 -->
@@ -10,7 +14,7 @@
       <button class="tl-tab" :class="{ active: tab === 'themes' }" @click="tab = 'themes'">🎨 主题（{{ themeGroupsTotal }}）</button>
       <button class="tl-tab" :class="{ active: tab === 'templates' }" @click="tab = 'templates'">📄 文章模板（{{ templates.length }}）</button>
       <button class="tl-tab" :class="{ active: tab === 'import' }" @click="tab = 'import'">🔗 链接转模板/组件</button>
-      <button class="tl-tab" :class="{ active: tab === 'learned' }" @click="tab = 'learned'; loadLearned()">🧠 学习库（{{ learnedTemplates.length }}）</button>
+      <button class="tl-tab" :class="{ active: tab === 'style' }" @click="tab = 'style'">🎛 风格库（学习画像）</button>
     </div>
 
     <!-- ===== 主题 ===== -->
@@ -21,7 +25,7 @@
           <button class="tl-batch-btn" @click="toggleBatchMode('tpl')">{{ tplBatchMode ? '✕ 退出批量' : '☑ 批量管理' }}</button>
           <span v-if="tplBatchMode" class="tl-batch-info">已选 {{ tplSelected.size }} 项
             <button class="tl-batch-mini" @click="selectAllTpl">全选</button>
-            <button class="tl-batch-mini" @click="tplSelected.clear()">清空</button>
+            <button class="tl-batch-mini" @click="clearTplSelected">清空</button>
             <button class="tl-batch-mini tl-batch-del" :disabled="!tplSelected.size" @click="deleteSelectedTpl">删除选中（{{ tplSelected.size }}）</button>
           </span>
         </div>
@@ -101,41 +105,11 @@
       </div>
     </div>
 
-    <!-- ===== 学习库（AI 从公众号链接学习的风格模板） ===== -->
-    <div v-else-if="tab === 'learned'" class="tl-body">
-      <div class="tl-group-title">🧠 学习模板（AI 从公众号文章提炼的风格） <span class="tl-group-count">{{ learnedTemplates.length }} 份</span></div>
-      <div class="tl-batch-bar">
-        <button class="tl-batch-btn" @click="toggleBatchMode('learn')">{{ learnBatchMode ? '✕ 退出批量' : '☑ 批量管理' }}</button>
-        <span v-if="learnBatchMode" class="tl-batch-info">已选 {{ learnSelected.size }} 项</span>
-        <template v-if="learnBatchMode">
-          <button class="tl-batch-mini" @click="selectAllLearn">全选</button>
-          <button class="tl-batch-mini" @click="learnSelected.clear()">清空</button>
-          <button class="tl-batch-mini tl-batch-del" :disabled="!learnSelected.size" @click="deleteSelectedLearn">删除选中</button>
-        </template>
-      </div>
-      <div v-if="learnedTemplates.length === 0" class="tl-empty-hint">
-        还没有学习模板。去 AI 工作流的「📚 学模板」节点，粘贴一篇公众号文章链接，AI 会提炼它的风格存到这里。
-      </div>
-      <div v-for="t in learnedTemplates" :key="t.id" class="tl-learn-card" :class="{ 'tl-batch-selected': learnSelected.has(t.id) }" @click="learnBatchMode ? learnSelected.has(t.id) ? learnSelected.delete(t.id) : learnSelected.add(t.id) : toggleLearnDetail(t.id)">
-        <div v-if="learnBatchMode" class="tl-check">{{ learnSelected.has(t.id) ? '☑' : '□' }}</div>
-        <div class="tl-learn-head">
-          <span v-if="!(editLearnId === t.id && editLearnField === 'category')" class="tl-learn-cat" title="点击改名" @click.stop="startEditLearn(t, 'category')">{{ t.category }}</span>
-          <input v-else class="tl-learn-edit" v-model="t.category" @click.stop @keydown.enter="saveLearn(t)" @blur="saveLearn(t)" />
-          <span v-if="!(editLearnId === t.id && editLearnField === 'name')" class="tl-learn-name" title="点击改名" @click.stop="startEditLearn(t, 'name')">{{ t.name }}</span>
-          <input v-else class="tl-learn-edit" v-model="t.name" @click.stop @keydown.enter="saveLearn(t)" @blur="saveLearn(t)" />
-          <span class="tl-learn-src">来源：{{ t.source_title || t.source_url || '' }}</span>
-          <span class="tl-learn-time">{{ t.created_at || '' }}</span>
-        </div>
-        <div v-if="!learnBatchMode && learnOpen === t.id" class="tl-learn-detail">
-          <div class="tl-learn-row"><b>标题风</b> {{ t.title_style }}</div>
-          <div class="tl-learn-row"><b>结构</b> {{ t.structure }}</div>
-          <div class="tl-learn-row"><b>写作</b> {{ t.writing_style }}</div>
-          <div class="tl-learn-row"><b>排版</b> {{ t.layout }}</div>
-          <div class="tl-learn-row"><b>示例</b> <span class="tl-learn-example">{{ t.example_snippet }}</span></div>
-        </div>
-        <div v-if="!learnBatchMode" class="tl-learn-del" @click.stop="deleteLearn(t)" title="删除">🗑️</div>
-      </div>
+    <!-- ===== 风格库（学习画像 → 生成收敛） ===== -->
+    <div v-else-if="tab === 'style'" class="tl-body">
+      <StyleLibrary embedded />
     </div>
+
     <div v-else class="tl-body">
       <!-- 输入区 -->
       <div class="tl-import-box">
@@ -176,6 +150,7 @@
               <span v-if="compBatchMode" class="tl-batch-info">
                 已选 {{ compSelected.size }}
                 <button class="tl-batch-mini" @click="selectAllComp">全选</button>
+                <button class="tl-batch-mini" @click="clearSelectedComp">清空</button>
                 <button class="tl-batch-mini tl-batch-del" :disabled="!compSelected.size" @click="saveSelectedComps">下载选中（{{ compSelected.size }}）</button>
               </span>
             </div>
@@ -214,8 +189,9 @@
 </template>
 
 <script setup>
-import { ref, computed } from 'vue'
-import { useRouter } from 'vue-router'
+import { ref, computed, onMounted } from 'vue'
+import { useRoute, useRouter } from 'vue-router'
+import StyleLibrary from './StyleLibrary.vue'
 import axios from 'axios'
 import { THEMES, GALLERY } from '../data/themeLibrary.js'
 import { TEMPLATES } from '../data/templateLibrary.js'
@@ -225,68 +201,16 @@ import { useMessage } from 'naive-ui'
 import userSettings from '../utils/userSettings'
 
 const router = useRouter()
+const route = useRoute()
 const message = useMessage()
-const tab = ref('themes')
-
-// ===== 学习库（AI 从公众号链接学习的风格模板） =====
-const learnedTemplates = ref([])
-const learnBatchMode = ref(false)
-const learnSelected = ref(new Set())
-const learnOpen = ref('')
-async function loadLearned() {
-  try {
-    const r = await fetch('/api/templates')
-    const d = await r.json()
-    learnedTemplates.value = Array.isArray(d) ? d : []
-  } catch {
-    learnedTemplates.value = []
+// 支持 ?tab=style 深链（原 /style 独立页已并入本页）
+const VALID_TABS = ['themes', 'templates', 'import', 'style']
+const tab = ref(VALID_TABS.includes(route.query.tab) ? route.query.tab : 'themes')
+onMounted(() => {
+  if (route.query.tab && !VALID_TABS.includes(route.query.tab)) {
+    console.warn('[templates] 未知 tab:', route.query.tab)
   }
-}
-function selectAllLearn() {
-  learnSelected.value = new Set(learnedTemplates.value.map(t => t.id))
-}
-async function deleteLearn(t) {
-  try {
-    await fetch(`/api/templates/${t.id}`, { method: 'DELETE' })
-    learnedTemplates.value = learnedTemplates.value.filter(x => x.id !== t.id)
-    message.success('已删除模板')
-  } catch {
-    message.error('删除失败')
-  }
-}
-async function deleteSelectedLearn() {
-  for (const id of learnSelected.value) {
-    try { await fetch(`/api/templates/${id}`, { method: 'DELETE' }) } catch {}
-  }
-  learnedTemplates.value = learnedTemplates.value.filter(t => !learnSelected.value.has(t.id))
-  learnSelected.value = new Set()
-  learnBatchMode.value = false
-  message.success('已删除选中模板')
-}
-function toggleLearnDetail(id) {
-  learnOpen.value = learnOpen.value === id ? '' : id
-}
-// 就地改名：分类/名称点击变输入框，回车/失焦保存 → 实时显示
-const editLearnId = ref('')
-const editLearnField = ref('')
-function startEditLearn(t, field) {
-  editLearnId.value = t.id
-  editLearnField.value = field
-}
-async function saveLearn(t) {
-  editLearnId.value = ''
-  editLearnField.value = ''
-  try {
-    await fetch(`/api/templates/${t.id}`, {
-      method: 'PUT',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ category: t.category, name: t.name }),
-    })
-    message.success('已保存')
-  } catch {
-    message.error('保存失败')
-  }
-}
+})
 
 // ===== 链接转模板/组件 =====
 const importUrl = ref('')
@@ -451,12 +375,8 @@ refreshMyTemplates()
 // ===== 批量管理（我的模板）=====
 const tplBatchMode = ref(false)
 const tplSelected = ref(new Set())
-// learn 批量状态在顶部学习库区声明（learnBatchMode/learnSelected）；tpl/comp 逻辑在本函数
 function toggleBatchMode(kind) {
-  if (kind === 'learn') {
-    learnBatchMode.value = !learnBatchMode.value
-    learnSelected.value = new Set()
-  } else if (kind === 'tpl') {
+  if (kind === 'tpl') {
     tplBatchMode.value = !tplBatchMode.value
     if (!tplBatchMode.value) tplSelected.value = new Set()
   } else {
@@ -472,6 +392,10 @@ function toggleSelectTpl(id) {
 function selectAllTpl() {
   tplSelected.value = new Set(myTemplates.value.map(t => t.id))
 }
+// 「清空」换新 Set 仅为写法统一（clear() 在 Vue 3 里是有效的，见上）
+function clearTplSelected() {
+  tplSelected.value = new Set()
+}
 function deleteSelectedTpl() {
   const ids = new Set(tplSelected.value)
   if (!ids.size) return
@@ -483,6 +407,10 @@ function deleteSelectedTpl() {
 }
 
 // ===== 批量管理（我的组件，import 结果区）=====
+// 这里的"选中"存的是**本次 import 结果里的下标**（不是组件库里的 id）——
+// 因为这一区只负责"把这次的哪些组件存进库"，不存在"删除库里的组件"。
+// 原 `deleteSelectedComp` 拿这些下标去和 `my_components` 里的 id 比，永远匹配不到、
+// 又没有任何按钮调用它，属误留的实现（会误导下一个人以为这里有删除功能），已删。
 const compBatchMode = ref(false)
 const compSelected = ref(new Set())
 function toggleSelectComp(id) {
@@ -493,13 +421,10 @@ function toggleSelectComp(id) {
 function selectAllComp() {
   compSelected.value = new Set((importResult.value?.components || []).map((_, i) => i))
 }
-function deleteSelectedComp() {
-  const ids = new Set(compSelected.value)
-  if (!ids.size) return
-  const list = loadMy(MY_COMPONENTS_KEY).filter(x => !ids.has(x.id))
-  saveMy(MY_COMPONENTS_KEY, list)
+// 「清空」换新 Set 是为了和 toggleSelect 的写法统一（可读性），
+// 不是因为在 Vue 3 里 clear() 无效 —— 集合 handler 对 clear 会触发全部依赖（已实测）。
+function clearSelectedComp() {
   compSelected.value = new Set()
-  message.success(`已删除 ${ids.size} 个组件`)
 }
 
 function useMyTemplate(t) {
@@ -548,17 +473,33 @@ function sourceLabel(s) {
 }
 
 function colorSwatches(t) {
-  const c = t.colors || {}
+  // themeLibrary.js 是「人读的色彩说明」，值形如 `#52525B（正文色 / 下划线专用）`、
+  // `#34D399 / #6EE7B7 / #A7F3D0`（一格多色）、甚至带全角括号说明。
+  // 以前整串直接塞进 `background` → 浏览器判定无效 → 色卡全白，等于这个"配色预览"根本没生效。
+  // 现在统一用正则从串里抽**合法 hex**，一格多色的按顺序展开（最多 6 格）。
+  const HEX = /#[0-9a-fA-F]{6}\b|#[0-9a-fA-F]{3}\b/g
   const keys = ['主色调', '主色', '主色调浅', '主色浅', '标题色', '正文色', '辅色', '黄色高亮', '浅绿装饰']
   const out = []
-  keys.forEach(k => {
-    const v = c[k]
-    if (v && !out.includes(v)) out.push(v)
-  })
-  if (!out.length && t.components.length) {
+  const push = (v) => {
+    const s = String(v || '')
+    const hits = s.match(HEX) || []
+    hits.forEach((h) => {
+      const norm = h.toLowerCase()
+      if (out.length < 6 && !out.includes(norm)) out.push(norm)
+    })
+  }
+  const c = t.colors || {}
+  keys.forEach((k) => push(c[k]))
+  // colors 里 key 带后缀（如「主色（石墨灰）」）的：按前缀模糊补一遍
+  if (out.length < 3) {
+    Object.entries(c).forEach(([k, v]) => {
+      if (keys.some((x) => k.startsWith(x))) push(v)
+    })
+  }
+  // 兜底：从第一个组件的 HTML 里抓主色（老数据 colors 字段可能整块缺失）
+  if (!out.length && t.components && t.components.length) {
     const html = (t.components[0].variants && t.components[0].variants[0] && t.components[0].variants[0].html) || ''
-    const m = html.match(/#[0-9a-fA-F]{6}/g)
-    if (m) m.slice(0, 5).forEach(v => { if (!out.includes('#' + v.toLowerCase())) out.push('#' + v.toLowerCase()) })
+    push(html)
   }
   return out.slice(0, 6)
 }
@@ -612,7 +553,7 @@ function buildThemeContent(t) {
 
 // ===== 用成品文章新建：整篇 HTML 拆成积木（避免整篇一个大黑盒） =====
 function useGallery(t) {
-  const busy = message.loading(`正在创建「${galleryName(t)}」...`, { duration: 0 })
+  message.loading(`正在创建「${galleryName(t)}」...`, { duration: 0 })
   try {
     const blocks = splitHtmlToBlocks(t.fullHtml)
     const content = blocks.join('\n')
@@ -636,7 +577,7 @@ async function awaitPost(content, title) {
 }
 
 async function useTheme(t) {
-  const busy = message.loading(`正在用主题「${t.name}」新建文章...`, { duration: 0 })
+  message.loading(`正在用主题「${t.name}」新建文章...`, { duration: 0 })
   try {
     const content = buildThemeContent(t)
     const r = await axios.post('/api/articles', { title: t.name, content })
@@ -743,7 +684,7 @@ function esc(s) {
 }
 
 async function useTemplate(t) {
-  const busy = message.loading(`正在用模板「${t.name}」新建文章...`, { duration: 0 })
+  message.loading(`正在用模板「${t.name}」新建文章...`, { duration: 0 })
   try {
     const content = buildTemplateContent(t)
     const r = await axios.post('/api/articles', { title: t.name, content })
@@ -847,23 +788,6 @@ async function useTemplate(t) {
 .tl-batch-del:disabled { opacity: 0.4; cursor: not-allowed; }
 .tl-batch-selected { border-color: #1a73e8 !important; box-shadow: 0 0 0 2px rgba(26,115,232,0.15) !important; }
 /* 学习库卡片 */
-.tl-learn-card {
-  background: #fff; border: 1px solid #e0e0e0; border-radius: 10px;
-  padding: 10px 12px; margin-bottom: 8px; cursor: pointer; position: relative;
-}
-.tl-learn-card:hover { border-color: #1a73e8; }
-.tl-learn-head { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
-.tl-learn-cat { background: #e8f0fe; color: #1a73e8; border-radius: 4px; padding: 1px 8px; font-size: 12px; font-weight: 600; }
-.tl-learn-name { font-weight: 600; font-size: 13px; }
-.tl-learn-src { color: #999; font-size: 11px; max-width: 300px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.tl-learn-time { margin-left: auto; color: #bbb; font-size: 11px; }
-.tl-learn-detail { border-top: 1px dashed #e0e0e0; margin-top: 8px; padding-top: 8px; font-size: 12px; color: #444; }
-.tl-learn-row { margin-bottom: 4px; line-height: 1.6; }
-.tl-learn-row b { color: #888; margin-right: 6px; }
-.tl-learn-example { background: #fafafa; border-left: 3px solid #1a73e8; padding: 4px 8px; display: block; color: #555; }
-.tl-learn-del { position: absolute; top: 8px; right: 8px; cursor: pointer; opacity: 0.5; }
-.tl-learn-del:hover { opacity: 1; }
-.tl-learn-edit { font-size: 12px; padding: 2px 6px; border: 1px solid #1a73e8; border-radius: 4px; width: 120px; }
 .tl-empty-hint { color: #999; font-size: 13px; padding: 24px 0; text-align: center; }
 .tl-check { position: absolute; top: 6px; left: 6px; z-index: 4; font-size: 14px; background: rgba(255,255,255,0.9); border-radius: 4px; padding: 1px 3px; }
 .tl-comp-list { max-height: 400px; overflow-y: auto; display: flex; flex-direction: column; gap: 4px; }
