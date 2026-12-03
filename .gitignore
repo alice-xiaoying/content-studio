@@ -110,3 +110,19 @@ backend/comfyui_path.txt
 !/_sync_version.py
 !/_sync_dist.py
 !/_gen_update_manifest.py
+
+# ===== 2026-12-04 入库前盘点：调试产物与参考素材（体积大，不入库）=====
+# 根目录 _*.png / _*.json 是逐批对比截图与试纸（12MB，21 张）；docs 下四个目录是
+# 参考图、真机截图、考题与骨架试验（合计 670MB），克隆仓库的人不需要它们才能跑起来。
+/_*.png
+/_*.json
+/.threeway/
+/frontend/_shot/
+/backend/screenshots/
+/docs/refs/
+/docs/shots/
+/docs/exam/
+/docs/skeleton-test/
+/docs/comp-demo/
+/_*.html
+/backend/_*.json
