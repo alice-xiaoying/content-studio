@@ -104,7 +104,13 @@
 - 启动器在盘符根目录下 `Join-Path '' 'output'` 崩溃已修；
   日志改每次新文件，不再覆盖还在被占用的旧日志。
 
-## 六、组件包（Release 附件）
+## 六、下载哪个？（Release 附件）
+
+**新用户**：下 `ContentStudio-v3.1.0-portable.zip`（1.4 GB）这**一个**包就够了——完整便携包
+（启动器 + 内置 Python 运行时 + 后端 + 前端 + ComfyUI + SAM + 内容匠，已脱敏零 Key），
+解压到**纯英文、无空格**路径，双击 `ContentStudioLauncher.exe` 即用。
+
+**老用户升级**：不用下便携包，按组件只拉变化的：
 
 | 附件 | 体积 | 什么时候需要 |
 |---|---|---|
@@ -116,6 +122,9 @@
 | `comfyui-nomodels-1.zip` | 336 MB | 插件包：ComfyUI（**不含模型**） |
 | `sam-1.zip` | 304 MB | 插件包：SAM 交互抠图 |
 | `contentcraft-1.zip` | 213 MB | 插件包：内容匠（公众号导入） |
+
+> 组件包按 `update-manifest.json` 里的 `target` 路径解到安装根目录，它们是**升级件**，
+> 不含启动器与运行时——全新机器请用上面的便携包。
 
 另附 `update_manifest.json`（应用更新清单）、`update-manifest.json`（组件清单）、
 `plugin-manifest.json`（插件包清单）、`checksums.txt`。

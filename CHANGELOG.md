@@ -16,7 +16,7 @@
 - **New background styling**: page-level colour recipes (tech / lecture / ink / cute / daily), one local poster-motif block per article, and feathered block edges (37-line gradient instead of a hard cut);
 - **Bug sweep (full review)**: fixed silent skeleton fallback (`sec_gallery` lost its def), string-array `sections`/timeline crashes, a never-defined `theme` that silently disabled geometric flourishes, event-loop blocking (screenshot / doc-render / backup now on thread pools), atomic `settings.json` writes (no more half-written key loss), post-restore migrations, a path-traversal in `/comfyui-image/{path}`, tool-cache keying by tool+args (stale re-renders), and a dozen layout/typography fixes (16 px type tier, duplicated `letter-spacing`, `\s` regex typo, gallery AI-filter broken thumbs…);
 - **Cold-start fixes for the portable build**: backend-first `start.bat` (optional downloads come after the UI is up), ASCII-only batch comments (GBK decode used to swallow lines), proxy env-var dedup before `Start-Process`, launcher crash on drive roots;
-- Release ships 5 component zips + 3 plugin zips (ComfyUI without models / SAM / ContentCraft); pre-release key-residue scan is 0-hit.
+- **One-click portable bundle** (`ContentStudio-v3.1.0-portable.zip`): launcher + bundled Python runtime + backend + frontend + ComfyUI + SAM + ContentCraft, key-sanitised — unzip to a plain-ASCII path and double-click `ContentStudioLauncher.exe`; component zips (app / models / fonts / comfy-core / comfy-plugins + 3 plugin packages) remain for incremental upgrades; pre-release key-residue scan is 0-hit.
 
 ### 中文
 
@@ -29,7 +29,7 @@
 - **排版新画法**：整页底色五套风格（科技/讲义/水墨/可爱/日常）、一篇一块局部底纹（章头海报块或海报带）、深色块上下羽化渐隐（边缘跳变 0.63 → 0.028）；
 - **全量 bug 审查修复**：骨架静默降级（`sec_gallery` 函数头丢失）、`sections`/时间轴字符串数组崩溃、`theme` 未定义导致几何手法从未生效、事件循环阻塞（截图/文档读图/备份改线程池）、`settings.json` 原子写（不再丢 Key）、恢复备份后自动补迁移、`/comfyui-image` 路径穿越、工具缓存按"工具+参数"命中（换主题不再拿旧稿）、以及字号档位/字距/正则等十来处排版修复；
 - **便携包冷启动**：`start.bat` 后端优先（可选下载排后面，缺网也能进界面）、批处理只用 ASCII 注释（GBK 解码吞行）、代理环境变量去重、启动器盘符根目录崩溃修复；
-- 发布附件：5 个组件包 + 3 个插件包（ComfyUI 不带模型 / SAM / 内容匠）；发版前测试数据与 API Key 残留扫描 0 命中。
+- **一键便携包**（`ContentStudio-v3.1.0-portable.zip`）：启动器 + 内置 Python 运行时 + 后端 + 前端 + ComfyUI + SAM + 内容匠，零 Key 脱敏——解压到纯英文路径，双击 `ContentStudioLauncher.exe` 即用；组件包（app / models / fonts / comfy-core / comfy-plugins + 3 个插件包）继续用于增量升级；发版前测试数据与 API Key 残留扫描 0 命中。
 
 ## [3.0.0] - 2026-12-04
 
