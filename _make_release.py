@@ -40,6 +40,7 @@
 用法：
     python _make_release.py                 # 打全部组件包 + manifest + checksums
     python _make_release.py --notes "..."   # 附带发布说明（写进 manifest）
+    python _make_release.py --channel ...   # 渠道覆盖；默认按 backend/version.py 的 PREVIEW 派生
 """
 
 import hashlib
@@ -117,6 +118,27 @@ def read_version():
     if not v:
         sys.exit("[FAIL] VERSION.txt 为空")
     return v
+
+
+def read_channel():
+    """渠道标签跟随 backend/version.py 的 PREVIEW 标记，避免清单与发布口径打架。
+
+    也可用 --channel 显式覆盖（如灰度渠道）。产物 channel 必须与 Release 的
+    prerelease 标记一致：预览版写 preview，正式版写 stable。
+    """
+    if "--channel" in sys.argv:
+        i = sys.argv.index("--channel")
+        if i + 1 < len(sys.argv):
+            c = sys.argv[i + 1].strip().lower()
+            if c:
+                return c
+    try:
+        src = (BACKEND / "version.py").read_text(encoding="utf-8")
+        if re.search(r"^PREVIEW\s*=\s*True", src, re.M):
+            return "preview"
+    except Exception:
+        pass
+    return "stable"
 
 
 def read_comfy_version():
@@ -319,7 +341,7 @@ def main():
 
     manifest = {
         "manifest_version": 1,
-        "channel": "stable",
+        "channel": read_channel(),
         "published_at": date.today().isoformat(),
         "app": {"version": version, "asset": f"app-{version}.zip"},
         "components": components + comfy_components,
