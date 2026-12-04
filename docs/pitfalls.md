@@ -44,6 +44,13 @@
    - `components/scratch/*` = 积木拼装区（积木库 + 脚本区）
    用户说"关键帧/时间轴"→ AnimStudio；说"分块/拖积木/触发"→ ScratchStudio；说"SVG 画板/转场"→ SvgBoard。不确定就先问一句，比改错一轮便宜。
 
+10. **快捷键速查表写了 ≠ 代码真的绑了**（2026-12-04 验收）：`Ctrl+S` 在速查表里写着"保存文章"，但全前端搜不到任何 `keydown` 处理 → 按下去弹的是浏览器的"网页另存为"，文章没保存。现在在 `Editor.vue` 用 `window.addEventListener('keydown', onSaveShortcut, true)`（捕获阶段 + `preventDefault`）绑了。新加快捷键时，**速查表与实现要一起改**，并真按一次验证。
+11. **"新建文章"必须先把地址栏切到新 id，再刷新列表**（2026-12-04 验收，数据会写错篇）：`newArticle()` 原来先 `await loadArticles()`、后 `syncUrlArticle(id)`；`loadArticles` 会读**旧的** `?open=<上一篇>`，发现与 `currentId` 不一致就反过来 `loadArticle(上一篇)`，把标题/正文/currentId 全盖回去。现象：地址栏是 234、标题是 233 的，接着打字存进了 233。修法三件套：① 先 `syncUrlArticle` 再 `loadArticles`；② `docSeq` 代次号丢弃过期加载；③ `userActed` 标记让首屏的自动恢复不再抢用户的选择。
+12. **异步加载文章要防竞态**：长文章（140 个积木）GET + 渲染 2–3 秒，这期间用户点新建/点别的文章，晚回来的旧结果会覆盖新状态。所有"加载完再赋值"的地方都要 `const seq = ++docSeq; ... if (seq !== docSeq) return`。别只加 `loading` 布尔——它挡不住已经在路上的请求。
+13. **文章里不许存 `file:///…` 图片地址**（2026-12-04 验收）：Agent 截图链路会把 `/uploads/` 临时改写成 `file://` 绝对路径给无头浏览器看，Agent 有时把这份 HTML 直接 `save_article` → 文章里存进 `file:///D:/…`。微信和导出时浏览器一律拒绝（`Not allowed to load local resource`），图是破的。`_save_article` 现在统一 `_localize_uploads()` 换回 `/uploads/`；新增写入文章的入口也要过这一道。
+14. **"导出单文件自包含"要真去拉图**（2026-12-04 验收）：`inlineImages()` 直连 `fetch(src)` 对微信图床（`mmbiz.qpic.cn`）必被 CORS 拒 → 6 张图一张都没内嵌，导出的 HTML 断网就破图，界面却显示"已导出"。现在外链图**优先走** `/api/contentcraft/proxy-image?url=…`（带 Referer + SSRF 校验 + 缓存），实测 7/7 内嵌、控制台 0 报错。验证方法：导出后数 `data:image` 的个数，别只看文件大小。
+15. **naive-ui 的 `zhCN` 用了要 import**：模板里 `:locale="zhCN"` 但脚本没导入 → Vue 警告 + 组件回落英文。用 `import { zhCN, dateZhCN } from 'naive-ui'`，配置里同时给 `:date-locale`。
+
 ## 三、微信导出 / 保真
 
 1. 微信后台**只保留内联样式**：class、`<style>`、伪元素、CSS 变量基本全丢（"编辑器好看、后台全乱"的头号原因）。
@@ -4636,3 +4643,209 @@ Edge 截图（deviceScaleFactor 1.2）里，渐变隔行交替 ±8 级，
 一条带子被切成两段、甚至判不出来。取左边距 8–40px 的中位数：
 那里是块的内边距，只有底色、没有字。真机量：p98 两条（530–714、776–958），
 p99 只剩一条（530–714）。
+
+## 第 100 批（2026-12-04）· Agent 执行能力（命令 / 服务 / 环境）
+
+用户原话："所有现在有的 Agent 的功能它都要有……直接丢给内置的 Agent 然后让它自己去做。"
+所以这次不是加提示词，是真加了一层 `services/agent_core/shell.py`。踩到的：
+
+### 100-1 推理型模型的 max_tokens 压太低，工具调用会"半句话"
+
+"快"档原来是 900 token，deepseek-v4.1-flash 先花在 reasoning 上，工具调用参数被截成空，
+模型以为没拿到结果 → 同一件事反复查 3 遍。实测标准档 1200 三步做完，快档 900 六步还答不准。
+快档下限改 2048。**看到"工具调了但结果像没看见"，先看 max_tokens，不要先怀疑工具。**
+
+### 100-2 模型会 A→B→A 来回查，护栏只数"连续"永远拦不住
+
+`guard` 原来只数连续同名同参数，`sysinfo→check_port→sysinfo` 时连续计数是 0。
+改成在最近 6 次里数同名同参数；sysinfo/get_time/list_processes 上限 1 次，
+check_port/list_dir/find_files 上限 2 次。**别把"重复"只理解成连续。**
+
+### 100-3 被拦的那一步会把上一份数据顶掉
+
+软拒绝把 `last_result` 换成错误信息，模型最后一轮只看到"别重复调"，前面查到的显卡/端口
+反而丢了，答案变成"你要的话我再列一份"。给查询类工具加**一次任务内的短时缓存**
+（sysinfo 60s、check_port 3s），重复问直接回放原结果，别让护栏把数据弄丢。
+
+### 100-4 "先问再做"不能只靠提示词
+
+模型被 `need_confirm` 拒了之后，会在同一轮自己补 `confirm=true` 再来一次 —— 用户根本没说话。
+加了 `_pending_confirm`：本轮只要问过，同命令的 `confirm=true` 一律拦下，必须等下一轮。
+下一轮用户说"同意/可以/装吧"由路由层识别成 `approved=True`，执行类工具自动带 confirm，
+**用户点了头还要再问一遍，等于没做**。
+
+### 100-5 一个注释吃掉了 if，整块变成"无条件执行"
+
+写注释时把 `if` 接在注释行尾（`# …才会真正执行。            if args.get(...)`），
+整行成了注释，下面 16 空格缩进的块被上面那个 `if approved` 收编 —— 语法合法、逻辑全错：
+只要用户同意，第一句就被"自己补确认，拦下"。**改完缩进块，务必看一眼 if 和正文是否分行。**
+
+### 100-6 只读命令要认"带路径的解释器"
+
+`D:/.../.venv/Scripts/python.exe -m pip show requests` 原来不匹配 `^pip show`，
+被当成"改动电脑"，白白多问一轮。加了 `_SAFE_PIP` / `_SAFE_PY`：允许可选路径前缀、
+`python -m pip list|show|freeze|--version`。**列只读名单要考虑模型真实写法，不是理想写法。**
+
+### 100-7 起常驻服务必须收进程树，且不能等它结束
+
+`run_command("python main.py")` 会一直不返回（服务不退出）。常驻服务一律走
+`start_process`：`Popen` + 日志文件 + `CREATE_NO_WINDOW`，先等 2–3 秒看是否秒退。
+停的时候 Windows 用 `taskkill /F /T`，POSIX 用 `killpg`，否则子进程成孤儿、端口一直占着。
+
+### 100-8 输出只回头尾，全文必须落盘
+
+pip / ComfyUI 日志几万字，全塞回模型既贵又会被观察截断（通用模式只留 2600 字 JSON）。
+`run_command` / `run_python` / `pip_install` 统一把全文写 `_procs/*.log`，返回头 600 + 尾 1400，
+另给 `log` 路径。**别让"截断"发生在模型看不到的地方。**
+
+## 第 101 批 · 文案专业化 + 界面语言
+
+### 101-1 scoped 样式管不到 v-html 里的标签
+
+把文案搬进词典后，含 `<code>` 的说明只能用 `v-html` 渲染；但 scoped CSS 会给模板元素加
+`data-v-xxx`，**v-html 生成的子元素没有这个属性** → `.ap-hint code` 灰底直接失效，
+路径和 `.bak-时间戳` 变成和正文一样的一串字。必须写 `.ap-hint :deep(code)`。
+
+### 101-2 英文按宽度选词，不按语义直译
+
+顶栏 8 项照直译（AI Workflow / Image Capture / Templates & Styles）在 1440 宽下被
+naive-ui 截成 `Wri… / Imag… / Tra…`。中文 2–4 字，英文 8 个词要 700px+。
+导航文案按**能放下**选短词（Write / Images / Workflow / Capture / Templates / Trash / Craft / Settings），
+长说明放页面内，不塞进导航。
+
+### 101-3 英文单复数会把 "1 steps" 印到界面上
+
+`'{n} steps'` 在 n=1 时文法错。`t()` 里加一条：`n===1` 且存在 `key#one` 就取它。
+中文不需要这些键（没有就回落），所以 `#one` 只写在 en.js，键集对比要放过它。
+
+### 101-4 userSettings.set 不能写在模块加载期
+
+`i18n/index.js` 初始化时只能**读** `cs_locale`。模块加载期调 `userSettings.set`
+会在 `hydrate()` 之前写，字典水合还没完成，后端会被推一次空值。写入只发生在 `setLocale()`。
+
+### 101-5 同一个说明有两份就会漂
+
+`shell.EXEC_INFO` 与 `fsguard.EXEC_INFO` 各写一套，auto 档一度一边写"危险命令仍然硬拦"、
+一边多一句"（装插件、配环境最省事）"。`_test_p101.py` 直接断言两者相等。
+**用户能看到的档位说明由前端词典给**，后端那份只服务 API 与文档，但必须同义。
+
+### 101-6 npm run build 的 emptyOutDir 会撞安全删除超时
+
+第一次构建在 `prepareOutDir` 上失败：`[safe-delete] 操作失败 … ETIMEDOUT`（97MB / 上千文件）。
+处理方式：`mv dist dist_old_xxx` 再 build（目录不存在就不用清），不要反复重试。
+被挪走的旧目录在本机安全删除策略下**删不掉**（`trash-failed`），只能留给用户手动删。
+
+### 101-7 _sync_dist.py 要 3 分钟，前台跑会被掐
+
+它要对 3 个安装目录各做一遍 md5 + 复制 + 清理，97MB×3。前台跑会在 120s 被 SIGTERM，
+**表现是没有输出、退出码 1**，很容易误判成脚本坏了。一律后台跑并看日志。
+
+### 101-8 自检脚本用相对 cwd 时必须从项目根跑
+
+`_test_p100.py` 里 `start_process(..., cwd="data/agent_workspace")` 是相对**进程 CWD** 解析的。
+在 `frontend/` 下跑会解析成 `frontend/data/agent_workspace` → 三条 start_process 全红
+（"工作目录不存在"）。看到这三条同时红，先看是不是站错目录。
+
+## 第 102 批 · 语音输入 + 输入框自动增高
+
+### 102-1 同级选择器按书写顺序决胜
+`.ac-mic.on`（想染红）写在 `.ac-attach.on`（蓝）前面 → 同是两级类选择器，后写的赢，
+录音时麦克风按钮还是蓝色。改样式前先看同类规则的顺序，必要时加注释钉住。
+
+### 102-2 Web Speech API 不支持时不能静默失败
+Chrome/Edge 有 `webkitSpeechRecognition`，但别的浏览器可能没有；直接 `new` 会抛错。
+启动时先探测构造器，不支持则按钮 `disabled` + title 写明「请用 Edge 或 Chrome」，
+不要放一个点了没反应的按钮。
+
+### 102-3 边说边写输入框会被覆盖
+识别结果按段返回，若每次都从「当前输入框」追加，用户手动改过的字会被下一段结果冲掉。
+开始收音时锁定 `voiceBase`，期间 textarea `readonly`，每段结果都按 `voiceBase + 已确认文本` 重算。
+
+### 102-4 `stop()` 会再触发一次 `onend`
+手动结束后 `onend` 又跑一遍。用 `voiceOn` 做守卫：只有「非主动停止」才在 `onend` 里收尾，
+否则会把刚写好的文字状态清掉。
+
+### 102-5 headless 里验不了真麦克风
+验收用 `evaluateOnNewDocument` 注入假的 `SpeechRecognition`（记录 start/stop、emit 结果），
+能验完整交互链路，但**真实麦克风授权与在线识别服务仍需真机点一次**。
+报告里要说明这一点，不能把 stub 全绿说成「麦克风实测通过」。
+
+### 102-6 autoGrow 只设 max-height 不够
+`textarea` 到上限前不该出现滚动条，到了上限要在框内滚。JS 里除了高度还要写
+`el.style.overflowY = el.scrollHeight > 168 ? 'auto' : 'hidden'`。
+
+### 102-7 旧默认尺寸会被偏好文件锁住
+面板从 620 加宽到 720，但 `user_settings.json` 里存过 620 的用户永远看不到新默认。
+把「恰好等于旧默认」视为未显式调过并升级；其他数值是用户自己拖的，原样保留。
+
+## 第 103 批 · 会话归档与管理
+
+### 103-1 "包含归档"不等于"只看归档"
+`GET /agent-threads?archived=1` 原来的语义是「全都要」，做归档页时没法只拿归档会话；
+改成三态 `0=进行中 / 1=全部 / 2=只看归档`，`thread.list_threads()` 加 `only_archived`。
+不要前端拿到全部再过滤 —— 会话多了会白读一堆 `thread.json`。
+
+### 103-2 导出/批量接口放在单条路由之后不会冲突
+`/agent-threads/bulk` 是 POST，`/agent-threads/{id}` 是 PATCH/DELETE，方法不同；
+`/agent-threads/{id}/export` 比 `/{id}` 多一段路径，也不会被吞。但**验证时一定要真发请求**，
+别只凭路由顺序推断。
+
+### 103-3 自检脚本里 urllib 的响应头键是小写
+`dict(r.headers).get("Content-Disposition")` 永远是空；先 `{k.lower(): v ...}`。
+同样，`api()` 已经把 JSON 响应 `json.loads` 成 dict 了，别再 `isinstance(js, str)` 判断。
+这两条一度让导出两项误报失败，**产品代码没错**。
+
+### 103-4 会话面板两层 sticky 会互相盖
+页签 `z-index:2`，搜索行 `z-index:1` 且 `top:28px`；不设高度偏移，滚动时搜索框会压在页签上。
+
+### 103-5 永久删除只放在归档页
+进行中列表给「归档（可恢复）」，归档页才给「删除（不可恢复）」+ 二次确认。
+这样用户点惯了的那个 × 不再直接抹掉数据；批量删除另走 `window.confirm`。
+
+### 103-6 实机验收不要拿真实会话开刀
+`_hist_fixture.py` 专门造三条 `归档验收A/B/C`，结束 `clean` 删掉；归档/删除操作只落在它们身上。
+拿用户真历史做验收，测完就再也回不去了。
+
+### 103-7 npm build 又撞安全删除超时
+第 101 批的老问题复现：先 `mv dist dist_old_103` 再 build。旧目录本机删不掉，
+`.gitignore` 已覆盖 `/frontend/dist_old_*/`，留着等用户手动清。
+
+
+## 第 104 批 · 冷启动可靠性（发布前）
+
+### 104-1 后端不能排在可选下载之后
+旧 `start.bat` 的顺序是：核心依赖 → torch/ComfyUI/SAM → 后端 → 浏览器。
+默认面板会等 150s，再下 200MB/2.6GB；用户在这段时间里看到的是"什么都没打开"。
+改成**核心依赖一就绪就先起后端并开浏览器**，torch 等可选大件放后面；后端启动只有一处，
+原位置必须删掉，否则两次 uvicorn 抢 8000。
+
+### 104-2 cmd 里新写的中文注释会被 GBK 解码成乱码命令
+`start.bat` 是 UTF-8 + CRLF，`chcp 65001` 在第二行；但用 PS 调 .bat 时，
+新增的中文 `::` 注释仍被按 GBK 读到，报 "'锟藉悗闈…' is not recognized"。
+**新插入的批处理注释一律用 ASCII 的 `REM`**；改完检查 `CRLF == LF` 且数量 > 700。
+
+### 104-3 大小写不同的同名环境变量会让进程拉起抛异常
+`https_proxy` 与 `HTTPS_PROXY`（http 同理）同时存在时，
+`Start-Process` 报 `Item has already been added. Key in dictionary`。
+拉起后端前在 PS 命令里用 `[Environment]::SetEnvironmentVariable($n,$null,'Process')`
+清掉四个名字；只在 cmd 层 `set` 一个不够。
+
+### 104-4 启动器找 output 时对空串 Join-Path 会炸
+`Split-Path (Split-Path (Split-Path $ExeDir -Parent) -Parent)` 到盘符根返回空串，
+`Join-Path '' 'output'` 抛 `ParameterBindingValidationException`（launcher-error.log 里真有过）。
+改成逐级向上、每级先判 `$cur` 再 Join。
+
+### 104-5 版本漂移要让测试看见，而不是靠人记
+3.0.0 / 3.1.0 / 3.2.0 同时存在于代码树、启动器树、staging、sandbox、旧解压目录和启动器横幅。
+`_test_p104.py` 现在逐一断言五处 VERSION.txt + 后端 DEFAULT_APP_VERSION + 启动器 dry-run 横幅；
+改完 `gen_launcher.ps1` 必须重跑，否则 exe 里还是老横幅和老内嵌脚本。
+
+### 104-6 冷启动测试必须真的走 start.bat
+`_test_release_boot.py` 原来直接 `.venv\python -m uvicorn`，绕过了 `pyvenv.cfg` 路径修复，
+在测试机上绿、在用户机上挂。这次用 `sandbox-fresh` 真跑 `start.bat nopanel nobrowser`
+（临时把测试副本的 `DO_AI` 设为 0 并把 lxml 补进 venv），实测 health / version / agent-threads 全通。
+**老解压目录缺 lxml 是测试夹具问题**：正式 `build_dist.ps1` 会预置 lxml（104-7）。
+
+### 104-7 日志被上一个进程占住会静默不写
+`Out-File` 覆写正在使用的 coldboot.log 直接失败（IOException），背景任务显示 failed 但看不到输出。
+重跑时换一个新文件名，别反复覆盖同一个日志。

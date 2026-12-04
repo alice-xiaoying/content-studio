@@ -29,7 +29,7 @@ from starlette.responses import FileResponse, JSONResponse, Response
 from starlette.middleware.base import BaseHTTPMiddleware
 from database import engine, Base, run_migrations
 from config import UPLOAD_DIR
-from version import APP_NAME, APP_VERSION
+from version import APP_NAME, APP_VERSION, PREVIEW
 from update_check import build_update_info
 from comfy_update import build_comfy_update_info
 from app_updater import (
@@ -214,7 +214,7 @@ async def api_version():
     版本号唯一来源见 backend/version.py —— 分发包靠它判断"要不要升"，
     所以这里只回传那个权威值，不在别处另写。
     """
-    return {"name": APP_NAME, "version": APP_VERSION}
+    return {"name": APP_NAME, "version": APP_VERSION, "channel": "preview" if PREVIEW else "stable"}
 
 
 @app.get("/api/check_update")

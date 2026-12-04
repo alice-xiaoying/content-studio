@@ -65,7 +65,7 @@
             @dragover="row.type === 'folder' && onFolderDragOver($event, row)"
             @dragleave="row.type === 'folder' && (dragOverFolder = null)"
             @drop="row.type === 'folder' && onFolderDrop($event, row)"
-            @click="row.type === 'folder' ? toggleFolder(row.id) : (batchMode ? toggleSelectArticle(row.id) : loadArticle(row.id))"
+            @click="row.type === 'folder' ? toggleFolder(row.id) : (batchMode ? toggleSelectArticle(row.id) : openArticleFromList(row.id))"
             @contextmenu.prevent="row.type === 'folder' ? showFolderMenu($event, row) : showArticleMenu($event, row)">
 
             <!-- ── 文件夹行 ── -->
@@ -1627,6 +1627,12 @@ function showFolderMenu(e, row) {
 }
 
 const currentId = ref(null)
+// 文档代次（防竞态）：新建 / 打开 / 回列表都 +1，异步加载回来发现代次变了就丢弃。
+let docSeq = 0
+// 用户是否已经主动切过文章（点列表 / 新建 / 回列表 / 导入）。
+// 首屏的 loadArticles 会按 ?open 自动恢复上一篇；一旦用户自己动了，
+// 后续的列表刷新就绝不能再把"上一次打开的那篇"拉回来盖掉用户的选择。
+let userActed = false
 const articleTitle = ref('')
 const articleSubtitle = ref('')
 const articleAuthor = ref('')
@@ -3443,12 +3449,26 @@ onMounted(() => {
   document.addEventListener('copy', clearClipboard)
   document.addEventListener('cut', clearClipboard)
   window._clearClipboardListener = clearClipboard
+
+  // Ctrl/⌘+S 保存（2026-12-04 验收发现：快捷键速查里写着，但代码里从来没绑过 →
+  // 按下去只会弹浏览器的"网页另存为"）。捕获阶段拦，避免被其它 keydown 处理器抢走；
+  // 只在有当前文章时保存，空编辑器按了不该报错。
+  window.addEventListener('keydown', onSaveShortcut, true)
 })
+
+function onSaveShortcut(e) {
+  if (!(e.ctrlKey || e.metaKey) || e.altKey || e.shiftKey) return
+  if ((e.key || '').toLowerCase() !== 's') return
+  e.preventDefault()
+  e.stopPropagation()
+  if (currentId.value) onSave()
+}
 
 onBeforeUnmount(() => {
   if (offAfterBoxWrite) { offAfterBoxWrite(); offAfterBoxWrite = null }
   if (onPaperClamp) document.removeEventListener('sg:paper-clamp', onPaperClamp)
   document.removeEventListener('sg:hide-overlays', () => {})
+  window.removeEventListener('keydown', onSaveShortcut, true)
   if (autosaveTimer) { clearInterval(autosaveTimer); autosaveTimer = null }
   // 清理面板拉伸监听（防泄漏）
   if (resizeState) {
@@ -3507,8 +3527,9 @@ async function loadArticles() {
       const target = articles.value.find(a => a.id === openId)
       // 文章被删了 / 换了数据库 → 清掉指针，老老实实回列表（不要卡在空白页）
       if (target) {
-        // 已经在这篇上（自动保存会反复调 loadArticles）→ 不动，否则每次保存都把内容重载一遍
-        if (currentId.value !== target.id) await loadArticle(target.id)
+        // 已经在这篇上（自动保存会反复调 loadArticles）→ 不动，否则每次保存都把内容重载一遍；
+        // 用户已经主动切过文章（新建/点别的）→ 也不再按旧 ?open 拉回来
+        if (!userActed && currentId.value !== target.id) await loadArticle(target.id)
       } else {
         try { localStorage.removeItem(LAST_ARTICLE_KEY) } catch {}
       }
@@ -3540,8 +3561,11 @@ function syncUrlArticle(id) {
 }
 
 async function newArticle() {
+  userActed = true       // 首屏的自动恢复从此让路
+  const seq = ++docSeq   // 作废还在路上的旧文章加载（见 loadArticle 上方注释）
   try {
     const r = await axios.post('/api/articles', { title: '未命名' })
+    if (seq !== docSeq) return
     currentId.value = r.data.id
     articleTitle.value = '未命名'
     articleSubtitle.value = ''
@@ -3553,9 +3577,15 @@ async function newArticle() {
     selectedTemplate.value = 1
     articleBg.value = '' // 新建文章背景必须重置（否则上一篇的背景会带到新文章）
     setHtml('')
-    await loadArticles()
+    // ⚠️ 顺序很关键：先把 currentId + 地址栏切到新文章，再刷新列表。
+    // 反过来的话 loadArticles 会读**旧的** ?open=<上一篇>，发现 currentId 不匹配 →
+    // 反过来 loadArticle(上一篇) 把标题/正文盖回去（2026-12-04 验收实测：
+    // 地址栏是新文章、标题却是上一篇的，接着打字就写进了上一篇）。
     setCurrentArticle(r.data.id)
     syncUrlArticle(r.data.id)   // 新建即记进地址栏/本地，刷新不会丢回列表
+    await loadArticles()
+    if (seq !== docSeq) return
+    currentId.value = r.data.id
     refreshOpLogCount()
     log('ARTICLE_NEW', { id: r.data.id })
     message.success('新建成功')
@@ -3623,10 +3653,12 @@ async function purgeArticle(id) {
 }
 
 function backToArticleList() {
+  userActed = true
   // 返回列表前自动保存（防止链接导入/编辑后内容丢失）
   if (currentId.value && editor.value && !editor.value.isDestroyed) {
     saveArticle().catch(() => {})
   }
+  docSeq++   // 让还在路上的 loadArticle 结果作废，别再把人拽回旧文章
   currentId.value = null
   setCurrentArticle(null)
   syncUrlArticle(null)   // 回列表 = 地址栏也回列表（否则刷新又跳回那篇文章）
@@ -3645,9 +3677,21 @@ function backToArticleList() {
   }
 }
 
+/** 点左侧列表打开文章：先标记"用户主动切换"，避免列表刷新的自动恢复抢回去 */
+function openArticleFromList(id) {
+  userActed = true
+  return loadArticle(id)
+}
+
 async function loadArticle(id) {
+  // ⚠️ 2026-12-04 验收抓到的真 bug：长文章（黎曼那篇 140 个积木）加载要 2–3 秒，
+  // 这期间点「新建文章」→ 新建的 POST 先回来、旧文章的 GET 后回来，旧结果把
+  // currentId/标题/正文全部盖掉 → 用户以为在新文章里打字，其实写进了上一篇。
+  // 用代次号：每次新建/打开/回列表都 +1，异步回来发现代次变了就直接丢弃。
+  const seq = ++docSeq
   try {
     const r = await axios.get(`/api/articles/${id}`)
+    if (seq !== docSeq) return
     const a = r.data
     articleTitle.value = a.title
     articleSubtitle.value = a.subtitle || ''
@@ -3668,7 +3712,7 @@ async function loadArticle(id) {
     log('ARTICLE_LOAD', { id, title: a.title, contentLen: (a.content || '').length })
     message.success('加载完成')
   } catch (e) {
-    message.error('加载失败')
+    if (seq === docSeq) message.error('加载失败')
   }
 }
 

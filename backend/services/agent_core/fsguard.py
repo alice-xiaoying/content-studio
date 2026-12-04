@@ -46,9 +46,19 @@ SANDBOX = os.path.join(str(DATA_DIR), "agent_workspace")
 
 LEVELS = ("read", "scoped", "full")
 LEVEL_INFO = {
-    "read": "仅阅读：只能看授权目录，不能写任何文件",
-    "scoped": "授权文件夹：读授权目录，写只落在授权文件夹内",
-    "full": "完全权限：全盘可读写（仍拒系统目录与密钥文件）",
+    "read": "仅阅读：仅可读取授权目录，所有写入请求一律拒绝",
+    "scoped": "授权文件夹：可读取授权目录，写入仅限授权文件夹内",
+    "full": "完全权限：全盘可读写（系统目录与密钥文件仍然拒绝）",
+}
+
+# 执行命令是独立于"文件读写"的一档（第 100 批）：
+# 文件权限管的是路径，命令能干什么和路径无关 —— 一条 pip install 就能改环境。
+# 三档与 shell.py 的 EXEC_INFO 对应，默认 ask（只读命令直接跑，其余先问）。
+EXEC_LEVELS = ("off", "ask", "auto")
+EXEC_INFO = {
+    "off": "禁止执行：助手不可执行任何命令",
+    "ask": "逐条确认（默认）：只读类命令直接执行；安装依赖、写入文件、启动服务需先经确认",
+    "auto": "自动执行：不再逐条请求确认，危险命令仍然强制拦截",
 }
 
 MAX_READ_BYTES = 400 * 1024
@@ -92,20 +102,31 @@ def _home(*parts: str) -> str:
 
 def _defaults() -> dict:
     read = [_BASE, str(DATA_DIR), _home("Desktop"), _home("Documents"), _home("Downloads")]
-    return {"level": "scoped",
+    return {"level": "scoped", "exec": "ask",
             "read": [p for p in read if os.path.isdir(p)],
             "write": [SANDBOX]}
+
+
+def _read_raw() -> dict:
+    if not os.path.isfile(PERM_FILE):
+        return {}
+    try:
+        return json.load(open(PERM_FILE, encoding="utf-8"))
+    except Exception:
+        return {}
 
 
 def load_perm() -> dict:
     """读授权配置；文件不存在就给默认值（补建沙箱）。老文件没有 level 就按 scoped。"""
     os.makedirs(SANDBOX, exist_ok=True)
     d = _defaults()
-    if os.path.isfile(PERM_FILE):
+    raw = _read_raw()
+    if raw:
         try:
-            raw = json.load(open(PERM_FILE, encoding="utf-8"))
             lv = str(raw.get("level") or "scoped")
             d["level"] = lv if lv in LEVELS else "scoped"
+            ev = str(raw.get("exec") or "ask")
+            d["exec"] = ev if ev in EXEC_LEVELS else "ask"
             for k in ("read", "write"):
                 if isinstance(raw.get(k), list):
                     d[k] = [str(x) for x in raw[k] if str(x).strip()]
@@ -120,7 +141,12 @@ def load_perm() -> dict:
 def save_perm(d: dict) -> dict:
     os.makedirs(SANDBOX, exist_ok=True)
     lv = str(d.get("level") or "scoped")
+    # exec 没传就保留原值 —— 文件权限面板只提交 level/read/write，
+    # 不能因为它没带 exec 就把用户的命令执行档位重置回默认。
+    old_exec = str(_read_raw().get("exec") or "ask")
+    ev = str(d.get("exec") or old_exec)
     out = {"level": lv if lv in LEVELS else "scoped",
+           "exec": ev if ev in EXEC_LEVELS else "ask",
            "read": [str(x).strip() for x in (d.get("read") or []) if str(x).strip()],
            "write": [str(x).strip() for x in (d.get("write") or []) if str(x).strip()],
            "saved": time.time()}

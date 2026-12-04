@@ -1,18 +1,31 @@
 <template>
-  <n-config-provider :locale="zhCN" :theme-overrides="themeOverrides">
+  <n-config-provider :locale="naiveLocale" :date-locale="naiveDateLocale" :theme-overrides="themeOverrides">
     <n-message-provider placement="top-right" :max="3" :duration="2200">
       <n-layout style="height: 100vh">
         <!-- 顶部导航 -->
         <n-layout-header style="height: 56px; display: flex; align-items: center; padding: 0 20px; background: #fff; border-bottom: 1px solid #e5e5e5;">
           <div style="display: flex; align-items: center; gap: 8px; font-size: 18px; font-weight: 700; color: #1a73e8; margin-right: 32px; white-space: nowrap; line-height: 1;">
             <img src="/app-icon.png" alt="" style="width: 24px; height: 24px; border-radius: 6px; display: block;" />
-            <span style="line-height: 1;">内容工作室</span>
+            <span style="line-height: 1;">{{ t('app.title') }}</span>
+            <span v-if="isPreview && noticeDismissed" class="preview-badge" :title="t('app.previewBadgeTip')">{{ t('app.previewBadge') }}</span>
           </div>
           <n-menu v-model:value="activeKey" mode="horizontal" :options="menuOptions" style="flex: 1; min-width: 0;" />
+          <!-- 语言切换：设置页里有完整说明，这里给一个随手可点的入口 -->
+          <button class="lang-toggle" type="button" :title="t('app.langSwitch')" @click="toggleLocale">
+            {{ isEn ? '中文' : 'EN' }}
+          </button>
         </n-layout-header>
 
+        <!-- 预览版提示（2026-12-04）：这一版改动面大，基础功能尚未逐项人工验收。
+             可关闭；关闭后顶栏留下一个「预览版」小标签，信息不会彻底消失。 -->
+        <div v-if="showPreviewNotice" class="preview-bar" role="status">
+          <span class="preview-tag">{{ t('app.previewBadge') }}</span>
+          <span class="preview-text">{{ t('app.previewNotice') }}</span>
+          <button class="preview-close" type="button" @click="dismissPreviewNotice">{{ t('app.previewDismiss') }}</button>
+        </div>
+
         <!-- 主体 -->
-        <n-layout-content style="height: calc(100vh - 56px); overflow-y: auto;">
+        <n-layout-content :style="{ height: showPreviewNotice ? 'calc(100vh - 90px)' : 'calc(100vh - 56px)', overflowY: 'auto' }">
           <router-view />
         </n-layout-content>
       </n-layout>
@@ -46,18 +59,18 @@
           <div v-if="showChat" class="chat-panel" :style="chatPanelStyle">
             <div class="chat-panel-head">
               <SgIcon name="chat" :size="15" />
-              <span class="chat-panel-title">工作室助手</span>
-              <span class="chat-panel-sub">内置 Agent · 文档 / 图片 / 页面 / 排版</span>
+              <span class="chat-panel-title">{{ t('chat.title') }}</span>
+              <span class="chat-panel-sub">{{ t('chat.sub') }}</span>
               <span style="flex: 1;"></span>
-              <n-button size="tiny" quaternary @click="showChat = false" title="关闭"><SgIcon name="close" :size="13"/></n-button>
+              <n-button size="tiny" quaternary @click="showChat = false" :title="t('chat.close')"><SgIcon name="close" :size="13"/></n-button>
             </div>
             <AgentConsole />
-            <div class="chat-resize" title="拖动调整面板大小" @mousedown="onResizeDown"></div>
+            <div class="chat-resize" :title="t('chat.resizeTip')" @mousedown="onResizeDown"></div>
           </div>
         </transition>
         <button
           class="chat-fab"
-          :title="fabDragging ? '' : '拖动可换位置 · 点击打开助手'"
+          :title="fabDragging ? '' : t('chat.fabTip')"
           @click="onFabClick">
           <SgIcon name="chat" :size="22" />
         </button>
@@ -69,9 +82,13 @@
 <script setup>
 import { ref, computed, h, onMounted, onBeforeUnmount } from 'vue'
 import { useRouter, useRoute } from 'vue-router'
+// 2026-12-04 验收发现：模板里用了 zhCN 但从来没 import → Vue 警告
+// "Property zhCN was accessed during render but is not defined"，naive-ui 退回英文。
+// 第 101 批：locale 改由 i18n 模块给（中文 / English 两套），这里不再直接 import zhCN。
 import SgIcon from './components/SgIcon.vue'
 import AgentConsole from './components/AgentConsole.vue'
 import userSettings from './utils/userSettings'
+import { t, locale, setLocale, isEn, naiveLocale, naiveDateLocale } from './i18n'
 
 const router = useRouter()
 const route = useRoute()
@@ -97,9 +114,9 @@ const showChat = ref(false)
 const FAB_SIZE = 48          // 浮球直径，与 CSS 里 .chat-fab 保持一致
 const FAB_MARGIN = 10        // 离视口边缘的最小留白
 const FAB_TOP_MIN = 56       // 不让拖进顶栏
-// 第 82 批：480×640 太挤（能力卡、文档附件、步骤全都要位置）→ 620×780，
-// 并且可以拖右下角改大小，尺寸记在 user_settings.json 里（换电脑也跟着走）。
-const PANEL_W = 620
+// 第 82 批：480×640 太挤 → 620×780；第 102 批：再加宽到 720（输入框要写得下长句）。
+// 可以拖右下角改大小，尺寸记在 user_settings.json 里（换电脑也跟着走）。
+const PANEL_W = 720
 const PANEL_H = 780
 const PANEL_MIN_W = 440
 const PANEL_MIN_H = 520
@@ -110,7 +127,9 @@ function clampPanelW(w) {
 function clampPanelH(h) {
   return Math.max(PANEL_MIN_H, Math.min(Math.round(h || PANEL_H), Math.max(PANEL_MIN_H, window.innerHeight - 20)))
 }
-const chatW = ref(clampPanelW(_savedSize.w || PANEL_W))
+// 620 是旧默认值：等于它说明用户没手动调过宽，直接升到新默认；
+// 其他数值是用户自己拖出来的，原样保留。
+const chatW = ref(clampPanelW(Number(_savedSize.w) === 620 ? PANEL_W : (_savedSize.w || PANEL_W)))
 const chatH = ref(clampPanelH(_savedSize.h || PANEL_H))
 let panelResize = null
 // 视口尺寸提成 ref：缩放窗口时面板要跟着重算（computed 里裸读 innerWidth 不响应 resize）
@@ -208,6 +227,28 @@ const chatPanelStyle = computed(() => {
   }
 })
 
+// 预览版提示：/api/version 的 channel 为 preview 时出现。
+// 关闭状态按版本号记（下次升级会重新出现，不会一辈子不再提示）。
+const appVersion = ref('')
+const isPreview = ref(false)
+const noticeDismissed = ref(false)
+const showPreviewNotice = computed(() => isPreview.value && !noticeDismissed.value)
+const dismissPreviewNotice = () => {
+  noticeDismissed.value = true
+  try {
+    userSettings.set('previewNoticeDismissed', 'v' + (appVersion.value || '0'))
+  } catch { /* 本地存储不可用时只管本次会话 */ }
+}
+onMounted(async () => {
+  try {
+    const r = await fetch('/api/version')
+    const d = await r.json()
+    appVersion.value = d.version || ''
+    isPreview.value = d.channel === 'preview'
+    noticeDismissed.value = userSettings.getSync('previewNoticeDismissed', '') === 'v' + appVersion.value
+  } catch { /* 后端未起时静默：不提示，也别挡住使用 */ }
+})
+
 /* 面板右下角拖拽改尺寸：尺寸落 user_settings.json，下次打开还是这么大 */
 function onResizeDown(e) {
   if (e.button !== 0) return
@@ -257,16 +298,21 @@ const activeKey = computed({
   },
 })
 
-const menuOptions = [
-  { label: '写文章', key: 'editor', icon: () => h(SgIcon, { name: 'write', size: 16 }) },
-  { label: '图片库', key: 'gallery', icon: () => h(SgIcon, { name: 'gallery', size: 16 }) },
-  { label: 'AI 工作流', key: 'ai-workflow', icon: () => h(SgIcon, { name: 'workflow', size: 16 }) },
-  { label: '图片采集', key: 'scraper', icon: () => h(SgIcon, { name: 'scrape', size: 16 }) },
-  { label: '模板与风格', key: 'templates', icon: () => h(SgIcon, { name: 'templates', size: 16 }) },
-  { label: '废稿区', key: 'trash', icon: () => h(SgIcon, { name: 'delete', size: 16 }) },
-  { label: '内容匠', key: 'contentcraft', icon: () => h(SgIcon, { name: 'tools', size: 16 }) },
-  { label: '设置', key: 'settings', icon: () => h(SgIcon, { name: 'settings', size: 16 }) },
-]
+const menuOptions = computed(() => [
+  { label: t('nav.editor'), key: 'editor', icon: () => h(SgIcon, { name: 'write', size: 16 }) },
+  { label: t('nav.gallery'), key: 'gallery', icon: () => h(SgIcon, { name: 'gallery', size: 16 }) },
+  { label: t('nav.workflow'), key: 'ai-workflow', icon: () => h(SgIcon, { name: 'workflow', size: 16 }) },
+  { label: t('nav.scraper'), key: 'scraper', icon: () => h(SgIcon, { name: 'scrape', size: 16 }) },
+  { label: t('nav.templates'), key: 'templates', icon: () => h(SgIcon, { name: 'templates', size: 16 }) },
+  { label: t('nav.trash'), key: 'trash', icon: () => h(SgIcon, { name: 'delete', size: 16 }) },
+  { label: t('nav.contentcraft'), key: 'contentcraft', icon: () => h(SgIcon, { name: 'tools', size: 16 }) },
+  { label: t('nav.settings'), key: 'settings', icon: () => h(SgIcon, { name: 'settings', size: 16 }) },
+])
+
+/** 顶栏语言开关：中 ⇄ EN。完整说明在设置页，这里只管切换。 */
+function toggleLocale() {
+  setLocale(locale.value === 'en' ? 'zh' : 'en')
+}
 
 const themeOverrides = {
   common: { primaryColor: '#1a73e8' },
@@ -278,6 +324,80 @@ const themeOverrides = {
 <style>
 body { margin: 0; padding: 0; }
 * { box-sizing: border-box; }
+
+/* ===== 预览版提示（2026-12-04）===== */
+.preview-bar {
+  height: 34px;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 0 20px;
+  background: #fff8e6;
+  border-bottom: 1px solid #f0e2bd;
+  color: #7a5d16;
+  font-size: 12px;
+  line-height: 1;
+  flex: none;
+}
+.preview-tag {
+  flex: none;
+  padding: 3px 7px;
+  border-radius: 4px;
+  background: #f2b738;
+  color: #fff;
+  font-weight: 700;
+  font-size: 11px;
+  letter-spacing: .02em;
+}
+.preview-text {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.preview-close {
+  flex: none;
+  border: 1px solid #e0c88c;
+  background: #fff;
+  color: #7a5d16;
+  border-radius: 5px;
+  font-size: 12px;
+  line-height: 1;
+  padding: 4px 10px;
+  cursor: pointer;
+}
+.preview-close:hover { background: #fffdf6; border-color: #cfae63; }
+.preview-badge {
+  flex: none;
+  padding: 2px 6px;
+  border-radius: 4px;
+  background: #fff3d1;
+  border: 1px solid #f0dca0;
+  color: #9a7414;
+  font-size: 10px;
+  font-weight: 600;
+  line-height: 1.5;
+}
+/* 顶栏语言开关（第 101 批）：小、安静，不跟主导航抢位置 */
+.lang-toggle {
+  flex: none;
+  margin-left: 12px;
+  padding: 3px 9px;
+  border: 1px solid #dfe3ea;
+  border-radius: 6px;
+  background: #fff;
+  color: #5b6472;
+  font-size: 12px;
+  line-height: 1.4;
+  cursor: pointer;
+  transition: border-color .15s, color .15s, background .15s;
+}
+.lang-toggle:hover { border-color: #a9c4ea; color: #1a73e8; background: #f7faff; }
+
+@media (max-width: 720px) {
+  .preview-text { font-size: 11px; }
+}
 /* 蓝框上的 8 向缩放手柄：只在「尺寸工具」打开时显示（元件由 Editor.vue 命令式创建，所以放全局样式） */
 #section-overlay [data-h] { display: none; }
 #section-overlay.sg-resize-on [data-h] { display: block; }

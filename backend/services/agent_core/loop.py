@@ -13,6 +13,7 @@
 """
 from __future__ import annotations
 
+import hashlib
 import json
 import os
 import time
@@ -21,7 +22,7 @@ from services.agent_core.tools import REGISTRY
 from services.agent_core import builtin_tools  # noqa: F401  触发注册
 from services.agent_core.dual_call import ask
 from services.agent_core.memory import TaskMemory, LongMemory
-from services.agent_core.guard import Guard
+from services.agent_core.guard import Guard, hash_call
 from services.agent_core.session import Session
 
 def _safe_args(args: dict) -> dict:
@@ -35,6 +36,24 @@ def _safe_args(args: dict) -> dict:
         else:
             out[k] = v
     return out
+
+
+def _exec_note() -> str:
+    """这一轮命令执行的档位，写进观察里 —— 模型据此决定"直接做"还是"先问一声"。"""
+    try:
+        from services.agent_core.shell import exec_mode
+        return {"off": "命令执行：禁止（只能把命令写给用户，由用户自行运行）",
+                "ask": "命令执行：逐条确认（只读命令可直接执行，其余需用户确认）",
+                "auto": "命令执行：自动（可直接执行）"}.get(exec_mode(), "")
+    except Exception:
+        return ""
+
+
+def _confirm_key(name: str, args: dict) -> str:
+    """确认键：不含 confirm 本身 —— 否则"先问"和"再带 confirm"是两条不同记录。"""
+    a = {k: v for k, v in (args or {}).items() if k != "confirm"}
+    s = json.dumps(a, sort_keys=True, ensure_ascii=False, default=str)
+    return name + "|" + hashlib.md5(s.encode()).hexdigest()[:10]
 
 
 def _write_state(path: str, mem: TaskMemory, guard: Guard, extra: dict | None = None) -> None:
@@ -54,8 +73,12 @@ def _write_state(path: str, mem: TaskMemory, guard: Guard, extra: dict | None = 
 
 
 CHAT_SYSTEM = """你是 Content Studio 的工作室助手（常驻在产品里，不是外接插件）。
-你能查文章、抓网页、搜资料、看素材、看图片，也能读写电脑上的文件（受权限目录限制），
-还能把一篇文章从头做成公众号推文并存进文章库。
+你能查文章、抓网页、搜资料、看素材、看图片；能读写电脑上的文件；
+**也能真的在这台电脑上干活**：执行命令（run_command）、跑 Python（run_python）、
+装包（pip_install）、起停常驻服务（start_process / stop_process）、看进程与日志、
+查端口（check_port）、看机器环境（sysinfo）、用默认浏览器打开页面（open_url）、
+调 HTTP 接口（http_request）。用户让你"装插件、配环境、启 ComfyUI、查为什么跑不起来"，
+就真去做 —— **不许回答"我没有执行能力"**，也不许只丢一段教程让用户自己敲。
 
 规则：
 1. 每次只调用一个工具；拿到结果再决定下一步。
@@ -108,6 +131,30 @@ CHAT_SYSTEM = """你是 Content Studio 的工作室助手（常驻在产品里�
        image_urls=[...]) → quality_gate → screenshot → 看图不满意就换 theme_id
        或换图重渲染 → save_article(标题, html)。
     e) 最后 answer 说清：标题、存到哪、配了几张什么图、哪句是查来的。
+15. **要"动手"（装插件/配环境/起服务/查报错）时按这条来，不要只讲步骤**：
+    a) 先 sysinfo 看清系统/显卡/Python/git/ComfyUI 指针，再 list_dir / read_file 看现状。
+    b) run_command 的 cwd 给绝对路径；Windows 默认 cmd，需要 PowerShell 时传
+       shell="powershell"。跑 Python 用 run_python（默认项目 venv）；要跑别的环境
+       （如秋叶 ComfyUI）显式给 python="…\\python.exe"，别假设 python 就是对的。
+    c) 装包用 pip_install（可传 index_url 走国内镜像），装完用 run_python 验 import。
+    d) 常驻服务（ComfyUI、dev server）用 start_process，**不要**用 run_command 等它
+       —— 会一直不返回。起来后 check_port / http_request 验通，再看 process_output。
+    e) 报错不要原样重试：读 output 头尾，判断是没装、路径错、端口占用还是权限，
+       改一处再跑一次。装不上就如实说，绝不编"已安装"。
+    f) 输出长时只看头尾；完整日志在返回的 log 路径里，需要再 read_file。
+    g) 大文件下载、编译、装 torch 这类可能超过 15 分钟的活，用 start_process 起后台，
+       再用 process_output 隔一会儿看一次进度；不要用 run_command 干等（超时会中断）。
+16. **执行权限有三档，观察里写着当前档位**：
+    · 禁止：只能把命令写给用户，由用户自行运行；
+    · 逐条确认：只读命令（dir / git status / pip list / nvidia-smi…）直接执行，
+      其余工具会返回 need_confirm。**这时不要自己补 confirm=true** —— 用 answer
+      说清"要跑什么、为什么、会改什么"，等用户明确同意，下一轮再带 confirm=true。
+      如果用户下一轮明确说"同意/可以/装吧/确认执行"，这一轮执行类工具会自动带
+      confirm，你直接调就行，不要再问第二遍。
+    · 自动：直接跑；危险命令仍会被硬拦，被拦就换做法，不要绕。
+    任何档位都不执行格式化、关机、删账户、删服务、`curl | bash` 这类命令。
+17. 动手前说清代价（占磁盘、占端口、可能影响别的项目）；做完用 answer 交代：
+    改了哪个文件、装了什么、服务在哪个端口、日志里关键行、怎么撤回（能撤回的话）。
 """
 
 
@@ -139,8 +186,11 @@ web_search 只在四步全 ✓ 之后、你判断资料不够时才用。
 """
 
 # 思考等级：只改"怎么想"，不改流程。用户要的是"能选快慢"。
+# 注意 fast 的 max_tokens 不能压太低：deepseek-v4.1-flash 是推理型，
+# token 先花在 reasoning 上 —— 900 时工具调用会被截断（参数为空/丢结果，
+# 实测同一件事反复查 3 遍）。2048 是"还能快、但说得出完整一句"的下限。
 EFFORT = {
-    "fast":     {"temp": 0.5, "tokens": 900,  "note": ""},
+    "fast":     {"temp": 0.5, "tokens": 2048, "note": ""},
     "standard": {"temp": 0.3, "tokens": 1200, "note": ""},
     "deep":     {"temp": 0.2, "tokens": 2048,
                  "note": ("深度模式：动手前先在脑子里列清楚 ① 现状还缺什么 "
@@ -153,8 +203,9 @@ EFFORT = {
 class AgentCore:
     def __init__(self, *, budget: float = 2.0, max_turns: int = 12,
                  force_json: bool = False, mode: str = "article",
-                 effort: str = "standard"):
+                 effort: str = "standard", approved: bool = False):
         self.registry = REGISTRY
+        self.approved = bool(approved)
         self.long = LongMemory()
         self.force_json = force_json
         self.budget = budget
@@ -165,6 +216,12 @@ class AgentCore:
         # 思考等级：影响温度、单步 token 预算与是否先列计划（不动流程）
         self.effort = effort if effort in EFFORT else "standard"
         self._eff = EFFORT[self.effort]
+        # 「先问再做」档：本轮里只要某个命令被工具判了 need_confirm，
+        # 模型就不能自己补 confirm=true 接着跑 —— 用户还没机会说话。
+        # 下一轮（用户回"可以"）是新的 AgentCore，pending 清空，才会放行。
+        self._pending_confirm: set[str] = set()
+        # 短时缓存：环境/端口这类查询，一次任务里反复问就回放上次结果。
+        self._ttl: dict[str, tuple[float, dict]] = {}
 
     async def run(self, *args, **kwargs) -> dict:
         """外壳：循环里任何未预料的异常都不许把半成品弄丢（从检查点捞回来）。"""
@@ -356,6 +413,13 @@ class AgentCore:
                 obs += "\n进度：" + " ".join(f"{k}={'✓' if v else '✗'}" for k, v in stages.items())
                 if not any(stages.values()):
                     obs += "\n（还没有任何产物，下一步必须调 build_plan）"
+            # 时间和执行权限：模型不知道"今天几号"、也不知道这一轮能不能直接动手，
+            # 会问"要不要我执行"或者把 2024 的日期写进文章。
+            obs += (f"\n现在：{time.strftime('%Y-%m-%d %H:%M')}（本机时区）"
+                    f"｜{_exec_note()}")
+            if self.approved and not article_mode:
+                obs += ("\n用户本轮已明确同意执行：只做你上一轮问过的那件事，"
+                        "不要顺便装别的、改别的。")
             if last_result:
                 if article_mode:
                     keep = {k: v for k, v in last_result.items()
@@ -581,14 +645,58 @@ class AgentCore:
                 last_result = {"ok": False, "error": f"未知工具 {name}"}
                 continue
 
+            # 用户这一轮已经明确点头（"同意/装吧/确认执行"）：exec 组工具自动带
+            # confirm=true，不用模型再问一遍。只作用于执行类工具，且提示词要求
+            # 只做上一轮问过的那件事。
+            if (self.approved and getattr(tool, "group", "") == "exec"
+                    and "confirm" in tool.params and not args.get("confirm")):
+                args["confirm"] = True
+
+            # 「先问再做」：本轮已经被判 need_confirm 的命令，模型不许自己补
+            # confirm=true 接着跑 —— 用户还没说话。等下一轮用户回"可以"，
+            # 新的 AgentCore 里 pending 是空的，才会真正执行。
+            if args.get("confirm") and _confirm_key(name, args) in self._pending_confirm:
+                last_result = {"ok": False, "_confirm_blocked": True,
+                               "error": "这条命令还没得到用户同意。不要自己补 "
+                                        "confirm=true；用 answer 把要跑什么、为什么、"
+                                        "会改什么说清楚，等用户下一轮明确同意。"}
+                mem.record_step(guard.turn, "自己补确认，拦下", name, "blocked")
+                session.append("tool/call", tool=name, blocked=True, confirm=True)
+                session.append("tool/result", tool=name, ok=False)
+                continue
+
             # ── 护栏：缓存 / 预算 / 死循环 ────────────────────
+            # 短时缓存（sysinfo / check_port 这类）：几秒内重复问，回放上次结果。
+            # 模型会 A→B→A 来回查，最后被护栏挡住时反而把数据弄丢了；
+            # 回放一份稳定的结果比"再执行一次再拒绝"更有用。
+            _ttl = float(getattr(tool, "ttl", 0) or 0)
+            if _ttl:
+                _tk = hash_call(name, args)
+                _got = self._ttl.get(_tk)
+                if _got and (time.monotonic() - _got[0]) < _ttl:
+                    last_result = dict(_got[1])
+                    last_result["_cached"] = True
+                    last_result["_age_s"] = round(time.monotonic() - _got[0], 1)
+                    last_result["note"] = "几秒内刚查过，环境没变；用这份结果继续，别再查"
+                    absorb(name, last_result, args)
+                    mem.record_tool(name, args, last_result)
+                    mem.record_step(guard.turn, "几秒内查过，回放上次结果", name, "cached")
+                    session.append("tool/call", tool=name, cached=True)
+                    session.append("tool/result", tool=name, ok=True, cached=True)
+                    outcomes.append({"tool": name, "ok": True, "cached": True,
+                                     "result": json.dumps(
+                                         {k: v for k, v in last_result.items()
+                                          if not str(k).startswith("_")},
+                                         ensure_ascii=False, default=str)[:1200]})
+                    continue
+
             # 幂等工具按"工具名"缓存：模型换个参数重调 build_plan 也直接回灌
             # 第一次的结果 —— 省钱，也防绕圈（实测 Agent 会重试 3 次）。
             # 只认 **args 级**缓存（hash_call(name,args)）。以前这里还按
             # "工具名"命中 `_done_tools`：同一次运行里只要跑成功过一次
             # render_article，后面换 theme 重渲染永远拿回第一版 HTML；
             # build_plan 失败后清结构重出，也照样拿回同一份坏 plan。
-            hit = guard.cached(name, args)
+            hit = guard.cached(name, args) if getattr(tool, "cache", True) else None
             if hit is not None:
                 last_result = dict(hit)
                 last_result["_cached"] = True
@@ -644,9 +752,14 @@ class AgentCore:
             result = await self.registry.execute(name, args)
             session.append("tool/result", tool=name, ok=bool(result.get("ok")),
                            ms=result.get("_ms"))
-            guard.remember(name, args, result)
+            if result.get("need_confirm"):
+                self._pending_confirm.add(_confirm_key(name, args))
+            guard.remember(name, args, result,
+                           cache=getattr(tool, "cache", True))
             guard.charge(tool.cost)
             last_result = result
+            if _ttl and result.get("ok"):
+                self._ttl[hash_call(name, args)] = (time.monotonic(), dict(result))
             mem.record_tool(name, args, result)
             if result.get("ok") and name in ("build_plan", "quality_gate", "render_article"):
                 done = list(mem.state.get("_done_tools", []))

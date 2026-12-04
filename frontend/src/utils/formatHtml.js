@@ -113,8 +113,7 @@ async function inlineImages(html) {
     const src = el.getAttribute(attr)
     if (!src || src.startsWith('data:')) continue
     try {
-      const resp = await fetch(src)
-      const blob = await resp.blob()
+      const blob = await fetchImageBlob(src)
       if (!blob.type.startsWith('image/')) continue
       const dataUrl = await new Promise((resolve, reject) => {
         const reader = new FileReader()
@@ -129,6 +128,25 @@ async function inlineImages(html) {
     }
   }
   return temp.innerHTML
+}
+
+/**
+ * 取图片二进制。先直连；跨域被拒（微信图床 mmbiz.qpic.cn 就是这种）再走本站代理。
+ * 2026-12-04 验收：导出时 6 张微信图全部 fetch 失败 → 导出的"自包含 HTML"其实没内嵌，
+ * 断网/换机打开就是破图，但界面上没有任何提示。代理端点本身带 SSRF 校验与缓存。
+ */
+async function fetchImageBlob(src) {
+  // 外链图优先走本站代理：微信图床等带防盗链的站点直连必失败（还会在控制台刷一片 CORS 红字），
+  // 代理端点自带 Referer 与 SSRF 校验，成功后同样能拿到二进制。
+  if (/^https?:/i.test(src)) {
+    try {
+      const resp = await fetch('/api/contentcraft/proxy-image?url=' + encodeURIComponent(src))
+      if (resp.ok) return await resp.blob()
+    } catch { /* 代理失败再试直连 */ }
+  }
+  const resp = await fetch(src)
+  if (resp.ok) return await resp.blob()
+  throw new Error('image fetch failed')
 }
 
 

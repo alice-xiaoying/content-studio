@@ -17,8 +17,13 @@ from pathlib import Path
 
 APP_NAME = "Content Studio"
 
+# 预览版标记（2026-12-04）：这一版改动面很大，基础功能尚未逐项人工验收。
+# 前端据此在顶栏挂「预览版」提示条（说明可能存在问题、下个版本修复）。
+# 逐项验收通过、正式发版时改为 False（或删掉），提示条自动消失。
+PREVIEW = True
+
 # 仅当 VERSION.txt 缺失/读不到时使用（例如被单独拷走的 backend/）。正常以 VERSION.txt 为准。
-DEFAULT_APP_VERSION = "3.0.0"
+DEFAULT_APP_VERSION = "3.1.0"
 
 # VERSION.txt 位于项目根目录：backend/ 的上一级。
 # 目标目录（app/backend + app/VERSION.txt）相对结构相同，无需改这里。

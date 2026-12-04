@@ -27,7 +27,7 @@ class Tool:
     def __init__(self, name: str, desc: str, params: dict,
                  fn: Callable, *, cost: float = 0.0,
                  confirm: bool = False, group: str = "general",
-                 timeout: float = 0.0):
+                 timeout: float = 0.0, cache: bool = True, ttl: float = 0.0):
         self.name = name
         self.desc = desc
         self.params = params          # JSON Schema 的 properties
@@ -36,6 +36,13 @@ class Tool:
         self.confirm = confirm        # 破坏性操作要点头
         self.group = group
         self.timeout = timeout        # 单次执行超时（秒），0=不限（看门狗）
+        # 结果能不能缓存：确定性工具（读文件/体检）能；执行命令/起服务不能 ——
+        # 改完文件再跑一次 `git status`，命中旧缓存就是骗人。
+        self.cache = cache
+        # 短时缓存（秒）：环境/端口这类"几秒内不会变"的查询，同一次任务里
+        # 模型反复问就回放上一次的结果。实测它会 sysinfo→check_port→sysinfo
+        # 来回查，最后一次被护栏挡住，结果反而把数据弄丢了。
+        self.ttl = ttl
 
     def openai_schema(self) -> dict:
         """原生 function calling 格式。"""

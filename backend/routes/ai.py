@@ -4,6 +4,7 @@ import os
 import re
 
 from fastapi import APIRouter, HTTPException, File, UploadFile
+from fastapi.responses import Response
 from services.ai_service import AiService, self_base_url
 from services.safe_url import safe_get, UnsafeURLError
 from config import UPLOAD_DIR
@@ -1249,8 +1250,16 @@ async def agent_chat(data: AgentChatRequest):
     memory_block = th.context() if th.messages else ""
     th.add_user(goal or "把文章做成公众号推文", article, images=_images, docs=_docs)
 
+    # 「逐条确认」档：上一轮助手询问"是否执行"，这一轮用户回复"同意/可以/安装"
+    # 就是明确授权。只对 exec 组工具生效，且提示词要求只做问过的那件事。
+    # 不这么做的话，用户点了头，模型还会再问一遍 —— 实测连问两轮，活干不下去。
+    _APPROVE = re.compile(
+        r"^\s*(可以|同意|确认|好|行|嗯|ok|okay|yes|装吧|安装吧|执行吧|开始吧|"
+        r"就这么办|按这个来|按上面的来|批准|那就(装|执行|开始|按)|就(装|执行|开始)吧)",
+        re.I)
+    approved = bool(_APPROVE.match(goal or ""))
     agent = AgentCore(budget=budget, max_turns=turns, mode=mode,
-                      effort=data.effort or "standard")
+                      effort=data.effort or "standard", approved=approved)
     try:
         res = await asyncio.wait_for(
             agent.run(goal or "把文章做成公众号推文", article=article,
@@ -1494,12 +1503,14 @@ async def agent_fs_perm():
     from services.agent_core import fsguard
     perm = fsguard.load_perm()
     return {"ok": True, "level": perm["level"], "levels": fsguard.LEVEL_INFO,
+            "exec": perm.get("exec", "ask"), "exec_levels": fsguard.EXEC_INFO,
             "read": perm["read"], "write": perm["write"],
             "sandbox": fsguard.SANDBOX}
 
 
 class AgentPermRequest(BaseModel):
     level: str = ""            # read / scoped / full；空=不改
+    exec: str = ""             # off / ask / auto；空=不改
     read: list = []
     write: list = []
 
@@ -1518,8 +1529,10 @@ async def set_agent_fs_perm(data: AgentPermRequest):
         raise HTTPException(400, "这些路径不是已存在的文件夹：" + "、".join(bad[:3]))
     cur = fsguard.load_perm()
     lv = data.level if data.level in fsguard.LEVELS else cur["level"]
-    perm = fsguard.save_perm({"level": lv, "read": read, "write": write})
+    ev = data.exec if data.exec in fsguard.EXEC_LEVELS else cur.get("exec", "ask")
+    perm = fsguard.save_perm({"level": lv, "exec": ev, "read": read, "write": write})
     return {"ok": True, "level": perm["level"], "levels": fsguard.LEVEL_INFO,
+            "exec": perm.get("exec", "ask"), "exec_levels": fsguard.EXEC_INFO,
             "read": perm["read"], "write": perm["write"]}
 
 
@@ -1589,10 +1602,15 @@ async def agent_upgrade_rollback(data: UpgradeRollback):
 # ==================== 会话线程（第 80 批：大记忆 / 会话管理）====================
 @router.get("/agent-threads")
 async def list_agent_threads(q: str = "", archived: int = 0, limit: int = 60):
-    """会话列表（按更新时间倒序，置顶优先）。q 搜索标题/摘要/正文。"""
+    """会话列表（按更新时间倒序，置顶优先）。q 搜索标题/摘要/正文。
+
+    archived: 0=只看进行中（默认） / 1=全部 / 2=只看归档。
+    """
     from services.agent_core import thread as _th
+    mode = max(0, min(2, int(archived or 0)))
     return {"threads": _th.list_threads(q=q, limit=max(1, min(200, limit)),
-                                        include_archived=bool(archived)),
+                                        include_archived=mode >= 1,
+                                        only_archived=mode == 2),
             "stats": _th.stats()}
 
 
@@ -1652,6 +1670,81 @@ async def delete_agent_thread(thread_id: str):
         raise HTTPException(404, "会话不存在")
     t.delete()
     return {"ok": True, "deleted": thread_id}
+
+
+class ThreadBulkRequest(BaseModel):
+    ids: list[str] = []
+    action: str = "archive"      # archive / unarchive / pin / unpin / delete
+
+
+@router.post("/agent-threads/bulk")
+async def bulk_agent_threads(data: ThreadBulkRequest):
+    """批量归档 / 恢复 / 置顶 / 取消置顶 / 删除。单次最多 50 条。"""
+    from services.agent_core import thread as _th
+    action = (data.action or "").strip().lower()
+    if action not in {"archive", "unarchive", "pin", "unpin", "delete"}:
+        raise HTTPException(400, "不支持的批量操作")
+    ids = list(dict.fromkeys(i for i in data.ids if _th.valid_id(i)))[:50]
+    done: list[str] = []
+    for tid in ids:
+        t = _th.Thread.load(tid)
+        if not t:
+            continue
+        if action == "archive":
+            t.archive(True)
+        elif action == "unarchive":
+            t.archive(False)
+        elif action == "pin":
+            t.set_pinned(True)
+        elif action == "unpin":
+            t.set_pinned(False)
+        else:
+            t.delete()
+        done.append(tid)
+    return {"ok": True, "action": action, "done": done}
+
+
+@router.get("/agent-threads/{thread_id}/export")
+async def export_agent_thread(thread_id: str, format: str = "md"):
+    """导出会话为 Markdown / JSON（浏览器直接下载，不落新文件）。"""
+    from services.agent_core import thread as _th
+    t = _th.Thread.load(thread_id)
+    if not t:
+        raise HTTPException(404, "会话不存在")
+    if format == "json":
+        body = _json.dumps({"id": t.id, "meta": t.data,
+                            "messages": t.messages}, ensure_ascii=False, indent=2)
+        media, ext = "application/json", "json"
+    else:
+        import time
+        def _ts(v) -> str:
+            try:
+                return time.strftime("%Y-%m-%d %H:%M", time.localtime(float(v)))
+            except Exception:
+                return ""
+        lines = ["# " + str(t.data.get("title") or "未命名对话"), ""]
+        lines.append("> 导出时间：%s · 消息 %d 条 · 累计花费 ¥%.3f" % (
+            time.strftime("%Y-%m-%d %H:%M"), len(t.messages),
+            float(t.data.get("cost") or 0)))
+        if t.data.get("archived"):
+            lines.append("> 状态：已归档")
+        lines.append("")
+        for m in t.messages:
+            when = _ts(m.get("ts"))
+            if m.get("role") == "user":
+                lines += ["## 用户 · " + when, "", str(m.get("text") or ""), ""]
+            else:
+                lines += ["## 助手 · " + when, "", str(m.get("answer") or "") or "（本轮未给文字结论）", ""]
+                if m.get("html_chars"):
+                    lines += ["> 本轮生成了 %s 字的成品；在工作室助手打开原会话即可预览。" % m["html_chars"], ""]
+        if t.data.get("summary"):
+            lines += ["---", "", "## 历史摘要", "", str(t.data["summary"]), ""]
+        body = "\n".join(lines)
+        media, ext = "text/markdown", "md"
+    safe_name = re.sub(r"[^A-Za-z0-9_-]", "", thread_id) or "thread"
+    return Response(content=body, media_type=media + "; charset=utf-8",
+                    headers={"Content-Disposition":
+                             'attachment; filename="%s.%s"' % (safe_name, ext)})
 
 
 class ForgetRequest(BaseModel):

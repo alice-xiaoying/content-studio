@@ -1,87 +1,86 @@
 <template>
   <div class="ap">
-    <!-- ① 用量统计：计费只在后台看，不显示在对话里 -->
-    <n-card title="用量统计" size="small" class="ap-card">
+    <!-- ① 用量与费用：计费只在后台看，不显示在对话里 -->
+    <n-card :title="t('agent.usage.title')" size="small" class="ap-card">
       <template #header-extra>
         <n-space align="center" :size="8">
-          <n-select v-model:value="days" :options="dayOptions" size="small" style="width:96px"
+          <n-select v-model:value="days" :options="dayOptions" size="small" style="width:126px"
                     @update:value="loadUsage" />
-          <n-button size="small" @click="loadUsage" :loading="loading">刷新</n-button>
+          <n-button size="small" @click="loadUsage" :loading="loading">{{ t('agent.usage.refresh') }}</n-button>
         </n-space>
       </template>
 
-      <n-alert type="default" :show-icon="false" class="ap-hint">
-        计费只在这里看 —— 对话面板不再显示每轮的金额。花费 = 模型调用按 token 估 + 花钱工具标价。
-      </n-alert>
+      <n-alert type="default" :show-icon="false" class="ap-hint" v-html="t('agent.usage.hintHtml')" />
 
       <div class="ap-stats">
         <div class="ap-stat">
           <div class="ap-stat-num">¥{{ total.cost }}</div>
-          <div class="ap-stat-lbl">累计花费</div>
+          <div class="ap-stat-lbl">{{ t('agent.usage.total') }}</div>
         </div>
         <div class="ap-stat">
           <div class="ap-stat-num">{{ total.turns }}</div>
-          <div class="ap-stat-lbl">轮次</div>
+          <div class="ap-stat-lbl">{{ t('agent.usage.turns') }}</div>
         </div>
         <div class="ap-stat">
           <div class="ap-stat-num">{{ total.threads }}</div>
-          <div class="ap-stat-lbl">会话</div>
+          <div class="ap-stat-lbl">{{ t('agent.usage.threads') }}</div>
         </div>
         <div class="ap-stat">
           <div class="ap-stat-num">¥{{ total.avg_cost }}</div>
-          <div class="ap-stat-lbl">每轮均价</div>
+          <div class="ap-stat-lbl">{{ t('agent.usage.avgCost') }}</div>
         </div>
         <div class="ap-stat">
           <div class="ap-stat-num">{{ total.avg_steps }}</div>
-          <div class="ap-stat-lbl">每轮步数</div>
+          <div class="ap-stat-lbl">{{ t('agent.usage.avgSteps') }}</div>
         </div>
         <div class="ap-stat">
           <div class="ap-stat-num">{{ total.steps }}</div>
-          <div class="ap-stat-lbl">总步数</div>
+          <div class="ap-stat-lbl">{{ t('agent.usage.steps') }}</div>
         </div>
       </div>
 
       <!-- 近 N 天柱状图：纯 div，不引图表库（面板要能在离线包里跑） -->
       <div class="ap-chart">
-        <div v-for="(d, i) in byDay" :key="d.date" class="ap-bar-wrap" :title="d.date + ' · ¥' + d.cost + ' · ' + d.turns + ' 轮'">
+        <div v-for="(d, i) in byDay" :key="d.date" class="ap-bar-wrap"
+             :title="d.date + ' · ¥' + d.cost + ' · ' + t('agent.usage.turnsN', { n: d.turns })">
           <div class="ap-bar" :style="{ height: barH(d.cost) }" :class="{ zero: !d.cost }"></div>
           <div class="ap-bar-x">{{ barLabel(i) }}</div>
         </div>
       </div>
       <div class="ap-legend">
-        近 {{ days }} 天花费 ¥{{ total.window_cost }} · 按天看峰值在哪
+        {{ t('agent.usage.legend', { days: days, cost: total.window_cost }) }}
       </div>
 
       <div class="ap-two">
         <div>
-          <div class="ap-sec">按模式</div>
-          <div v-if="!byMode.length" class="ap-empty">还没有记录</div>
+          <div class="ap-sec">{{ t('agent.usage.byMode') }}</div>
+          <div v-if="!byMode.length" class="ap-empty">{{ t('agent.usage.empty') }}</div>
           <div v-for="m in byMode" :key="m.mode" class="ap-row">
-            <span class="ap-tag">{{ m.mode === 'article' ? '做推文' : '问答/巡检' }}</span>
-            <span class="ap-row-txt">{{ m.turns }} 轮</span>
+            <span class="ap-tag">{{ m.mode === 'article' ? t('agent.usage.modeArticle') : t('agent.usage.modeQa') }}</span>
+            <span class="ap-row-txt">{{ t('agent.usage.turnsN', { n: m.turns }) }}</span>
           </div>
         </div>
         <div>
-          <div class="ap-sec">工具用得最多</div>
-          <div v-if="!tools.length" class="ap-empty">还没有记录</div>
-          <div v-for="t in tools" :key="t.name" class="ap-row">
-            <span class="ap-tag gray">{{ toolName(t.name) }}</span>
-            <span class="ap-row-txt">{{ t.n }} 次</span>
+          <div class="ap-sec">{{ t('agent.usage.mostUsed') }}</div>
+          <div v-if="!tools.length" class="ap-empty">{{ t('agent.usage.empty') }}</div>
+          <div v-for="tl in tools" :key="tl.name" class="ap-row">
+            <span class="ap-tag gray">{{ toolName(tl.name) }}</span>
+            <span class="ap-row-txt">{{ t('agent.usage.callsN', { n: tl.n }) }}</span>
           </div>
         </div>
       </div>
 
-      <div class="ap-sec">最近几轮</div>
-      <div v-if="!recent.length" class="ap-empty">还没有跑过</div>
+      <div class="ap-sec">{{ t('agent.usage.recent') }}</div>
+      <div v-if="!recent.length" class="ap-empty">{{ t('agent.usage.empty') }}</div>
       <div v-for="(r, i) in recent" :key="i" class="ap-run">
         <span class="ap-dot" :class="r.ok ? 'ok' : 'bad'"></span>
         <span class="ap-run-goal">{{ r.goal }}</span>
-        <span class="ap-run-meta">{{ r.steps }} 步 · ¥{{ r.cost }} · {{ fmtTime(r.t) }}</span>
+        <span class="ap-run-meta">{{ t('agent.usage.stepsN', { n: r.steps }) }} · ¥{{ r.cost }} · {{ fmtTime(r.t) }}</span>
       </div>
     </n-card>
 
-    <!-- ② 文件权限 -->
-    <n-card title="文件权限（三档：仅阅读 / 授权文件夹 / 完全权限）" size="small" class="ap-card">
+    <!-- ② 文件访问权限 -->
+    <n-card :title="t('agent.perm.title')" size="small" class="ap-card">
       <div class="ap-levels">
         <button v-for="lv in levelList" :key="lv.id" class="ap-level"
                 :class="{ on: level === lv.id, danger: lv.id === 'full' }"
@@ -91,49 +90,61 @@
           <span class="ap-level-d">{{ lv.desc }}</span>
         </button>
       </div>
-      <div v-if="level === 'full'" class="ap-warn">
-        <b>完全权限已选：</b>助手可以读写整块硬盘上的文件（覆盖前仍会自动备份，
-        系统目录与密钥文件仍然拒绝）。不确定时请用「授权文件夹」。
-      </div>
+      <div v-if="level === 'full'" class="ap-warn" v-html="t('agent.perm.fullWarnHtml')" />
 
-      <n-alert type="default" :show-icon="false" class="ap-hint">
-        默认只能写沙箱 <code>{{ sandbox }}</code>；其他文件夹要在这里显式加进「可写」。
-        覆盖已有文件会先存一份 <code>.bak-时间戳</code>；<b>不提供删除</b>。
-      </n-alert>
+      <n-alert type="default" :show-icon="false" class="ap-hint"
+               v-html="t('agent.perm.hintHtml', { sandbox: sandbox })" />
 
-      <div class="ap-sec">可读目录</div>
+      <div class="ap-sec">{{ t('agent.perm.readDirs') }}</div>
       <div class="ap-chips">
         <span v-for="(p, i) in readDirs" :key="'r' + i" class="ap-chip">
-          {{ p }}<button class="ap-chip-x" title="移除" @click="readDirs.splice(i, 1)">×</button>
+          {{ p }}<button class="ap-chip-x" :title="t('agent.perm.remove')" @click="readDirs.splice(i, 1)">×</button>
         </span>
-        <span v-if="!readDirs.length" class="ap-empty">（空）</span>
+        <span v-if="!readDirs.length" class="ap-empty">{{ t('agent.perm.empty') }}</span>
       </div>
 
-      <div class="ap-sec">可写目录</div>
+      <div class="ap-sec">{{ t('agent.perm.writeDirs') }}</div>
       <div class="ap-chips">
         <span v-for="(p, i) in writeDirs" :key="'w' + i" class="ap-chip write">
-          {{ p }}<button v-if="p !== sandbox" class="ap-chip-x" title="移除"
+          {{ p }}<button v-if="p !== sandbox" class="ap-chip-x" :title="t('agent.perm.remove')"
                          @click="writeDirs.splice(i, 1)">×</button>
-          <span v-else class="ap-chip-lock">固定</span>
+          <span v-else class="ap-chip-lock">{{ t('agent.perm.fixed') }}</span>
         </span>
       </div>
 
       <div class="ap-add">
-        <n-input v-model:value="newDir" size="small" placeholder="粘贴一个文件夹绝对路径，如 D:/我的文档/素材" />
+        <n-input v-model:value="newDir" size="small" :placeholder="t('agent.perm.placeholder')" />
         <n-select v-model:value="newMode" size="small" style="width:92px"
-                  :options="[{ label: '可读', value: 'read' }, { label: '可写', value: 'write' }]" />
-        <n-button size="small" type="primary" @click="addDir">添加</n-button>
-        <n-button size="small" :loading="savingPerm" @click="savePerm">保存</n-button>
+                  :options="[{ label: t('agent.perm.modeRead'), value: 'read' }, { label: t('agent.perm.modeWrite'), value: 'write' }]" />
+        <n-button size="small" type="primary" @click="addDir">{{ t('agent.perm.add') }}</n-button>
+        <n-button size="small" :loading="savingPerm" @click="savePerm">{{ t('agent.perm.save') }}</n-button>
       </div>
       <div v-if="permMsg" class="ap-msg" :class="permErr ? 'bad' : 'ok'">{{ permMsg }}</div>
     </n-card>
 
-    <!-- ③ 思考等级默认值 -->
-    <n-card title="思考推理等级" size="small" class="ap-card">
-      <n-alert type="default" :show-icon="false" class="ap-hint">
-        这是默认档位；对话面板输入框右下角也能随时切。快/标准/深 改的是"想多久、给几轮、多少预算"，
-        流程本身不变（做推文仍然是结构→渲染→闸门→看图四步）。
-      </n-alert>
+    <!-- ③ 命令执行：装插件 / 配环境 / 起服务都走这一组 -->
+    <n-card :title="t('agent.exec.title')" size="small" class="ap-card">
+      <div class="ap-levels">
+        <button v-for="lv in execList" :key="lv.id" class="ap-level"
+                :class="{ on: execMode === lv.id, danger: lv.id === 'auto' }"
+                @click="pickExec(lv.id)">
+          <span class="ap-level-dot" />
+          <span class="ap-level-t">{{ lv.name }}</span>
+          <span class="ap-level-d">{{ lv.desc }}</span>
+        </button>
+      </div>
+      <div v-if="execMode === 'auto'" class="ap-warn" v-html="t('agent.exec.autoWarnHtml')" />
+      <n-alert type="default" :show-icon="false" class="ap-hint" v-html="t('agent.exec.hintHtml')" />
+      <n-space align="center">
+        <n-button size="small" type="primary" :loading="savingExec" @click="saveExec">{{ t('agent.exec.save') }}</n-button>
+        <span class="ap-effort-tip">{{ t('agent.exec.noRestart') }}</span>
+      </n-space>
+      <div v-if="execMsg" class="ap-msg" :class="execErr ? 'bad' : 'ok'">{{ execMsg }}</div>
+    </n-card>
+
+    <!-- ④ 推理强度默认值 -->
+    <n-card :title="t('agent.effort.title')" size="small" class="ap-card">
+      <n-alert type="default" :show-icon="false" class="ap-hint" v-html="t('agent.effort.hintHtml')" />
       <n-space>
         <n-button v-for="e in effortOptions" :key="e.value" size="small"
                   :type="effort === e.value ? 'primary' : 'default'"
@@ -144,91 +155,86 @@
       <div class="ap-effort-tip">{{ effortTip }}</div>
     </n-card>
 
-    <!-- ④ 自升级：有快照、有哨兵，起不来会自动回滚 -->
-    <n-card title="自升级（Agent 改自己，带刹车）" size="small" class="ap-card">
-      <n-alert type="warning" :show-icon="false" class="ap-hint">
-        让 Agent 直接改源码是"升级"也是"拆家"——写错一个缩进，下次启动整个工作室就没了。
-        所以升级固定走四道闸：<b>暂存 → 编译/构建校验 → 快照后落盘 → 启动哨兵</b>。
-        新代码起不来，下一次启动会自动还原上一版。
-      </n-alert>
+    <!-- ⑤ 自我升级：暂存 → 校验 → 快照落盘 → 启动哨兵 -->
+    <n-card :title="t('agent.up.title')" size="small" class="ap-card">
+      <n-alert type="warning" :show-icon="false" class="ap-hint" v-html="t('agent.up.warnHtml')" />
       <div class="ap-up">
         <div class="ap-up-row">
-          <span class="ap-tag">当前版本</span>
+          <span class="ap-tag">{{ t('agent.up.current') }}</span>
           <span class="ap-up-ver">v{{ upgrade.version || '—' }}</span>
           <span class="ap-grow" />
-          <n-button size="tiny" @click="loadUpgrade" :loading="upLoading">刷新</n-button>
+          <n-button size="tiny" @click="loadUpgrade" :loading="upLoading">{{ t('agent.up.refresh') }}</n-button>
         </div>
         <div v-if="upgrade.pending" class="ap-up-row">
-          <span class="ap-tag gray">待确认</span>
-          <span class="ap-row-txt">
-            升级 {{ upgrade.pending.id }} 已落盘，重启后自动确认（起不来会回滚）
-          </span>
+          <span class="ap-tag gray">{{ t('agent.up.pending') }}</span>
+          <span class="ap-row-txt">{{ t('agent.up.pendingText', { id: upgrade.pending.id }) }}</span>
         </div>
         <div v-if="upgrade.stage" class="ap-up-row">
-          <span class="ap-tag gray">暂存中</span>
+          <span class="ap-tag gray">{{ t('agent.up.staging') }}</span>
           <span class="ap-row-txt">
-            {{ upgrade.stage.files.length }} 个文件 · {{ upgrade.stage.validated ? '已校验' : '未校验' }}
+            {{ t('agent.up.stagingText', { n: upgrade.stage.files.length,
+                 state: upgrade.stage.validated ? t('agent.up.validated') : t('agent.up.notValidated') }) }}
           </span>
         </div>
       </div>
-      <div class="ap-sec">可回滚的快照</div>
+      <div class="ap-sec">{{ t('agent.up.snapshots') }}</div>
       <div v-if="!upgrade.snapshots || !upgrade.snapshots.length" class="ap-empty">
-        还没有升级过（第一次 apply 前会先存快照）
+        {{ t('agent.up.noSnapshots') }}
       </div>
       <div v-for="s in upgrade.snapshots" :key="s.id" class="ap-run">
         <span class="ap-dot ok"></span>
-        <span class="ap-run-goal">{{ s.label || '未命名升级' }} · {{ s.files }} 个文件</span>
+        <span class="ap-run-goal">{{ s.label || t('agent.up.unnamed') }} · {{ t('agent.up.filesN', { n: s.files }) }}</span>
         <span class="ap-run-meta">{{ s.version }} · {{ fmtTime(s.ts) }}</span>
         <n-button size="tiny" :type="s.confirm ? 'error' : 'default'"
-                  @click="doRollback(s)">{{ s.confirm ? '确认回滚?' : '回滚' }}</n-button>
+                  @click="doRollback(s)">{{ s.confirm ? t('agent.up.rollbackConfirm') : t('agent.up.rollback') }}</n-button>
       </div>
       <div v-if="upMsg" class="ap-msg" :class="upErr ? 'bad' : 'ok'">{{ upMsg }}</div>
     </n-card>
 
-    <!-- ⑤ 能力边界：说清楚能做什么、什么做不到 -->
-    <n-card title="能力边界（别指望它做不到的事）" size="small" class="ap-card">
-      <div class="ap-cap"><b>发图片</b>：输入框「图片」按钮 / 直接粘贴截图 / 拖进面板。图片先落到
-        <code>data/uploads/agent/</code>，助手用 <code>see_image</code> 真正看图（需要设置里有一个勾了
-        「支持图片输入」的模型；没配时它会如实说看不见，不会瞎猜）。</div>
-      <div class="ap-cap"><b>发文档</b>：输入框「文档」按钮 / 拖进面板，支持 Word(.doc/.docx)、PDF、
-        Excel(.xls/.xlsx)、PPT(.ppt/.pptx)、图片与文本类。有文本层就直读；
-        <b>扫描件 / 图片版 / 老格式会先转成 PDF、再逐页看图读</b>（Word/PPT/Excel 用本机 Office 转，
-        最多先读 6 页）。</div>
-      <div class="ap-cap"><b>读文件</b>：<code>read_file</code> / <code>list_dir</code> / <code>find_files</code>；
-        要看版式、表格、图注用 <code>see_doc</code> 指定页码逐页看（默认 3 页）。
-        写文件 <code>write_file</code> 只能写上面「可写目录」，覆盖前自动备份，<b>不支持删除</b>。
-        <b>源码目录（backend/、frontend/src/）任何档位都不许直接写</b> —— 改代码只能走下面的升级链路。</div>
-      <div class="ap-cap"><b>看页面</b>：<code>shot_page</code> 截真实编辑器/文章页，
-        <code>wechat_inspect</code> 读公众号细节（作者/时间/字数/图数/字号颜色分布/小标题），
-        模仿排版前先看这些，不靠猜。</div>
-      <div class="ap-cap"><b>做不到</b>：装软件、改系统设置、动浏览器、执行任意命令 —— 这些需要专门的
-        通道，当前有意不开。</div>
+    <!-- ⑥ 能力范围与限制：能做什么、什么不做 -->
+    <n-card :title="t('agent.cap.title')" size="small" class="ap-card">
+      <div class="ap-cap" v-html="t('agent.cap.imgHtml')" />
+      <div class="ap-cap" v-html="t('agent.cap.docHtml')" />
+      <div class="ap-cap" v-html="t('agent.cap.readHtml')" />
+      <div class="ap-cap" v-html="t('agent.cap.pageHtml')" />
+      <div class="ap-cap" v-html="t('agent.cap.execHtml')" />
+      <div class="ap-cap" v-html="t('agent.cap.noHtml')" />
     </n-card>
   </div>
 </template>
 
 <script setup>
 import { ref, computed, onMounted } from 'vue'
+import { t, isEn } from '../../i18n'
 
-const TOOL_CN = {
-  build_plan: '出结构', render_article: '渲染', quality_gate: '闸门',
-  audit_layout: '查一致性', screenshot: '截图', vision_review: '看版面',
-  web_search: '搜资料', fetch_article: '抓正文', list_articles: '列文章',
-  get_article: '读文章', deco_pick: '挑花纹', list_images: '找配图',
-  save_article: '存草稿', wechat_check: '微信体检', answer: '写结论',
-  see_image: '看图', see_doc: '看页图', list_dir: '列文件夹', read_file: '读文件',
-  find_files: '找文件', write_file: '写文件',
-  shot_page: '截页面', wechat_inspect: '读公众号', upgrade_status: '升级状态',
-  upgrade_begin: '升级开始', upgrade_write: '写暂存', upgrade_validate: '升级校验',
-  upgrade_apply: '升级落盘', upgrade_rollback: '回滚',
+/**
+ * 工具中文名。英文界面直接显示工具 id ——
+ * 助手面板的用户看的是"调用了什么"，run_command 比意译更准确，也方便对着文档查。
+ */
+const TOOL_ZH = {
+  build_plan: '生成文章结构', render_article: '渲染文章', quality_gate: '质量校验',
+  audit_layout: '版式一致性检查', screenshot: '页面截图', vision_review: '版面审阅',
+  web_search: '网络检索', fetch_article: '抓取正文', list_articles: '列出文章',
+  get_article: '读取文章', deco_pick: '选择底纹', list_images: '检索配图',
+  save_article: '保存草稿', wechat_check: '公众号校验', answer: '输出结论',
+  see_image: '识别图片', see_doc: '阅读页面图像', list_dir: '列出目录', read_file: '读取文件',
+  find_files: '查找文件', write_file: '写入文件',
+  shot_page: '截取页面', wechat_inspect: '读取公众号', upgrade_status: '升级状态',
+  upgrade_begin: '升级暂存', upgrade_write: '写入暂存区', upgrade_validate: '升级校验',
+  upgrade_apply: '写入并生效', upgrade_rollback: '版本回滚',
+  run_command: '执行命令', run_python: '执行脚本', pip_install: '安装依赖',
+  start_process: '启动服务', list_processes: '查看进程', process_output: '读取日志',
+  stop_process: '停止服务', sysinfo: '检测环境', check_port: '检查端口',
+  http_request: '调用接口', open_url: '打开页面', get_time: '读取时间',
 }
-function toolName(n) { return TOOL_CN[n] || n }
+function toolName(n) { return isEn.value ? n : (TOOL_ZH[n] || n) }
 
 const days = ref(30)
-const dayOptions = [
-  { label: '近 7 天', value: 7 }, { label: '近 30 天', value: 30 },
-  { label: '近 90 天', value: 90 },
-]
+const dayOptions = computed(() => [
+  { label: t('agent.usage.days7'), value: 7 },
+  { label: t('agent.usage.days30'), value: 30 },
+  { label: t('agent.usage.days90'), value: 90 },
+])
 const loading = ref(false)
 const total = ref({ cost: 0, turns: 0, threads: 0, steps: 0, avg_cost: 0, avg_steps: 0, window_cost: 0 })
 const byDay = ref([])
@@ -286,17 +292,62 @@ const savingPerm = ref(false)
 const permMsg = ref('')
 const permErr = ref(false)
 const level = ref('scoped')
-const levelList = [
-  { id: 'read', name: '仅阅读', desc: '只能看授权目录，任何写入都拒绝' },
-  { id: 'scoped', name: '授权文件夹', desc: '读授权目录，写只落在下面「可写」里（默认）' },
-  { id: 'full', name: '完全权限', desc: '全盘可读写；系统目录/密钥仍拒绝' },
-]
+// 档位名与说明在前端维护：后端 EXEC_INFO / LEVEL_INFO 是给 API 与文档用的，
+// 界面文案要跟着界面语言走，所以不从接口取。
+const levelList = computed(() => [
+  { id: 'read', name: t('agent.perm.read'), desc: t('agent.perm.readDesc') },
+  { id: 'scoped', name: t('agent.perm.scoped'), desc: t('agent.perm.scopedDesc') },
+  { id: 'full', name: t('agent.perm.full'), desc: t('agent.perm.fullDesc') },
+])
+
+/* ---------- 命令执行 ---------- */
+const execMode = ref('ask')
+const execList = computed(() => [
+  { id: 'off', name: t('agent.exec.off'), desc: t('agent.exec.offDesc') },
+  { id: 'ask', name: t('agent.exec.ask'), desc: t('agent.exec.askDesc') },
+  { id: 'auto', name: t('agent.exec.auto'), desc: t('agent.exec.autoDesc') },
+])
+const savingExec = ref(false)
+const execMsg = ref('')
+const execErr = ref(false)
+
+function pickExec(id) {
+  execMode.value = id
+  execErr.value = id === 'auto'
+  execMsg.value = id === 'auto' ? t('agent.exec.pickAuto') : t('agent.exec.pickOther')
+}
+
+async function saveExec() {
+  savingExec.value = true
+  execErr.value = false
+  execMsg.value = ''
+  try {
+    const r = await fetch('/api/ai/agent-fs-perm', {
+      method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        level: level.value, exec: execMode.value,
+        read: readDirs.value, write: writeDirs.value,
+      }),
+    })
+    const d = await r.json().catch(() => null)
+    if (!r.ok || !d || !d.ok) {
+      execErr.value = true
+      execMsg.value = (d && (d.detail || d.error)) || t('agent.perm.msgFail')
+      return
+    }
+    execMode.value = d.exec || execMode.value
+    execMsg.value = t('agent.exec.saved')
+  } catch (e) {
+    execErr.value = true
+    execMsg.value = t('agent.perm.msgFail') + '：' + ((e && e.message) || e)
+  } finally {
+    savingExec.value = false
+  }
+}
 
 function pickLevel(id) {
   level.value = id
-  permMsg.value = id === 'full'
-    ? '已选完全权限：点「保存」后生效'
-    : '记得点「保存」'
+  permMsg.value = id === 'full' ? t('agent.perm.msgPickFull') : t('agent.perm.msgPick')
   permErr.value = id === 'full'
 }
 
@@ -309,18 +360,19 @@ async function loadPerm() {
     writeDirs.value = d.write || []
     sandbox.value = d.sandbox || ''
     level.value = d.level || 'scoped'
+    execMode.value = d.exec || 'ask'
   } catch (_) { /* 忽略 */ }
 }
 
 function addDir() {
   const p = (newDir.value || '').trim()
   permErr.value = false
-  if (!p) { permMsg.value = '先粘一个文件夹路径'; permErr.value = true; return }
+  if (!p) { permMsg.value = t('agent.perm.msgNeedPath'); permErr.value = true; return }
   const arr = newMode.value === 'write' ? writeDirs : readDirs
-  if (arr.value.includes(p)) { permMsg.value = '这个已经在列表里了'; return }
+  if (arr.value.includes(p)) { permMsg.value = t('agent.perm.msgDup'); return }
   arr.value.push(p)
   newDir.value = ''
-  permMsg.value = '已加入列表，记得点「保存」'
+  permMsg.value = t('agent.perm.msgAdded')
 }
 
 async function savePerm() {
@@ -334,23 +386,25 @@ async function savePerm() {
     const d = await r.json().catch(() => null)
     if (!r.ok || !d || !d.ok) {
       permErr.value = true
-      permMsg.value = (d && (d.detail || d.error)) || '保存失败'
+      permMsg.value = (d && (d.detail || d.error)) || t('agent.perm.msgFail')
       return
     }
     readDirs.value = d.read || readDirs.value
     writeDirs.value = d.write || writeDirs.value
     level.value = d.level || level.value
     permErr.value = false
-    permMsg.value = `已保存（${level.value === 'full' ? '完全权限' : level.value === 'read' ? '仅阅读' : '授权文件夹'}），助手下一轮就按这个权限走`
+    const lvName = level.value === 'full' ? t('agent.perm.full')
+      : level.value === 'read' ? t('agent.perm.read') : t('agent.perm.scoped')
+    permMsg.value = t('agent.perm.msgSaved', { level: lvName })
   } catch (e) {
     permErr.value = true
-    permMsg.value = '保存失败：' + ((e && e.message) || e)
+    permMsg.value = t('agent.perm.msgFail') + '：' + ((e && e.message) || e)
   } finally {
     savingPerm.value = false
   }
 }
 
-/* ---------- 自升级 ---------- */
+/* ---------- 自我升级 ---------- */
 const upgrade = ref({ version: '', pending: null, stage: null, snapshots: [] })
 const upLoading = ref(false)
 const upMsg = ref('')
@@ -373,7 +427,7 @@ async function loadUpgrade() {
   }
 }
 
-/** 回滚：第一下变"确认回滚?"，3 秒内再点才真回滚（误点代价太大） */
+/** 回滚：第一次点击进入确认态，3 秒内再次点击才执行（误操作代价过高） */
 async function doRollback(s) {
   if (!s.confirm) {
     s.confirm = true
@@ -381,7 +435,7 @@ async function doRollback(s) {
     return
   }
   upErr.value = false
-  upMsg.value = '正在还原…'
+  upMsg.value = t('agent.up.rollingBack')
   try {
     const r = await fetch('/api/ai/agent-upgrade/rollback', {
       method: 'POST', headers: { 'Content-Type': 'application/json' },
@@ -390,29 +444,29 @@ async function doRollback(s) {
     const d = await r.json().catch(() => null)
     if (!r.ok || !d || !d.ok) {
       upErr.value = true
-      upMsg.value = (d && (d.detail || d.error)) || '回滚失败'
+      upMsg.value = (d && (d.detail || d.error)) || t('agent.up.rollbackFail')
       return
     }
-    upMsg.value = '已还原到升级前，重启工作室后生效'
+    upMsg.value = t('agent.up.rollbackDone')
     loadUpgrade()
   } catch (e) {
     upErr.value = true
-    upMsg.value = '回滚失败：' + ((e && e.message) || e)
+    upMsg.value = t('agent.up.rollbackFail') + '：' + ((e && e.message) || e)
   }
 }
 
-/* ---------- 思考等级 ---------- */
+/* ---------- 推理强度 ---------- */
 const LS_EFFORT = 'cs_agent_effort'
 const effort = ref('standard')
-const effortOptions = [
-  { label: '快 · 少想', value: 'fast' },
-  { label: '标准', value: 'standard' },
-  { label: '深 · 先想', value: 'deep' },
-]
+const effortOptions = computed(() => [
+  { label: t('agent.effort.fast'), value: 'fast' },
+  { label: t('agent.effort.standard'), value: 'standard' },
+  { label: t('agent.effort.deep'), value: 'deep' },
+])
 const effortTip = computed(() => ({
-  fast: '快：预算 0.6 元 / 6 轮，问答和巡检够用；复杂排版容易只做一半。',
-  standard: '标准：问答 1 元 8 轮，做推文 2 元 12 轮 —— 与之前的行为一致。',
-  deep: '深：问答 2 元 14 轮、做推文 3 元 16 轮，并要求它先列计划再动手。',
+  fast: t('agent.effort.fastTip'),
+  standard: t('agent.effort.standardTip'),
+  deep: t('agent.effort.deepTip'),
 }[effort.value] || ''))
 
 function setEffort(v) {
@@ -468,7 +522,9 @@ onMounted(() => {
 .ap-msg.bad { color: #c0392b; }
 .ap-effort-tip { font-size: 11.5px; color: #8a93a0; margin-top: 8px; }
 .ap-cap { font-size: 12px; color: #4b5563; line-height: 1.75; margin-bottom: 4px; }
-.ap-cap code, .ap-hint code { background: #f1f3f6; padding: 0 4px; border-radius: 4px; font-size: 11.5px; }
+/* v-html 生成的内容拿不到 scoped 的 data 属性 → 必须用 :deep 才能命中 code。
+   nowrap：代码片段横跨换行会断在奇怪的位置（".bak-" / "时间戳"），宁可整段换行。 */
+.ap-cap :deep(code), .ap-hint :deep(code) { background: #f1f3f6; padding: 0 4px; border-radius: 4px; font-size: 11.5px; white-space: nowrap; word-break: keep-all; }
 /* 三档权限 */
 .ap-levels { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; margin-bottom: 10px; }
 .ap-level { text-align: left; border: 1px solid #e6eaf1; background: #fbfcfe; border-radius: 9px; padding: 9px 10px 10px; cursor: pointer; display: flex; flex-direction: column; gap: 3px; transition: border-color .15s, background .15s, box-shadow .15s; }

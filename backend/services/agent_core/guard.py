@@ -44,12 +44,14 @@ class Guard:
     def cached(self, name: str, args: dict) -> dict | None:
         return self.cache.get(hash_call(name, args))
 
-    def remember(self, name: str, args: dict, result: dict) -> None:
+    def remember(self, name: str, args: dict, result: dict,
+                 cache: bool = True) -> None:
         h = hash_call(name, args)
         ok = bool(result.get("ok", True))
         self.history.append((name, h, ok))
         if ok:
-            self.cache[h] = result
+            if cache:
+                self.cache[h] = result
             self.consecutive_fails = 0
         else:
             self.consecutive_fails += 1
@@ -87,7 +89,12 @@ class Guard:
         name_calls = sum(1 for n, _hh, _ok in self.history if n == name)
         cap = {"build_plan": 1, "quality_gate": 1, "screenshot": 2,
                "web_search": 5, "see_image": 8, "web_images": 3,
-               "draft": 4}.get(name, 3)
+               "draft": 4,
+               # 执行类：装环境/起服务天然要来回试几条命令，3 次是捆住手脚
+               "run_command": 20, "run_python": 8, "pip_install": 4,
+               "start_process": 6, "stop_process": 6, "process_output": 10,
+               "http_request": 8, "sysinfo": 2, "check_port": 6,
+               "open_url": 4}.get(name, 3)
         if name_calls >= cap:
             self.last_block_soft = True
             return False, (f"工具 {name} 已调用 {name_calls} 次（上限 {cap}），"
@@ -99,6 +106,18 @@ class Guard:
                 same += 1
             else:
                 break
+        # 有些工具"再查一次"没有意义（环境不会几秒内变）。不能只数"连续"：
+        # 实测模型会 A→B→A 来回查（sysinfo→check_port→sysinfo），连续计数永远是 0。
+        # 所以在最近 6 次里数同名同参数，超过就软拒绝。
+        same_cap = {"sysinfo": 1, "get_time": 1, "list_processes": 1,
+                    "check_port": 2, "find_files": 2, "list_dir": 2}.get(name)
+        if same_cap is not None:
+            window = self.history[-6:]
+            total = sum(1 for n, hh, _ok in window if n == name and hh == h)
+            if total >= same_cap:
+                self.last_block_soft = True
+                return False, (f"工具 {name} 用相同参数已调 {total} 次，结果不会变，"
+                               "直接用上面的结果继续（信息够了就 answer）")
         if same >= 5:
             self.last_block_soft = True
             return False, f"工具 {name} 用相同参数已调 {same} 次，判为死循环"

@@ -14,6 +14,7 @@ import json
 import os
 
 from services.agent_core.tools import REGISTRY, Tool
+from services.agent_core import shell as SH
 
 S = {"type": "string"}
 B = {"type": "boolean"}
@@ -453,10 +454,23 @@ def _wechat_check(html: str) -> str:
                        "anims": anims}, ensure_ascii=False)
 
 
+def _localize_uploads(html: str) -> str:
+    """把 file:///…/uploads/… 换回站内 /uploads/…（2026-12-04 验收发现）。
+
+    截图链路会把 /uploads/ 临时改写成 file:// 绝对路径（file 协议下根地址会指错盘），
+    但 Agent 有时把「看到的那份 HTML」直接交给 save_article → 文章里就存进了
+    file:///D:/content-studio/data/uploads/...。微信/导出时浏览器一律拒绝加载
+    （Not allowed to load local resource），图就是破的。
+    """
+    import re as _re
+    return _re.sub(r"file:///[^\"'()\s]*?/uploads/", "/uploads/", html or "")
+
+
 def _save_article(title: str, html: str, status: str = "draft") -> str:
     """把成品存进文章库（草稿），返回 id —— 让 Agent 的产出能留在产品里。"""
     from database import SessionLocal
     from models import Article
+    html = _localize_uploads(html)
     if not (html or "").strip():
         return json.dumps({"ok": False, "error": "内容为空，不存"}, ensure_ascii=False)
     db = SessionLocal()
@@ -1321,6 +1335,126 @@ def register_all() -> None:
         "upgrade_rollback", "回滚到某次升级前的快照（空=最近一次），代码还原后需重启。",
         {"id": {**S, "description": "快照 id，空=最近一次"}},
         lambda id="": _up_rollback(id), cost=0, group="admin", timeout=60))
+
+    # ── 第 100 批：真的动手（执行命令 / 跑脚本 / 起服务 / 查环境）────────
+    # 用户明确要"所有 Agent 都有的基础能力"：不能只会读文件和写字，
+    # 要能装插件、配路径、启 ComfyUI、查端口。安全边界在 shell.py：
+    # 三档权限（off/ask/auto）+ 危险命令硬拦 + 超时收进程树。
+    REGISTRY.add(Tool(
+        "run_command",
+        "在这台电脑上执行一条命令（Windows 默认 cmd，也可 shell=powershell/bash）。"
+        "装插件、git clone、启动脚本、查端口、看目录都用它。"
+        "只读命令（dir / git status / pip list / nvidia-smi）可直接跑；"
+        "会修改系统的命令在「逐条确认」档会返回 need_confirm，须先取得用户同意。"
+        "命令输出只回头尾，完整日志在返回的 log 路径里。",
+        {"command": {**S, "description": "完整命令行，如 pip install -r requirements.txt"},
+         "cwd": {**S, "description": "工作目录绝对路径，默认项目根目录"},
+         "timeout": {**N, "description": "超时秒数，默认 120，上限 900"},
+         "shell": {**S, "description": "cmd / powershell / bash，默认按系统"},
+         "confirm": {**B, "description": "用户已明确同意时才传 true"}},
+        lambda command, cwd="", timeout=120, shell="", confirm=False:
+            SH.run_command(command, cwd, int(timeout), shell, bool(confirm)),
+        cost=0, group="exec", timeout=0, cache=False))
+
+    REGISTRY.add(Tool(
+        "run_python",
+        "跑一段 Python 代码（默认用项目 .venv）。算数、验 import、清洗数据、"
+        "调库都行。要跑别的环境（比如秋叶 ComfyUI）就显式给 python 解释器路径。",
+        {"code": {**S, "description": "完整 Python 源码"},
+         "cwd": {**S, "description": "工作目录，默认项目根目录"},
+         "python": {**S, "description": "解释器路径，默认项目 venv 的 python"},
+         "timeout": {**N, "description": "超时秒数，默认 120"},
+         "confirm": {**B, "description": "用户已明确同意时才传 true"}},
+        lambda code, cwd="", python="", timeout=120, confirm=False:
+            SH.run_python(code, cwd, int(timeout), bool(confirm), python),
+        cost=0, group="exec", timeout=0, cache=False))
+
+    REGISTRY.add(Tool(
+        "pip_install",
+        "安装 Python 包（默认装进项目 venv，也可指定别的 python）。"
+        "国内网络慢就传 index_url 走镜像（如 https://pypi.tuna.tsinghua.edu.cn/simple）。"
+        "返回 pip 输出的头尾；装完最好再用 run_python 验一次 import。",
+        {"packages": {"type": "array", "items": S,
+                      "description": "包名数组，如 [\"requests\", \"pillow\"]"},
+         "python": {**S, "description": "装到哪个解释器，默认项目 venv"},
+         "index_url": {**S, "description": "镜像地址，可空"},
+         "upgrade": {**B, "description": "是否加 --upgrade"},
+         "timeout": {**N, "description": "超时秒数，默认 600"},
+         "confirm": {**B, "description": "用户已明确同意时才传 true"}},
+        lambda packages, python="", index_url="", upgrade=False,
+               timeout=600, confirm=False:
+            SH.pip_install(packages, python, index_url, bool(upgrade),
+                           int(timeout), bool(confirm)),
+        cost=0, group="exec", timeout=0, cache=False))
+
+    REGISTRY.add(Tool(
+        "start_process",
+        "启动一个常驻服务（ComfyUI、dev server、本地 API），立刻返回进程 id 和日志路径。"
+        "不要用 run_command 起常驻服务 —— 它会一直等不到结束。"
+        "起来后会先等 wait 秒，若秒退会直接给你日志里的报错。",
+        {"command": {**S, "description": "启动命令，如 python main.py --lowvram"},
+         "cwd": {**S, "description": "服务所在目录（绝对路径）"},
+         "shell": {**S, "description": "cmd / powershell / bash，默认按系统"},
+         "wait": {**N, "description": "启动后等几秒看有没有秒退，默认 3"},
+         "confirm": {**B, "description": "用户已明确同意时才传 true"}},
+        lambda command, cwd="", shell="", wait=3, confirm=False:
+            SH.start_process(command, cwd, float(wait), bool(confirm), shell),
+        cost=0, group="exec", timeout=90, cache=False))
+
+    REGISTRY.add(Tool(
+        "list_processes", "列出助手起过的服务：id、pid、是否还活着、日志路径。",
+        {}, SH.list_processes, cost=0, group="exec", timeout=20, cache=False, ttl=2))
+
+    REGISTRY.add(Tool(
+        "process_output", "看某个常驻服务的日志尾部（排错先看它）。",
+        {"id": {**S, "description": "start_process 返回的进程 id，如 p1"},
+         "tail": {**N, "description": "看最后多少字，默认 4000"}},
+        lambda id, tail=4000: SH.process_output(id, int(tail)),
+        cost=0, group="exec", timeout=20, cache=False))
+
+    REGISTRY.add(Tool(
+        "stop_process", "停掉助手起过的服务（连子进程一起收）。",
+        {"id": {**S, "description": "进程 id，如 p1"},
+         "confirm": {**B, "description": "用户已明确同意时才传 true"}},
+        lambda id, confirm=False: SH.stop_process(id, bool(confirm)),
+        cost=0, group="exec", timeout=60, cache=False))
+
+    REGISTRY.add(Tool(
+        "check_port", "查本机端口通不通（ComfyUI 8188、工作室 8000）。服务起没起先看这个。",
+        {"port": {**N, "description": "端口号"},
+         "host": {**S, "description": "默认 127.0.0.1"}},
+        lambda port, host="127.0.0.1": SH.check_port(int(port), host),
+        cost=0, group="exec", timeout=15, cache=False, ttl=3))
+
+    REGISTRY.add(Tool(
+        "sysinfo", "看这台机器的环境：系统/CPU/Python/项目解释器/显卡/git/node/磁盘/"
+                   "ComfyUI 指针。配环境前先调它，别猜。",
+        {}, SH.sysinfo, cost=0, group="exec", timeout=60, cache=False, ttl=60))
+
+    REGISTRY.add(Tool(
+        "open_url", "用系统默认浏览器打开一个地址（看 ComfyUI 界面、本地服务）。",
+        {"url": {**S, "description": "http/https 地址"}},
+        lambda url: SH.open_url(url), cost=0, group="exec", timeout=20, cache=False))
+
+    REGISTRY.add(Tool(
+        "http_request", "调一个 HTTP 接口（验本地服务、查 API、看返回）。"
+                        "GET 直接执行；POST/PUT/DELETE 在「逐条确认」档须先取得用户同意。",
+        {"url": {**S, "description": "完整地址"},
+         "method": {**S, "description": "GET/POST/PUT/PATCH/DELETE，默认 GET"},
+         "headers": {"type": "object", "description": "请求头，可空"},
+         "body": {**S, "description": "原始请求体，可空"},
+         "json_body": {"type": "object", "description": "JSON 请求体，可空"},
+         "timeout": {**N, "description": "超时秒数，默认 20"},
+         "confirm": {**B, "description": "用户已明确同意时才传 true"}},
+        lambda url, method="GET", headers=None, body="", json_body=None,
+               timeout=20, confirm=False:
+            SH.http_request(url, method, headers, body, json_body,
+                            int(timeout), bool(confirm)),
+        cost=0, group="exec", timeout=150, cache=False))
+
+    REGISTRY.add(Tool(
+        "get_time", "看今天的日期、时间和星期（写文章引时间前先核准）。",
+        {}, SH.get_time, cost=0, group="exec", timeout=5, cache=False, ttl=30))
 
 
 register_all()

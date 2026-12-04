@@ -3,14 +3,14 @@
     <!-- 工具条：历史 / 新对话 -->
     <div class="ac-bar">
       <button class="ac-bar-btn" :class="{ on: showHistory }" @click="toggleHistory">
-        <SgIcon name="logs" :size="13" /> 会话
+        <SgIcon name="logs" :size="13" /> {{ t('console.sessions') }}
         <span v-if="threads.length" class="ac-badge">{{ threads.length }}</span>
       </button>
-      <button class="ac-bar-btn" @click="newChat"><SgIcon name="plus" :size="13" /> 新对话</button>
+      <button class="ac-bar-btn" @click="newChat"><SgIcon name="plus" :size="13" /> {{ t('console.newChat') }}</button>
       <span class="ac-grow" />
-      <span v-if="threadTitle" class="ac-cur" :title="'当前会话：' + threadTitle">{{ threadTitle }}</span>
+      <span v-if="threadTitle" class="ac-cur" :title="threadTitle">{{ threadTitle }}</span>
       <button v-if="memCount" class="ac-mem" :title="memTip" @click="toggleMem">
-        <SgIcon name="blocks" :size="12" /> 记忆 {{ memCount }}
+        <SgIcon name="blocks" :size="12" /> {{ t('console.memoryN', { n: memCount }) }}
       </button>
     </div>
 
@@ -45,30 +45,74 @@
       </div>
     </div>
 
-    <!-- 会话列表（落盘的，重启也还在） -->
+    <!-- 会话管理（落盘的，重启也还在）：进行中 / 归档 / 搜索 / 批量 / 导出 -->
     <div v-if="showHistory" class="ac-history">
-      <div class="ac-hist-search">
-        <input v-model="searchQ" class="ac-hist-input" placeholder="搜会话标题或内容…" @input="onSearch" />
-        <button class="ac-mini" @click="loadThreads()">刷新</button>
-      </div>
-      <div v-if="!threads.length" class="ac-empty-line">
-        {{ searchQ ? '没找到匹配的会话' : '还没有历史会话（发一句就自动存）' }}
-      </div>
-      <div v-for="t in threads" :key="t.id" class="ac-hist-item" :class="{ cur: t.id === threadId }">
-        <button class="ac-hist-main" @click="openThread(t)">
-          <span class="ac-hist-goal">{{ t.title || '未命名对话' }}</span>
-          <span class="ac-hist-meta">
-            {{ t.messages }} 条 · {{ shortTime(t.updated) }}
-            <template v-if="t.pinned"> · 置顶</template>
-          </span>
+      <div class="ac-hist-tabs">
+        <button class="ac-hist-tab" :class="{ on: histTab === 'active' }" @click="setHistTab('active')">
+          {{ t('hist.active') }} <span>{{ Math.max(0, threadStats.total - threadStats.archived) }}</span>
         </button>
-        <span class="ac-hist-tools">
-          <button class="ac-hist-act" title="重命名" @click.stop="startRename(t)">✎</button>
-          <button class="ac-hist-act" title="置顶" @click.stop="pinThread(t)">★</button>
-          <button class="ac-hist-act del" :title="t.confirmDel ? '再点一次删除' : '删除'"
-                  @click.stop="delThread(t)">{{ t.confirmDel ? '确定?' : '×' }}</button>
-        </span>
+        <button class="ac-hist-tab" :class="{ on: histTab === 'archived' }" @click="setHistTab('archived')">
+          {{ t('hist.archived') }} <span>{{ threadStats.archived }}</span>
+        </button>
+        <span class="ac-grow" />
+        <button class="ac-mini" :class="{ on: bulkMode }" @click="bulkMode = !bulkMode">
+          {{ bulkMode ? t('hist.done') : t('hist.bulk') }}
+        </button>
       </div>
+      <div class="ac-hist-search">
+        <input v-model="searchQ" class="ac-hist-input" :placeholder="t('hist.search')" @input="onSearch" />
+        <button class="ac-mini" @click="loadThreads()">{{ t('hist.refresh') }}</button>
+      </div>
+      <div v-if="bulkMode" class="ac-hist-bulk">
+        <label class="ac-hist-check">
+          <input type="checkbox" :checked="allSelected" @change="toggleSelectAll" /> {{ t('hist.selectAll') }}
+        </label>
+        <span class="ac-dim">{{ t('hist.selN', { n: selectedIds.length }) }}</span>
+        <span class="ac-grow" />
+        <button class="ac-mini" :disabled="!selectedIds.length" @click="bulkAction(histTab === 'archived' ? 'unarchive' : 'archive')">
+          {{ histTab === 'archived' ? t('hist.restoreSel') : t('hist.archiveSel') }}
+        </button>
+        <button class="ac-mini danger" :disabled="!selectedIds.length" @click="bulkDelete">{{ t('hist.deleteSel') }}</button>
+      </div>
+      <template v-for="g in groupedThreads" :key="g.label">
+        <div class="ac-hist-group">{{ g.label }} <span>{{ g.items.length }}</span></div>
+        <div v-for="th in g.items" :key="th.id" class="ac-hist-item"
+             :class="{ cur: th.id === threadId, sel: selectedIds.includes(th.id) }">
+          <input v-if="bulkMode" type="checkbox" class="ac-hist-check"
+                 :checked="selectedIds.includes(th.id)" @change="toggleSelect(th.id)" />
+          <button class="ac-hist-main" @click="openThread(th)">
+            <span class="ac-hist-goal">{{ th.title || t('hist.unnamed') }}</span>
+            <span class="ac-hist-meta">
+              {{ t('hist.count', { n: th.messages }) }} · {{ shortTime(th.updated) }}
+              <template v-if="th.pinned"> · {{ t('hist.pinned') }}</template>
+              <template v-if="th.archived"> · {{ t('hist.archivedTag') }}</template>
+            </span>
+          </button>
+          <span v-if="!bulkMode" class="ac-hist-tools">
+            <button class="ac-hist-act" :title="t('hist.op.rename')" @click.stop="startRename(th)">
+              <SgIcon name="edit" :size="12" />
+            </button>
+            <button class="ac-hist-act" :class="{ pin: th.pinned }"
+                    :title="th.pinned ? t('hist.op.unpin') : t('hist.op.pin')" @click.stop="pinThread(th)">
+              <SgIcon name="pin" :size="12" />
+            </button>
+            <button v-if="histTab !== 'archived'" class="ac-hist-act" :title="t('hist.op.archive')"
+                    @click.stop="archiveThread(th)"><SgIcon name="folder" :size="12" /></button>
+            <button v-else class="ac-hist-act" :title="t('hist.op.restore')"
+                    @click.stop="restoreThread(th)"><SgIcon name="undo" :size="12" /></button>
+            <button class="ac-hist-act" :title="t('hist.op.export')" @click.stop="exportThread(th)">
+              <SgIcon name="export" :size="12" />
+            </button>
+            <button v-if="histTab === 'archived'" class="ac-hist-act del"
+                    :title="th.confirmDel ? t('hist.op.deleteConfirm') : t('hist.op.delete')"
+                    @click.stop="delThread(th)">{{ th.confirmDel ? '?' : '×' }}</button>
+          </span>
+        </div>
+      </template>
+      <div v-if="!threads.length" class="ac-empty-line">
+        {{ searchQ ? t('hist.emptySearch') : (histTab === 'archived' ? t('hist.emptyArchived') : t('hist.empty')) }}
+      </div>
+      <div v-if="histTab === 'archived'" class="ac-hist-warn">{{ t('hist.deleteWarn') }}</div>
     </div>
 
     <!-- 重命名弹层 -->
@@ -81,8 +125,8 @@
     <!-- 消息流 -->
     <div ref="scroller" class="ac-stream">
       <div v-if="!messages.length" class="ac-hello">
-        <div class="ac-hello-title">工作室助手</div>
-        <div class="ac-hello-sub">查文章、抓公众号、读文档、看截图、排推文，也能读写电脑里的文件（按权限档）。</div>
+        <div class="ac-hello-title">{{ t('chat.title') }}</div>
+        <div class="ac-hello-sub">{{ t('console.helloSub') }}</div>
         <div class="ac-caps">
           <button v-for="c in caps" :key="c.title" class="ac-cap" @click="runCap(c)">
             <SgIcon :name="c.icon" :size="15" class="ac-cap-ic" />
@@ -116,7 +160,7 @@
             <button class="ac-steps-head" @click="m.open = !m.open">
               <SgIcon :name="m.open ? 'caretDown' : 'caretRight'" :size="12" />
               <span class="ac-steps-title">
-                {{ m.running ? '执行中' : '执行过程' }} · {{ stepCount(m) }} 步
+                {{ m.running ? t('console.running') : t('console.steps') }} · {{ t('console.stepsN', { n: stepCount(m) }) }}
               </span>
               <span class="ac-grow" />
               <span v-if="m.running" class="ac-live"><i class="ac-dot" />{{ m.elapsed }}s</span>
@@ -136,7 +180,7 @@
           <div v-if="m.answer" class="ac-answer" v-html="fmt(m.answer)"></div>
 
           <div v-else-if="m.running" class="ac-thinking">
-            <span class="ac-dot" />{{ m.hint || '想想下一步该做什么…' }}
+            <span class="ac-dot" />{{ m.hint || t('console.thinking') }}
           </div>
 
           <div v-if="m.error" class="ac-error">{{ m.error }}</div>
@@ -145,12 +189,12 @@
           <div v-if="m.html || m.htmlChars" class="ac-artifact">
             <div class="ac-artifact-head">
               <SgIcon name="doc" :size="13" />
-              <span class="ac-artifact-title">成品推文</span>
+              <span class="ac-artifact-title">{{ t('console.artifact') }}</span>
               <span class="ac-dim">{{ htmlSize(m) }}</span>
               <span class="ac-grow" />
-              <button class="ac-mini" @click="togglePreview(m)">{{ m.preview ? '收起' : '预览' }}</button>
-              <button class="ac-mini" @click="copyHtml(m)">{{ m.copied ? '已复制' : '复制' }}</button>
-              <button class="ac-mini" @click="saveToLibrary(m)">{{ m.saved ? '已存草稿' : '存草稿' }}</button>
+              <button class="ac-mini" @click="togglePreview(m)">{{ m.preview ? t('console.collapse') : t('console.preview') }}</button>
+              <button class="ac-mini" @click="copyHtml(m)">{{ m.copied ? t('console.copied') : t('console.copy') }}</button>
+              <button class="ac-mini" @click="saveToLibrary(m)">{{ m.saved ? t('console.savedDraft') : t('console.saveDraft') }}</button>
             </div>
             <div v-if="m.preview" class="ac-preview-wrap">
               <div class="ac-preview-scale">
@@ -161,7 +205,7 @@
 
           <!-- 中断 / 可续跑 -->
           <button v-if="m.resumable" class="ac-resume" @click="resume(m)">
-            <SgIcon name="play" :size="12" /> 从检查点继续跑
+            <SgIcon name="play" :size="12" /> {{ t('console.resume') }}
           </button>
         </div>
       </div>
@@ -194,45 +238,61 @@
         <span v-if="docLoading" class="ac-doc-chip loading"><span class="ac-dot" /> 正在解析…</span>
       </div>
 
+      <!-- 语音输入中：把中间结果直接显示出来，点「结束」后文字留在输入框里 -->
+      <div v-if="voiceOn" class="ac-voice">
+        <span class="ac-voice-dot" />
+        <span class="ac-voice-text">{{ voiceTranscript || t('voice.listening') }}</span>
+        <button class="ac-voice-end" @click="stopVoice">{{ t('voice.stop') }}</button>
+      </div>
+
       <textarea
         ref="inputEl"
         v-model="input"
         class="ac-text"
-        :class="{ 'ac-drop': dragging }"
-        rows="1"
-        placeholder="要我做什么？（Enter 发送，Shift+Enter 换行；可粘贴截图、拖入图片或文档）"
+        :class="{ 'ac-drop': dragging, 'ac-text--voice': voiceOn }"
+        rows="2"
+        :readonly="voiceOn"
+        :placeholder="t('console.placeholder')"
         @keydown="onKey"
         @input="autoGrow"
         @paste="onPaste" />
       <div class="ac-composer-bar">
         <button class="ac-attach" :class="{ on: showArticle }" @click="showArticle = !showArticle">
           <SgIcon name="doc" :size="13" />
-          {{ article ? '正文 ' + article.length + ' 字' : '贴正文' }}
+          {{ article ? t('console.attachArticleN', { n: article.length }) : t('console.attachArticle') }}
         </button>
-        <button class="ac-attach" :class="{ on: imgs.length }" title="发图片给助手看"
+        <button class="ac-attach" :class="{ on: imgs.length }" :title="t('console.attachImageTip')"
                 @click="pickImages">
           <SgIcon name="gallery" :size="13" />
-          {{ imgs.length ? '图片 ' + imgs.length : '图片' }}
+          {{ imgs.length ? t('console.attachImageN', { n: imgs.length }) : t('console.attachImage') }}
         </button>
         <button class="ac-attach" :class="{ on: docs.length }"
-                title="发 Word / PDF / Excel / PPT / 扫描件，解析成正文（扫描件会逐页看图读）"
+                :title="t('console.attachDocTip')"
                 @click="pickDocs">
           <SgIcon name="scrape" :size="13" />
-          {{ docs.length ? '文档 ' + docs.length : '文档' }}
+          {{ docs.length ? t('console.attachDocN', { n: docs.length }) : t('console.attachDoc') }}
         </button>
         <input ref="fileEl" type="file" accept="image/*" multiple class="ac-file" @change="onFiles" />
         <input ref="docEl" type="file" accept=".doc,.docx,.pdf,.xls,.xlsx,.xlsm,.ppt,.pptx,.png,.jpg,.jpeg,.txt,.md,.markdown,.csv,.tsv,.json"
                multiple class="ac-file" @change="onDocFiles" />
+        <button class="ac-attach ac-mic"
+                :class="{ on: voiceOn, unsupported: !voiceSupported }"
+                :title="voiceSupported ? (voiceOn ? t('voice.stop') : t('voice.start')) : t('voice.unsupported')"
+                :disabled="!voiceSupported"
+                @click="toggleVoice">
+          <SgIcon name="mic" :size="13" />
+          {{ voiceOn ? t('voice.listeningShort') : t('voice.label') }}
+        </button>
         <span class="ac-grow" />
         <!-- 思考等级：快 = 少想快答；深 = 先列计划再动手 -->
         <button class="ac-effort" :title="EFFORT[effort].tip" @click="cycleEffort">
           {{ EFFORT[effort].label }}
         </button>
-        <button v-if="busy" class="ac-stop" @click="stop"><span class="ac-stop-ic" />停止</button>
+        <button v-if="busy" class="ac-stop" @click="stop"><span class="ac-stop-ic" />{{ t('console.stop') }}</button>
         <button v-else class="ac-send"
                 :disabled="!input.trim() && !article.trim() && !imgs.length && !docs.length"
                 @click="send">
-          <SgIcon name="play" :size="13" /> 发送
+          <SgIcon name="play" :size="13" /> {{ t('console.send') }}
         </button>
       </div>
       <textarea
@@ -240,7 +300,7 @@
         v-model="article"
         class="ac-text ac-article"
         rows="4"
-        placeholder="粘贴文章原文：有正文就按“做推文”跑完整链路（结构→渲染→闸门→看图）。也可以只发一个链接让我自己抓。" />
+        :placeholder="t('console.articlePlaceholder')" />
     </div>
 
     <!-- 轻提示（上传失败等），2.6s 自动消失 -->
@@ -249,8 +309,9 @@
 </template>
 
 <script setup>
-import { ref, nextTick, onMounted, onBeforeUnmount } from 'vue'
+import { ref, computed, nextTick, onMounted, onBeforeUnmount } from 'vue'
 import SgIcon from './SgIcon.vue'
+import { t, isEn } from '../i18n'
 
 /* ============================================================
  * 工作室助手（第 79 批第 2 版）
@@ -261,22 +322,26 @@ import SgIcon from './SgIcon.vue'
  *   · 历史会话可回放；断了能从检查点续跑
  * ============================================================ */
 
-const examples = ['巡检最近的文章', '把这篇排成推文', '查一下这个说法的出处', '帮我看看桌面上那份稿子']
+const examples = computed(() => [
+  t('console.example1'), t('console.example2'), t('console.example3'), t('console.example4'),
+])
 
 /* 空态能力卡：比一串示例句更能说明"它能干什么" */
-const caps = [
-  { icon: 'doc', title: '读文档', desc: 'Word / PDF / 扫描件 / Excel / PPT，读过给结论', prompt: '帮我总结这份文档的要点' },
-  { icon: 'scrape', title: '拆公众号', desc: '贴链接，读出它的字号、配色与结构', prompt: '贴一个公众号链接，帮我拆解它的排版' },
-  { icon: 'preview', title: '看页面', desc: '截下当前编辑器，看有没有错位', prompt: '截一张当前编辑器，看看排版有没有问题' },
-  { icon: 'brush', title: '排推文', desc: '贴正文或文档，直接排成能发的推文', prompt: '把这篇排成公众号推文' },
-]
+const caps = computed(() => [
+  { icon: 'doc', title: t('console.cap.docTitle'), desc: t('console.cap.docDesc'), prompt: t('console.cap.docPrompt') },
+  { icon: 'tools', title: t('console.cap.envTitle'), desc: t('console.cap.envDesc'), prompt: t('console.cap.envPrompt') },
+  { icon: 'scrape', title: t('console.cap.wxTitle'), desc: t('console.cap.wxDesc'), prompt: t('console.cap.wxPrompt') },
+  { icon: 'preview', title: t('console.cap.pageTitle'), desc: t('console.cap.pageDesc'), prompt: t('console.cap.pagePrompt') },
+  { icon: 'brush', title: t('console.cap.layoutTitle'), desc: t('console.cap.layoutDesc'), prompt: t('console.cap.layoutPrompt') },
+])
 
-/* 思考等级：前端只存选择，预算/轮次/温度由后端按档位算（别两头各拍一套） */
-const EFFORT = {
-  fast: { label: '快 · 少想', tip: '少绕弯，问答题/小改动用；复杂排版容易做一半' },
-  standard: { label: '标准', tip: '默认档：按需查证，一遍做对' },
-  deep: { label: '深 · 先想', tip: '先列计划再动手，适合长文/复杂改版；更慢也更费' },
-}
+/* 推理强度：前端只存选择，预算/轮次/温度由后端按档位计算（不在两端各维护一套） */
+const EFFORT = computed(() => ({
+  fast: { label: t('agent.effort.fast'), tip: t('agent.effort.fastTip') },
+  standard: { label: t('agent.effort.standard'), tip: t('agent.effort.standardTip') },
+  deep: { label: t('agent.effort.deep'), tip: t('agent.effort.deepTip') },
+}))
+
 const EFFORT_ORDER = ['fast', 'standard', 'deep']
 const LS_EFFORT = 'cs_agent_effort'
 
@@ -287,6 +352,11 @@ const showArticle = ref(false)
 const busy = ref(false)
 const showHistory = ref(false)
 const threads = ref([])
+const threadStats = ref({ total: 0, archived: 0 })
+const histTab = ref('active')      // active / archived
+const bulkMode = ref(false)
+const selectedIds = ref([])
+const allSelected = computed(() => threads.value.length > 0 && selectedIds.value.length === threads.value.length)
 const imgs = ref([])              // 已上传的图片附件 {url,w,h,name}
 const docs = ref([])              // 已解析的文档附件 {name,kind,chars,text}
 const uploading = ref(false)
@@ -318,36 +388,55 @@ let searchTimer = null
 const LS_KEY = 'cs_agent_thread'  // 只存"上次在哪个会话"，消息本体在后端
 
 const TOOL_META = {
-  build_plan: ['出结构', 'write'],
+  build_plan: ['生成结构', 'write'],
   render_article: ['渲染 HTML', 'brush'],
-  quality_gate: ['出厂闸门', 'clean'],
-  audit_layout: ['查一致性', 'symbol'],
+  quality_gate: ['出厂校验', 'clean'],
+  audit_layout: ['一致性检查', 'symbol'],
   screenshot: ['截图', 'preview'],
-  vision_review: ['看版面', 'eye'],
-  web_search: ['搜资料', 'find'],
-  fetch_article: ['抓正文', 'scrape'],
-  list_articles: ['列文章', 'doc'],
-  get_article: ['读文章', 'doc'],
-  deco_pick: ['挑花纹', 'gallery'],
-  list_images: ['找配图', 'gallery'],
-  save_article: ['存草稿', 'save'],
-  wechat_check: ['微信体检', 'paste'],
-  see_image: ['看图', 'gallery'],
-  list_dir: ['列文件夹', 'folder'],
-  read_file: ['读文件', 'doc'],
-  see_doc: ['看页图', 'gallery'],
-  find_files: ['找文件', 'find'],
-  write_file: ['写文件', 'write'],
-  shot_page: ['截页面', 'preview'],
-  wechat_inspect: ['读公众号', 'scrape'],
+  vision_review: ['版面审阅', 'eye'],
+  web_search: ['网络检索', 'find'],
+  fetch_article: ['抓取正文', 'scrape'],
+  list_articles: ['列出文章', 'doc'],
+  get_article: ['读取文章', 'doc'],
+  deco_pick: ['选择底纹', 'gallery'],
+  list_images: ['检索配图', 'gallery'],
+  save_article: ['保存草稿', 'save'],
+  wechat_check: ['公众号校验', 'paste'],
+  see_image: ['识别图片', 'gallery'],
+  list_dir: ['列出目录', 'folder'],
+  read_file: ['读取文件', 'doc'],
+  see_doc: ['阅读页面图像', 'gallery'],
+  find_files: ['查找文件', 'find'],
+  write_file: ['写入文件', 'write'],
+  shot_page: ['截取页面', 'preview'],
+  wechat_inspect: ['读取公众号', 'scrape'],
   upgrade_status: ['升级状态', 'settings'],
-  upgrade_begin: ['升级开始', 'write'],
-  upgrade_write: ['写暂存', 'write'],
+  upgrade_begin: ['升级暂存', 'write'],
+  upgrade_write: ['写入暂存区', 'write'],
   upgrade_validate: ['升级校验', 'clean'],
-  upgrade_apply: ['升级落盘', 'save'],
-  upgrade_rollback: ['升级回滚', 'redo'],
-  answer: ['写结论', 'chat'],
+  upgrade_apply: ['写入并生效', 'save'],
+  upgrade_rollback: ['版本回滚', 'redo'],
+  run_command: ['执行命令', 'tools'],
+  run_python: ['执行脚本', 'format'],
+  pip_install: ['安装依赖', 'import'],
+  start_process: ['启动服务', 'play'],
+  list_processes: ['查看进程', 'table'],
+  process_output: ['读取日志', 'logs'],
+  stop_process: ['停止服务', 'close'],
+  sysinfo: ['检测环境', 'settings'],
+  check_port: ['检查端口', 'workflow'],
+  http_request: ['调用接口', 'workflow'],
+  open_url: ['打开页面', 'link'],
+  get_time: ['读取时间', 'todo'],
+  answer: ['输出结论', 'chat'],
 }
+
+/** 工具显示名：英文界面直接用工具 id（面向技术用户，比意译准确，也便于对照文档） */
+function toolLabel(n) {
+  if (isEn.value) return n || 'tool'
+  return (TOOL_META[n] || [n || '工具'])[0]
+}
+function toolIcon(n) { return (TOOL_META[n] || [null, 'tools'])[1] }
 
 let uid = 0
 const nextId = () => 'm' + (++uid)
@@ -391,7 +480,7 @@ function stepsOf(m) {
     if (e.kind === 'tool/call') {
       // 缓存命中的重复调用不占一行（否则同一件事在时间线里出现两次）
       if (e.cached) continue
-      const meta = TOOL_META[e.tool] || [e.tool || '工具', 'tools']
+      const meta = [toolLabel(e.tool), toolIcon(e.tool)]
       pending = { label: meta[0], icon: meta[1], arg: argText(e), state: 'run', ms: 0, tool: e.tool, t: e.t }
       out.push(pending)
     } else if (e.kind === 'tool/result') {
@@ -417,8 +506,10 @@ function stepsOf(m) {
 }
 function argText(e) {
   const a = e.args || {}
-  const v = a.query || a.url || a.article_id || a.category || a.keyword || a.title || a.tool || ''
-  return v ? String(v).slice(0, 22) : ''
+  const v = a.command || a.query || a.url || a.article_id || a.category || a.keyword ||
+            a.title || a.path || a.port || a.id || a.tool || ''
+  if (Array.isArray(a.packages)) return a.packages.join(' ').slice(0, 26)
+  return v ? String(v).slice(0, 26) : ''
 }
 function stepCount(m) {
   // 与展开后看到的行数一致（缓存命中的重复调用不算）
@@ -442,20 +533,90 @@ function toggleHistory() {
   if (showHistory.value) loadThreads()
 }
 
-/** 会话列表：来自 data/agent_threads/（落盘的，重启还在） */
+/** 会话列表：来自 data/agent_threads/（落盘的，重启还在）。archived=2 只看归档 */
 async function loadThreads() {
   try {
     const q = searchQ.value.trim()
-    const r = await fetch('/api/ai/agent-threads?limit=60' + (q ? '&q=' + encodeURIComponent(q) : ''))
+    const mode = histTab.value === 'archived' ? 2 : 0
+    const r = await fetch('/api/ai/agent-threads?limit=200&archived=' + mode +
+                          (q ? '&q=' + encodeURIComponent(q) : ''))
     if (!r.ok) return
     const d = await r.json()
     threads.value = (d.threads || []).map((t) => ({ ...t, confirmDel: false }))
+    if (d.stats) threadStats.value = d.stats
+    selectedIds.value = selectedIds.value.filter((id) => threads.value.some((x) => x.id === id))
   } catch (_) { /* 后端没起时静默 */ }
 }
+
+function setHistTab(tab) {
+  histTab.value = tab
+  bulkMode.value = false
+  selectedIds.value = []
+  searchQ.value = ''
+  loadThreads()
+}
+
+/** 按更新时间分组：置顶 / 今天 / 昨天 / 近 7 天 / 近 30 天 / 更早 */
+const groupedThreads = computed(() => {
+  const groups = []
+  const put = (label, items) => { if (items.length) groups.push({ label, items }) }
+  put(t('hist.group.pinned'), threads.value.filter((x) => x.pinned))
+  const rest = threads.value.filter((x) => !x.pinned)
+  const now = Date.now() / 1000
+  const d = new Date(); d.setHours(0, 0, 0, 0)
+  const today = d.getTime() / 1000
+  const bucket = { today: [], yesterday: [], d7: [], d30: [], older: [] }
+  rest.forEach((x) => {
+    const u = Number(x.updated) || 0
+    if (u >= today) bucket.today.push(x)
+    else if (u >= today - 86400) bucket.yesterday.push(x)
+    else if (u >= now - 7 * 86400) bucket.d7.push(x)
+    else if (u >= now - 30 * 86400) bucket.d30.push(x)
+    else bucket.older.push(x)
+  })
+  put(t('hist.group.today'), bucket.today)
+  put(t('hist.group.yesterday'), bucket.yesterday)
+  put(t('hist.group.d7'), bucket.d7)
+  put(t('hist.group.d30'), bucket.d30)
+  put(t('hist.group.older'), bucket.older)
+  return groups
+})
 
 function onSearch() {
   clearTimeout(searchTimer)
   searchTimer = setTimeout(loadThreads, 300)
+}
+
+function toggleSelect(id) {
+  const i = selectedIds.value.indexOf(id)
+  if (i < 0) selectedIds.value.push(id)
+  else selectedIds.value.splice(i, 1)
+}
+
+function toggleSelectAll() {
+  selectedIds.value = allSelected.value ? [] : threads.value.map((x) => x.id)
+}
+
+async function bulkAction(action) {
+  const ids = selectedIds.value.slice()
+  if (!ids.length) return
+  try {
+    const r = await fetch('/api/ai/agent-threads/bulk', {
+      method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ ids, action }),
+    })
+    const d = await r.json()
+    pushToast(t('hist.toast.bulkDone', { n: (d.done || []).length }))
+    selectedIds.value = []
+    if (ids.includes(threadId.value) && action === 'delete') newChat()
+    loadThreads()
+  } catch (_) { /* 忽略 */ }
+}
+
+function bulkDelete() {
+  if (!selectedIds.value.length) return
+  if (!window.confirm(t('hist.bulkDeleteConfirm', { n: selectedIds.value.length }))) return
+  bulkAction('delete')
 }
 
 /** 打开一个历史会话：消息从后端拉回来，刷新/重启后也能原样恢复 */
@@ -534,17 +695,51 @@ async function pinThread(t) {
   } catch (_) { /* 忽略 */ }
 }
 
-/** 删除：第一下变成"确定?"，3 秒内再点才真删 */
-async function delThread(t) {
-  if (!t.confirmDel) {
-    t.confirmDel = true
-    setTimeout(() => { t.confirmDel = false }, 3000)
+/** 归档是可逆的：进行中的会话收进「已归档」，不删数据 */
+async function patchThread(th, body, toastKey) {
+  try {
+    const r = await fetch(`/api/ai/agent-threads/${th.id}`, {
+      method: 'PATCH', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(body),
+    })
+    if (!r.ok) return
+    if (toastKey) pushToast(t(toastKey))
+    loadThreads()
+  } catch (_) { /* 忽略 */ }
+}
+
+function archiveThread(th) { patchThread(th, { archived: true }, 'hist.toast.archived') }
+function restoreThread(th) { patchThread(th, { archived: false }, 'hist.toast.restored') }
+
+/** 导出 Markdown：直接触发浏览器下载，不落服务器文件 */
+async function exportThread(th) {
+  try {
+    const r = await fetch(`/api/ai/agent-threads/${th.id}/export?format=md`)
+    if (!r.ok) return
+    const blob = await r.blob()
+    const url = URL.createObjectURL(blob)
+    const a = document.createElement('a')
+    a.href = url
+    a.download = `${(th.title || 'thread').replace(/[\\/:*?"<>|]/g, '_')}-${th.id}.md`
+    document.body.appendChild(a)
+    a.click()
+    a.remove()
+    setTimeout(() => URL.revokeObjectURL(url), 2000)
+    pushToast(t('hist.toast.exported'))
+  } catch (_) { /* 忽略 */ }
+}
+
+/** 彻底删除（只在归档页出现）：第一下变成"?"，3 秒内再点才真删 */
+async function delThread(th) {
+  if (!th.confirmDel) {
+    th.confirmDel = true
+    setTimeout(() => { th.confirmDel = false }, 3000)
     return
   }
   try {
-    await fetch(`/api/ai/agent-threads/${t.id}`, { method: 'DELETE' })
-    threads.value = threads.value.filter((x) => x.id !== t.id)
-    if (t.id === threadId.value) newChat()
+    await fetch(`/api/ai/agent-threads/${th.id}`, { method: 'DELETE' })
+    threads.value = threads.value.filter((x) => x.id !== th.id)
+    if (th.id === threadId.value) newChat()
   } catch (_) { /* 忽略 */ }
 }
 
@@ -755,15 +950,100 @@ function onKey(e) {
     send()
   }
 }
+/* ---------- 语音输入（浏览器 SpeechRecognition） ----------
+ * 只把识别结果写进输入框，不自动发送；用户说完可以自己改再发。
+ * 浏览器不支持时按钮直接禁用并给出说明，绝不静默失败。
+ */
+const SpeechCtor = typeof window !== 'undefined'
+  ? (window.SpeechRecognition || window.webkitSpeechRecognition) : null
+const voiceSupported = ref(!!SpeechCtor)
+const voiceOn = ref(false)
+const voiceTranscript = ref('')
+let recognizer = null
+let voiceBase = ''
+let voiceFinal = ''
+
+function ensureRecognizer() {
+  if (!SpeechCtor) return null
+  if (recognizer) return recognizer
+  const r = new SpeechCtor()
+  r.continuous = true
+  r.interimResults = true
+  r.maxAlternatives = 1
+  r.onerror = (e) => {
+    const key = {
+      'not-allowed': 'voice.permission', 'service-not-allowed': 'voice.permission',
+      network: 'voice.network', 'no-speech': 'voice.noSpeech',
+    }[e && e.error]
+    if (key) pushToast(t(key))
+    voiceOn.value = false
+    voiceTranscript.value = ''
+  }
+  r.onresult = (e) => {
+    let interim = ''
+    for (let i = e.resultIndex; i < e.results.length; i++) {
+      const seg = e.results[i]
+      const text = (seg[0] && seg[0].transcript) || ''
+      if (seg.isFinal) {
+        voiceFinal += (voiceFinal && !/[，。！？,.!?\s]$/.test(voiceFinal) ? ' ' : '') + text
+      } else {
+        interim += text
+      }
+    }
+    voiceTranscript.value = interim
+    const joiner = voiceBase && !/\s$/.test(voiceBase) ? ' ' : ''
+    input.value = voiceBase + joiner + voiceFinal
+    nextTick(autoGrow)
+  }
+  r.onend = () => {
+    if (voiceOn.value) {
+      voiceOn.value = false          // 非主动停止（超时/断网）也要收尾
+      voiceTranscript.value = ''
+    }
+  }
+  recognizer = r
+  return r
+}
+
+function startVoice() {
+  if (!SpeechCtor || voiceOn.value) return
+  const r = ensureRecognizer()
+  if (!r) return
+  voiceBase = input.value
+  voiceFinal = ''
+  voiceTranscript.value = ''
+  r.lang = isEn.value ? 'en-US' : 'zh-CN'
+  try {
+    r.start()
+    voiceOn.value = true
+    nextTick(() => { inputEl.value && inputEl.value.focus() })
+  } catch (_) {
+    pushToast(t('voice.failed'))
+  }
+}
+
+function stopVoice() {
+  if (recognizer && voiceOn.value) {
+    try { recognizer.stop() } catch (_) { /* 忽略 */ }
+  }
+  voiceOn.value = false
+  voiceTranscript.value = ''
+}
+
+function toggleVoice() { voiceOn.value ? stopVoice() : startVoice() }
+
+/** 长文本自动增高：2–8 行随写随长，超过上限改为框内滚动 */
 function autoGrow() {
   const el = inputEl.value
   if (!el) return
   el.style.height = 'auto'
-  el.style.height = Math.min(el.scrollHeight, 110) + 'px'
+  el.style.height = Math.min(el.scrollHeight, 168) + 'px'
+  el.style.overflowY = el.scrollHeight > 168 ? 'auto' : 'hidden'
 }
 
 /* ---------- 发送 ---------- */
 async function send() {
+  if (voiceOn.value) stopVoice()
   const text = input.value.trim()
   const body = article.value.trim()
   const pics = imgs.value.map((x) => x.url)
@@ -879,7 +1159,7 @@ async function startRun(m, url, body, sid) {
 
 function hintOf(evs) {
   const last = evs[evs.length - 1] || {}
-  if (last.kind === 'tool/call') return `正在${(TOOL_META[last.tool] || ['处理'])[0]}…`
+  if (last.kind === 'tool/call') return (isEn.value ? 'Running ' : '正在') + toolLabel(last.tool) + '…'
   if (last.kind === 'tool/result') return '结果回来了，继续判断'
   if (last.kind === 'agent/decide') return '决定下一步…'
   return '想想下一步该做什么…'
@@ -967,6 +1247,7 @@ function firstLine(s) {
 // 以前没有任何卸载清理：420s 的 agent-chat 请求和 1.2s 的轮询会一直跑，
 // 结果写进已销毁的实例；重开面板只 restoreLast() 拉一次历史，看不到这轮结果。
 onBeforeUnmount(() => {
+  stopVoice()                       // 关面板时别让麦克风一直亮着
   try { if (abortCtrl) abortCtrl.abort() } catch (_) { /* 忽略 */ }
   clearInterval(pollTimer)
   clearInterval(tickTimer)
@@ -977,7 +1258,7 @@ onBeforeUnmount(() => {
 onMounted(() => {
   try {
     const e = localStorage.getItem(LS_EFFORT)
-    if (e && EFFORT[e]) effort.value = e
+    if (e && EFFORT.value[e]) effort.value = e
   } catch (_) { /* 隐私模式 */ }
   loadMemory()
   // 刷新/重启后接上上次那个会话（消息在后端，浏览器只存了一个 id）
@@ -1000,20 +1281,36 @@ onMounted(() => {
 .ac-cur { font-size: 11px; color: #6b7280; flex: 0 1 auto; min-width: 0; max-width: 118px;
   overflow: hidden; text-overflow: ellipsis; white-space: nowrap; line-height: 16px; }
 
-/* 会话列表 */
-.ac-history { max-height: 210px; overflow-y: auto; border-bottom: 1px solid #eee; background: #fcfcfd; padding: 6px; }
-.ac-hist-search { display: flex; gap: 6px; padding: 0 2px 6px; position: sticky; top: 0; background: #fcfcfd; z-index: 1; }
+/* 会话管理 */
+.ac-history { max-height: 300px; overflow-y: auto; border-bottom: 1px solid #eee; background: #fcfcfd; padding: 6px; }
+.ac-hist-tabs { display: flex; align-items: center; gap: 4px; padding: 0 2px 6px; position: sticky; top: 0; background: #fcfcfd; z-index: 2; border-bottom: 1px solid #eef0f3; }
+.ac-hist-tab { border: none; background: none; color: #7b8797; font-size: 11.5px; padding: 3px 8px; border-radius: 12px; cursor: pointer; }
+.ac-hist-tab span { color: #a2aab5; font-size: 10px; }
+.ac-hist-tab.on { background: #eaf2ff; color: #1a73e8; font-weight: 600; }
+.ac-hist-tab.on span { color: #1a73e8; }
+.ac-hist-search { display: flex; gap: 6px; padding: 6px 2px; position: sticky; top: 28px; background: #fcfcfd; z-index: 1; }
 .ac-hist-input { flex: 1; min-width: 0; border: 1px solid #e6e8eb; border-radius: 6px; padding: 4px 8px; font-size: 11.5px; outline: none; background: #fff; }
 .ac-hist-input:focus { border-color: #1a73e8; }
+.ac-hist-bulk { display: flex; align-items: center; gap: 6px; padding: 4px 2px 7px; border-bottom: 1px dashed #e6e8eb; font-size: 11px; color: #5a6675; }
+.ac-hist-check { display: inline-flex; align-items: center; gap: 3px; cursor: pointer; }
+.ac-hist-check input { accent-color: #1a73e8; }
+.ac-mini.on { border-color: #1a73e8; color: #1a73e8; background: #f2f7ff; }
+.ac-mini.danger { color: #c0392b; border-color: #f0c9c4; }
+.ac-mini:disabled { opacity: .45; cursor: not-allowed; }
+.ac-hist-group { font-size: 10.5px; color: #98a2b0; padding: 7px 6px 3px; letter-spacing: .03em; }
+.ac-hist-group span { color: #b9c0ca; }
 .ac-hist-item { display: flex; align-items: center; gap: 4px; padding: 5px 6px; border-radius: 6px; }
 .ac-hist-item:hover { background: #f0f5ff; }
 .ac-hist-item.cur { background: #eef4ff; box-shadow: inset 2px 0 0 #1a73e8; }
+.ac-hist-item.sel { background: #f5f8ff; }
 .ac-hist-main { flex: 1; min-width: 0; text-align: left; border: none; background: none; padding: 0; cursor: pointer; display: flex; flex-direction: column; gap: 2px; }
-.ac-hist-tools { display: flex; gap: 2px; opacity: 0; transition: opacity .15s; }
+.ac-hist-tools { display: flex; gap: 1px; opacity: 0; transition: opacity .15s; }
 .ac-hist-item:hover .ac-hist-tools, .ac-hist-item.cur .ac-hist-tools { opacity: 1; }
-.ac-hist-act { border: none; background: none; color: #9aa3af; cursor: pointer; font-size: 12px; padding: 1px 4px; border-radius: 4px; line-height: 1.2; }
+.ac-hist-act { border: none; background: none; color: #9aa3af; cursor: pointer; font-size: 12px; padding: 2px 3px; border-radius: 4px; line-height: 1; display: inline-flex; }
 .ac-hist-act:hover { background: #e6eefc; color: #1a73e8; }
+.ac-hist-act.pin { color: #d08a00; }
 .ac-hist-act.del:hover { background: #fdecec; color: #d93025; }
+.ac-hist-warn { font-size: 10.5px; color: #a08a5a; padding: 7px 6px 2px; }
 .ac-rename { display: flex; gap: 6px; padding: 6px 10px; border-bottom: 1px solid #eee; background: #fafbfc; }
 .ac-hist-goal { font-size: 12px; color: #333; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .ac-hist-meta { font-size: 10.5px; color: #999; }
@@ -1095,12 +1392,21 @@ onMounted(() => {
 
 /* 输入区 */
 .ac-composer { border-top: 1px solid #eef0f3; padding: 8px 10px 10px; display: flex; flex-direction: column; gap: 6px; background: #fff; }
-.ac-text { width: 100%; box-sizing: border-box; border: 1px solid #dfe3e8; border-radius: 9px; padding: 7px 9px; font-size: 12.5px; line-height: 1.55; font-family: inherit; resize: none; outline: none; color: #222; }
+.ac-text { width: 100%; box-sizing: border-box; min-height: 54px; max-height: 168px; overflow-y: auto; border: 1px solid #dfe3e8; border-radius: 9px; padding: 9px 10px; font-size: 13px; line-height: 1.6; font-family: inherit; resize: none; outline: none; color: #222; }
 .ac-text:focus { border-color: #1a73e8; box-shadow: 0 0 0 2px rgba(26, 115, 232, .12); }
-.ac-article { background: #fafafa; }
-.ac-composer-bar { display: flex; align-items: center; gap: 6px; }
+.ac-text--voice, .ac-text--voice:focus { border-color: #d93025; box-shadow: 0 0 0 2px rgba(217, 48, 37, .1); }
+.ac-article { background: #fafafa; min-height: 80px; }
+.ac-voice { display: flex; align-items: center; gap: 7px; padding: 5px 9px; border: 1px solid #f3c6c2; border-radius: 9px; background: #fff6f5; color: #a3271f; font-size: 11.5px; }
+.ac-voice-dot { width: 7px; height: 7px; border-radius: 50%; background: #d93025; flex: none; animation: ac-pulse 1s ease-in-out infinite; }
+.ac-voice-text { flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.ac-voice-end { border: none; background: #d93025; color: #fff; border-radius: 10px; padding: 2px 9px; font-size: 11px; cursor: pointer; flex: none; }
+@keyframes ac-pulse { 0%, 100% { opacity: 1; } 50% { opacity: .25; } }
+.ac-composer-bar { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; row-gap: 5px; }
 .ac-attach { display: inline-flex; align-items: center; gap: 4px; border: 1px solid #e6e8eb; background: #fff; color: #666; border-radius: 14px; padding: 3px 9px; font-size: 11.5px; cursor: pointer; }
 .ac-attach.on { border-color: #1a73e8; color: #1a73e8; background: #f4f8ff; }
+/* 必须排在 .ac-attach.on 后面：同为两级选择器，后写的赢 */
+.ac-mic.on { border-color: #d93025; color: #d93025; background: #fff6f5; }
+.ac-mic:disabled { opacity: .5; cursor: not-allowed; }
 .ac-send { display: inline-flex; align-items: center; gap: 4px; border: none; border-radius: 15px; padding: 5px 14px; background: #1a73e8; color: #fff; font-size: 12px; cursor: pointer; }
 .ac-send:disabled { background: #c3d4ef; cursor: not-allowed; }
 /* 图片附件 */

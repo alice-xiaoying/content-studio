@@ -111,6 +111,7 @@ export const ICONS = {
   workflow: '<rect x="3" y="4" width="7" height="6" rx="1"/><rect x="14" y="14" width="7" height="6" rx="1"/><path d="M10 7h4a3 3 0 013 3v4"/>',
   templates: '<path d="M5 4h14v16H5z"/><path d="M8 4v16M5 9h3M5 14h3"/>',
   settings: '<circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3M4.9 4.9l2.1 2.1M17 17l2.1 2.1M19.1 4.9L17 7M7 17l-2.1 2.1"/>',
+  mic: '<rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5.5 11.5a6.5 6.5 0 0013 0M12 18v3M8.5 21h7"/>',
 }
 
 /** fill 型图标（点阵、实心块）：SgIcon 自动加 fill="currentColor" stroke="none" */
@@ -181,6 +182,7 @@ export const ICON_NOTES = {
   paste: '粘贴积木（D5）',
   grip: '图层面板拖拽手柄（⠿ 点阵）',
   diamond: '图层面板行首预览占位（◈）',
+  mic: '语音输入（聊天输入框旁，浏览器 SpeechRecognition）',
 }
 
 /** 取图标内部片段；找不到返回 null（SgIcon 会打控制台告警，不静默失败） */

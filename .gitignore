@@ -133,3 +133,11 @@ backend/comfyui_path.txt
 /docs/comp-demo/
 /_*.html
 /backend/_*.json
+
+# 2026-12-04 全功能验收：截图与临时下载（验收脚本 _accept_ui*.mjs 保留，产物不入库）
+/_accept_shots/
+/_accept_dl/
+/_accept_dl2/
+
+# 第 101 批：构建前挪开的旧 dist（本机安全删除策略删不掉，等用户手动清）
+/frontend/dist_old_*/

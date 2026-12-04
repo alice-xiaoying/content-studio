@@ -346,8 +346,15 @@ class Thread:
 
 
 def list_threads(q: str = "", *, limit: int = 60,
-                 include_archived: bool = False) -> list[dict]:
-    """按更新时间倒序列会话。q 命中标题、摘要或消息正文。"""
+                 include_archived: bool = False,
+                 only_archived: bool = False) -> list[dict]:
+    """按更新时间倒序列会话。q 命中标题、摘要或消息正文。
+
+    include_archived / only_archived 组合出三种视图：
+      默认          → 只看进行中
+      include=True  → 全部（进行中 + 归档，搜索时可跨归档）
+      only=True     → 只看归档（归档页）
+    """
     if not os.path.isdir(ROOT):
         return []
     names = [n for n in os.listdir(ROOT) if valid_id(n)]
@@ -356,7 +363,10 @@ def list_threads(q: str = "", *, limit: int = 60,
         t = Thread.load(n)
         if not t:
             continue
-        if t.data.get("archived") and not include_archived:
+        is_archived = bool(t.data.get("archived"))
+        if only_archived and not is_archived:
+            continue
+        if is_archived and not include_archived and not only_archived:
             continue
         b = t.brief()
         if q:

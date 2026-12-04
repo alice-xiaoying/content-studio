@@ -1,20 +1,32 @@
 <template>
   <div class="settings-page">
-    <h2 class="settings-title">设置</h2>
+    <h2 class="settings-title">{{ t('settings.title') }}</h2>
 
-    <n-alert type="info" :show-icon="false" class="settings-hint">
-      AI 模型在这里统管：云端服务填 Key，<b>本地模型（Ollama / LM Studio / llama.cpp / vLLM）可以不填 Key</b>。
-      配完到「功能绑定」指定每个功能用哪个模型——写作 / 分析 / 工作流等请求会真正按绑定路由；
-      未绑定的功能回落到旧默认配置。
-    </n-alert>
+    <n-alert type="info" :show-icon="false" class="settings-hint" v-html="t('settings.introHtml')" />
 
-    <!-- 页签 4 个：不再横向溢出（原先 8 个 tab 在窄窗口下会被裁掉且没有滚动提示） -->
+    <!-- 界面语言（第 101 批）：放在页签之上，切完立刻能看出导航栏变了 -->
+    <n-card size="small" class="settings-lang">
+      <div class="settings-lang-row">
+        <span class="settings-lang-t">{{ t('lang.title') }}</span>
+        <n-space :size="8">
+          <button v-for="l in LOCALE_LIST" :key="l.id" class="lang-opt"
+                  :class="{ on: locale === l.id }" @click="pickLocale(l)">
+            {{ l.id === 'zh' ? t('lang.zh') : t('lang.en') }}
+          </button>
+        </n-space>
+        <span style="flex: 1;" />
+        <span class="settings-lang-note">{{ locale === 'en' ? 'English' : '简体中文' }}</span>
+      </div>
+      <div class="settings-lang-desc">{{ t('lang.desc') }}</div>
+    </n-card>
+
+    <!-- 页签 5 个：不再横向溢出（原先 8 个 tab 在窄窗口下会被裁掉且没有滚动提示） -->
     <n-tabs v-model:value="tab" type="line" animated>
-      <n-tab-pane name="models" tab="AI 模型">
+      <n-tab-pane name="models" :tab="t('settings.tab.models')">
         <AiModelPanel />
       </n-tab-pane>
 
-      <n-tab-pane name="image" tab="生图后端">
+      <n-tab-pane name="image" :tab="t('settings.tab.image')">
         <n-card title="生图方式" size="small" style="margin-bottom: 14px;">
           <n-space align="center">
             <n-switch v-model:value="sfEnabled" :loading="switching" @update:value="saveSfEnabled" />
@@ -49,15 +61,15 @@
         <ModelPathsPanel />
       </n-tab-pane>
 
-      <n-tab-pane name="feel" tab="拖拽手感">
+      <n-tab-pane name="feel" :tab="t('settings.tab.feel')">
         <FeelPanel />
       </n-tab-pane>
 
-      <n-tab-pane name="agent" tab="工作室助手">
+      <n-tab-pane name="agent" :tab="t('settings.tab.agent')">
         <AgentPanel />
       </n-tab-pane>
 
-      <n-tab-pane name="update" tab="更新与备份">
+      <n-tab-pane name="update" :tab="t('settings.tab.update')">
         <n-card title="版本与更新" size="small" style="margin-bottom: 14px;">
           <div style="display:flex; align-items:center; gap:12px; flex-wrap:wrap;">
             <div>
@@ -249,9 +261,16 @@ import AiModelPanel from '../components/settings/AiModelPanel.vue'
 import ModelPathsPanel from '../components/settings/ModelPathsPanel.vue'
 import FeelPanel from '../components/settings/FeelPanel.vue'
 import AgentPanel from '../components/settings/AgentPanel.vue'
+import { t, locale, setLocale, LOCALE_LIST } from '../i18n'
 
 const message = useMessage()
 const route = useRoute()
+
+/** 切换界面语言：只改全局 locale，各页面自己响应（不刷新页面）。 */
+function pickLocale(l) {
+  setLocale(l.id)
+  message.success(t('lang.saved', { name: l.id === 'zh' ? t('lang.zh') : t('lang.en') }))
+}
 // 深链支持：/settings?tab=models|image|feel|update
 // 「去设置」按钮（AiBindingHint）靠这个直接落到 AI 模型页签，不再要用户自己找。
 const TABS = ['models', 'image', 'feel', 'agent', 'update']
@@ -679,4 +698,13 @@ onMounted(async () => {
 .settings-page { max-width: 1180px; margin: 0 auto; padding: 20px 20px 48px; }
 .settings-title { margin: 0 0 14px; color: #1f2023; font-size: 19px; }
 .settings-hint { margin-bottom: 6px; font-size: 12.5px; line-height: 1.75; }
+/* 界面语言（第 101 批） */
+.settings-lang { margin: 10px 0 12px; border-radius: 10px; }
+.settings-lang-row { display: flex; align-items: center; gap: 12px; }
+.settings-lang-t { font-size: 13px; font-weight: 600; color: #1f2023; }
+.settings-lang-note { font-size: 11.5px; color: #8a93a0; }
+.settings-lang-desc { font-size: 11.5px; color: #7c8593; line-height: 1.7; margin-top: 7px; }
+.lang-opt { border: 1px solid #e2e7ee; background: #fbfcfe; color: #4a5361; border-radius: 7px; font-size: 12px; line-height: 1; padding: 6px 13px; cursor: pointer; transition: border-color .15s, background .15s, color .15s; }
+.lang-opt:hover { border-color: #b9cff0; background: #f6f9ff; color: #1a73e8; }
+.lang-opt.on { border-color: #1a73e8; background: #f2f7ff; color: #1a73e8; font-weight: 600; box-shadow: 0 0 0 1px #1a73e8 inset; }
 </style>
