@@ -164,12 +164,21 @@ def _plate_tokens(tokens: dict, plan: dict, sp: dict, seed: int) -> str:
 
 
 def _poster_file(motif: str, tone: str, accent: str, seed: int, style: str):
-    """画一条海报带到 data/illust/templates/_poster/，返回相对路径。"""
+    """画一条海报带，返回**站内绝对路径** `/uploads/plates/xxx.png`。
+
+    以前落在 `data/illust/templates/_poster/` 并返回相对路径：
+    本地双击打开 HTML 时能看见，但经 API 返回给前端预览、或粘进微信编辑器后，
+    `_poster/xxx.png` 是相对**页面**解析的，一律 404 —— 正文里一张裂图，
+    而 `is_placeholder()` 又认为"带斜杠=真图"，占位框也不会兜。
+    图片 URL 在这个项目里只有一种约定：`/uploads/...`（pic()、web_images、
+    comfyui_client 都是），海报带没有理由例外。
+    """
     try:
         from PIL import Image  # noqa: F401
     except Exception:
         return ""
-    d = os.path.join(ROOT, "data", "illust", "templates", "_poster")
+    from config import UPLOAD_DIR
+    d = os.path.join(str(UPLOAD_DIR), "plates")
     try:
         os.makedirs(d, exist_ok=True)
         ver = getattr(_load_motif(), "POSTER_VER", 0)
@@ -181,7 +190,7 @@ def _poster_file(motif: str, tone: str, accent: str, seed: int, style: str):
                 accent=accent, tone=tone,
                 base="#0A1D31" if tone == "dark" else "#F5F0E4",
                 base2="#123C5E" if tone == "dark" else "#FFFFFF")
-        return "_poster/" + name
+        return "/uploads/plates/" + name
     except Exception:
         return ""
 

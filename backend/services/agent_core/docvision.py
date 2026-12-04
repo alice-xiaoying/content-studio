@@ -22,6 +22,7 @@
 from __future__ import annotations
 
 import hashlib
+import asyncio
 import os
 import re
 import shutil
@@ -329,7 +330,9 @@ async def read_vision(path: str, *, pages: str = "", max_pages: int = 3,
     这就是人读 PDF 的方式：不是解析字节，而是看页面。
     返回 {"ok","kind","total","pages":[{page,path,chars,text}],"text","chars","via"}。
     """
-    got = render(path, pages=pages, max_pages=max_pages)
+    # render 里是 Word/PPT 的 COM 导出 + pymupdf 逐页渲染（soffice timeout=180），
+    # 纯阻塞。放在事件循环上会让整个后端在"读文档"期间完全卡住。
+    got = await asyncio.to_thread(lambda: render(path, pages=pages, max_pages=max_pages))
     if not got.get("ok"):
         return got
     from services.ai_service import AiService

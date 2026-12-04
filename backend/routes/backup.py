@@ -18,6 +18,7 @@
   - 包里没有 uploads/ 条目 → 绝不动现有 uploads（防"小备份"误删图片）
   - 包里要替换 uploads → 安全备份强制含图片（唯一的后悔药）
 """
+import asyncio
 import re
 import shutil
 import sqlite3
@@ -127,7 +128,14 @@ async def list_backups():
 
 
 @router.post("/create")
-async def create_backup(include_uploads: bool = Form(True)):
+def create_backup(include_uploads: bool = Form(True)):
+    """同步 def（不是 async）：打包 1.7GB 是纯阻塞活。
+
+    `async def` 会跑在事件循环上，单 worker 下整个后端在打包期间
+    完全不响应（编辑器自动保存超时、图片 404、/api/health 挂起），
+    前端先超时，用户再点一次就变成两份大包同时压。
+    同步路由由 FastAPI 丢进线程池，事件循环不受影响。
+    """
     _ensure_dir()
     name = f"cs-backup-{_ts()}.zip"
     path = BACKUP_DIR / name
@@ -196,7 +204,8 @@ async def restore_backup(file: UploadFile = File(...)):
     safety_name = f"pre-restore-{_ts()}.zip"
     safety = BACKUP_DIR / safety_name
     try:
-        _zip_payload(safety, has_uploads)
+        # 同步打包 —— 丢线程池，别把事件循环钉住（见 create_backup 注释）
+        await asyncio.to_thread(_zip_payload, safety, has_uploads)
     except Exception as e:
         safety.unlink(missing_ok=True)
         up.unlink(missing_ok=True)
@@ -211,7 +220,7 @@ async def restore_backup(file: UploadFile = File(...)):
         pass
 
     # ⑤ 替换：包里带 uploads 才整目录替换（回到备份时点）；不带则原样保留
-    try:
+    def _extract() -> None:
         if has_uploads:
             shutil.rmtree(DATA_DIR / "uploads", ignore_errors=True)
         with zipfile.ZipFile(up) as zf:
@@ -223,13 +232,28 @@ async def restore_backup(file: UploadFile = File(...)):
                 target.parent.mkdir(parents=True, exist_ok=True)
                 with zf.open(info) as src, open(target, "wb") as dst:
                     shutil.copyfileobj(src, dst)
+
+    try:
+        # 解压几万个文件同样是纯阻塞活，同样丢线程池
+        await asyncio.to_thread(_extract)
     except Exception as e:
         raise HTTPException(status_code=500, detail=f"解压替换失败（可用 {safety_name} 恢复）：{e}")
+
+    # ⑥ 补迁移。备份可能来自更老的版本（schema_version 更低）：
+    #    只 dispose 不跑迁移，articles.folder_id 这类后加的列就不存在，
+    #    文章列表/详情直接 500，而接口还告诉用户"无需重启"。
+    migrated = 0
+    try:
+        from database import run_migrations
+        migrated = int(await asyncio.to_thread(run_migrations, False) or 0)
+    except Exception as e:
+        print(f"[backup] 恢复后补迁移失败（不影响数据本身）：{e}")
 
     up.unlink(missing_ok=True)
     return {
         "ok": True,
         "safety": safety_name,
         "has_uploads": has_uploads,
+        "migrated": migrated,
         "message": f"已从备份恢复（安全备份：{safety_name}）。建议重启应用",
     }

@@ -97,10 +97,10 @@
             <dt>样本</dt><dd>{{ detail.docs }} 篇 · {{ detail.units }} 个流单元</dd>
             <dt>组件分布</dt>
             <dd><span v-for="(n, k) in detail.kinds" :key="k" class="sl-tag">{{ k }} × {{ n }}</span></dd>
-            <dt>字号档</dt><dd>{{ (detail.ranges.font_size || []).join(' / ') || '—' }} px</dd>
-            <dt>圆角档</dt><dd>{{ (detail.ranges.radius || []).join(' / ') || '—' }} px</dd>
-            <dt>内边距档</dt><dd>{{ (detail.ranges.padding || []).join(' / ') || '—' }} px</dd>
-            <dt>段间距档</dt><dd>{{ (detail.ranges.gap || []).join(' / ') || '—' }} px</dd>
+            <dt>字号档</dt><dd>{{ (detail.ranges?.font_size || []).join(' / ') || '—' }} px</dd>
+            <dt>圆角档</dt><dd>{{ (detail.ranges?.radius || []).join(' / ') || '—' }} px</dd>
+            <dt>内边距档</dt><dd>{{ (detail.ranges?.padding || []).join(' / ') || '—' }} px</dd>
+            <dt>段间距档</dt><dd>{{ (detail.ranges?.gap || []).join(' / ') || '—' }} px</dd>
             <dt>骨架稳定度</dt><dd>{{ detail.stability ?? '—' }}（中位样本 {{ detail.medoid || '—' }}）</dd>
             <dt>动效</dt><dd>{{ detail.motion ? detail.motion + ' 个 @keyframes' : '这批样本没有动效' }}</dd>
             <dt>素材</dt>
@@ -132,7 +132,8 @@
             分隔 {{ result.plan.divider }} · 主色 {{ result.color.accent }}
             （色相偏素材 {{ result.color.retint_deg }}°）<br />
             未解析占位符 {{ result.metrics.unresolved }} · 低对比节点 {{ result.metrics.low_contrast }} ·
-            文本用色覆盖 {{ Math.round(result.metrics.palette_coverage * 100) }}% ·
+            文本用色覆盖 {{ result.metrics.palette_coverage == null
+              ? '—' : Math.round(result.metrics.palette_coverage * 100) + '%' }} ·
             协调 {{ result.color.coherence.ok ? '通过' : '不通过' }}
           </p>
         </div>
@@ -183,7 +184,11 @@ async function loadAll() {
     ])
     facets.value = f.facets || []
     profiles.value = p.profiles || []
+    err.value = ''
     if (!form.facets.length) form.facets = facets.value.filter(x => x.ready).map(x => x.key)
+  } catch (e) {
+    // 以前只有 finally：接口挂了就是一片空白，用户以为"风格库是空的"
+    err.value = '加载风格库失败：' + (e.message || e)
   } finally {
     loading.value = false
   }
@@ -212,8 +217,22 @@ async function learn() {
   }
 }
 
+let selSeq = 0
 async function select(id) {
-  const r = await fetch(`/api/style/profiles/${id}`).then(x => x.json())
+  const seq = ++selSeq
+  let r, ok = true
+  try {
+    const res = await fetch(`/api/style/profiles/${id}`)
+    ok = res.ok
+    r = await res.json()
+  } catch (e) {
+    ok = false; r = {}
+  }
+  if (seq !== selSeq) return          // 已经有更新的点击，丢弃这次结果
+  if (!ok) {
+    err.value = (r && r.detail) || '读取画像失败（可能已被删除）'
+    return
+  }
   cur.value = { id, ...(r.profile || {}) }
   detail.value = r.profile || {}
   gen.facets = Object.entries(r.raw_facets || {}).filter(([, v]) => v).map(([k]) => k)
@@ -279,7 +298,12 @@ async function remove(id) {
   const p = profiles.value.find(x => x.id === id)
   // 学习库是用户数据（耗时攒的样本），误删代价高 → 必须二次确认
   if (!confirm(`删除风格「${p ? p.name : id}」？这份学习画像和它的样本关联会一起删掉。`)) return
-  await fetch(`/api/style/profiles/${id}`, { method: 'DELETE' })
+  const r = await fetch(`/api/style/profiles/${id}`, { method: 'DELETE' })
+  if (!r.ok) {
+    // 以前不看响应：删失败照样清空详情并刷新，用户以为已经删掉了
+    err.value = '删除失败（' + r.status + '）'
+    return
+  }
   if (cur.value && cur.value.id === id) { cur.value = null; detail.value = null; result.value = null }
   await loadAll()
 }

@@ -320,7 +320,15 @@ async function aiFilterImages() {
       criteria: aiFilterCriteria.value,
       image_ids: images.value.map(i => i.id),
     })
-    images.value = r.data.images
+    // ⚠️ 后端 ai-filter 只回 {id, filename, description, tags}（精简结构），
+    // 直接 `images.value = r.data.images` 会让卡片丢掉 filepath / original_name /
+    // width / height / file_size / source —— 整面图片墙变成碎图 + 空标题。
+    // 按 id 合并回原对象，只覆盖 AI 给的字段。
+    const brief = r.data.images || []
+    const byId = new Map(brief.map(x => [x.id, x]))
+    images.value = images.value
+      .filter(i => byId.has(i.id))
+      .map(i => ({ ...i, ...byId.get(i.id) }))
     showAiFilter.value = false
     message.success('筛选完成，找到 ' + images.value.length + ' 张')
   } catch { message.error('筛选失败') } finally { aiFilterLoading.value = false }

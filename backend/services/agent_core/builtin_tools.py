@@ -9,6 +9,7 @@
 """
 from __future__ import annotations
 
+import asyncio
 import json
 import os
 
@@ -327,7 +328,10 @@ VISION_PROMPT = """这是一篇公众号推文的渲染截图（从上到下分�
 
 async def _vision_review(html: str, out_dir: str = "") -> str:
     """截图 + 视觉模型审稿 —— 一步拿到"人眼能看到的问题"（要花钱）。"""
-    shot = json.loads(_screenshot(html, out_dir))
+    # _screenshot 内部是 subprocess.run(node)，最长 60s 的纯阻塞。工具是 async 的、
+    # 直接被 await 在事件循环上，单 worker 下这 60s 里整个后端不响应
+    # （编辑器保存超时、/api/health 挂起）。丢线程池。
+    shot = json.loads(await asyncio.to_thread(_screenshot, html, out_dir))
     if not shot.get("ok"):
         return json.dumps(shot, ensure_ascii=False)
     paths = shot.get("images") or []

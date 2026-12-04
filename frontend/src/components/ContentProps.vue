@@ -151,7 +151,7 @@
  *  · **绝不动结构**：非编辑态走 `patchBlockText` 字符串变换，不 DOMParser round-trip。
  *  · 每次改动都 pushUndo（一步一撤），连续拖动用 coalesceKey 合并。
  */
-import { computed, ref, watch, nextTick } from 'vue'
+import { computed, ref, watch, nextTick, onBeforeUnmount } from 'vue'
 import { useMessage } from 'naive-ui'
 import { useEditorStore } from '../stores/editor'
 import { FONTS } from './fonts.js'
@@ -280,9 +280,14 @@ watch([() => store.boxRevision, () => store.activeSectionPath, () => store.activ
 }, { immediate: true })
 watch(() => html.value, () => nextTick(loadState))
 
-// 编辑态里打字 → 选区变化 → 刷新"选区模式"
+// 编辑态里打字 → 选区变化 → 刷新"选区模式"。
+// 具名 handler + 卸载移除：这个组件随"选中/取消选中积木"反复挂载，
+// 以前每次挂载都加一个匿名监听、永不移除 —— 监听器越积越多，
+// 而且闭包锁着旧实例，选中态会莫名其妙地串。
+const onSelChange = () => { if (editing.value) refreshSelMode() }
 if (typeof document !== 'undefined') {
-  document.addEventListener('selectionchange', () => { if (editing.value) refreshSelMode() })
+  document.addEventListener('selectionchange', onSelChange)
+  onBeforeUnmount(() => document.removeEventListener('selectionchange', onSelChange))
 }
 
 // ===== 写入（两条路径） =====

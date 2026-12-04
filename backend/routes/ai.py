@@ -593,7 +593,7 @@ async def ai_assemble_article(data: AssembleRequest):
     geo_info = {}
     try:
         from services import geometry_enforce as _geo
-        _c = theme.get("colors") or {}
+        _c = (getattr(data, "theme", None) or {}).get("colors") or {}
         _accent = _c.get("primary") or _c.get("accent") or "#018B71"
         _accent2 = _c.get("secondary") or "#EDD5AF"
         _wm = (getattr(data, "title", "") or "").strip()[:12]
@@ -1286,7 +1286,10 @@ async def agent_chat(data: AgentChatRequest):
         print(f"[agent] 会话落盘失败：{e}")
 
     return {
-        "ok": True,
+        # 以前无条件 True：AgentCore.run 崩了（html="" answer="" stopped=crash）
+        # 前端仍显示"成功但什么都没说"，用户以为是自己没说清楚。
+        "ok": bool(res.get("ok", True)),
+        "error": res.get("error") or "",
         "mode": mode,
         "session_id": os.path.basename(work),
         "thread_id": th.id,

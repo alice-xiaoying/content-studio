@@ -179,19 +179,32 @@ COMFY_OUTPUT_DIR = COMFYUI_DIR / "output" if COMFYUI_DIR else Path(__file__).par
 
 @app.get("/comfyui-image/{filename:path}")
 async def serve_comfyui_image(filename: str):
-    """代理 ComfyUI 生成图片，避免跨域问题"""
-    filepath = COMFY_OUTPUT_DIR / filename
-    if not filepath.exists():
-        # 也尝试查找带前缀变体的文件
-        for f in COMFY_OUTPUT_DIR.iterdir():
-            if f.name.startswith(filename.split("_")[0]) if "_" in filename else False:
-                filepath = f
-                break
+    """代理 ComfyUI 生成图片，避免跨域问题
+
+    `{filename:path}` 会把 `../` 原样收进来 —— 以前直接
+    `COMFY_OUTPUT_DIR / filename`，`/comfyui-image/../../backend/config.py`
+    能读走任意本地文件。realpath 之后必须仍落在输出目录里才给。
+    另外目录不存在时 `iterdir()` 会抛 FileNotFoundError（500），先判 isdir。
+    """
+    root = os.path.realpath(str(COMFY_OUTPUT_DIR))
+    if not os.path.isdir(root):
+        return Response("Not found", status_code=404)
+    filepath = os.path.realpath(os.path.join(root, filename))
+    if filepath != root and not filepath.startswith(root + os.sep):
+        return Response("Not found", status_code=404)
+    if not os.path.isfile(filepath):
+        # 也尝试查找带前缀变体的文件（ComfyUI 会加序号前缀）
+        prefix = filename.split("_")[0] if "_" in filename else ""
+        if prefix:
+            for f in os.scandir(root):
+                if f.is_file() and f.name.startswith(prefix):
+                    filepath = f.path
+                    break
+            else:
+                return Response("Not found", status_code=404)
         else:
             return Response("Not found", status_code=404)
-    if filepath.is_file():
-        return FileResponse(str(filepath))
-    return Response("Not found", status_code=404)
+    return FileResponse(str(filepath))
 
 
 @app.get("/api/version")

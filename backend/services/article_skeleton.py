@@ -277,7 +277,7 @@ def sec_body(t: dict, paras: list) -> str:
         f'<section style="font-size:{f["body"]}px;'
         f'line-height:{(t.get("lh") or {}).get("body", 1.9)};'
         f'letter-spacing:{(t.get("ls") or {}).get("body", 0.7)}px;color:{t["ink"]};'
-        f'letter-spacing:.6px;margin-bottom:{s["para"]}px;text-align:justify;">{p}</section>'
+        f'margin-bottom:{s["para"]}px;text-align:justify;">{p}</section>'
         for p in paras if p and p.strip()
     )
     return f'<section style="padding:{s["inner"]}px {t["pad_x"]}px 0;">{ps}</section>'
@@ -361,9 +361,8 @@ def sec_plate_head(t: dict, plate: dict, *, no: str, title: str, en: str = "",
     )
 
 
-
-    """
-    图组：1 大 + 2 小（参考图从来不等分）。
+def sec_gallery(t: dict, imgs: list, pattern: str = "1-2") -> str:
+    """图组：1 大 + 2 小（参考图从来不等分）。
     pattern "1-2" = 上面通栏 1 张，下面 2 张并排。
     """
     s = t["sp"]
@@ -950,7 +949,8 @@ def render(plan: dict, t: dict, deco: str = "auto", seed: int = 0) -> tuple[str,
                     parts.append(sec_quote(t, blk.get("text",""), who=blk.get("who","")))
             elif ty == "timeline" and WC:
                 items = blk.get("items") or []
-                stats["imgs"] += sum(1 for it in items if it.get("img"))
+                stats["imgs"] += sum(1 for it in items
+                                     if isinstance(it, dict) and it.get("img"))
                 parts.append(WC.timeline(t, items))
             elif ty == "divider":
                 if deco in ("auto", "rich"):
@@ -1130,7 +1130,7 @@ def audit_consistency(html: str) -> dict:
             return "竖排字"
         if "border-radius:50%" in st and fs <= 14:
             return "圆编号"
-        if _re.search(r"letter-spacing://s*[345]px", st) and fs <= 12:
+        if _re.search(r"letter-spacing:\s*[345]px", st) and fs <= 12:
             return "西文小标"
         if fs >= 40:
             return "水印大字"

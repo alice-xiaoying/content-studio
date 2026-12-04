@@ -74,6 +74,21 @@ def validate(plan: dict) -> tuple[dict, list]:
     if not isinstance(secs, list):
         secs = []
         issues.append("sections 不是数组")
+    # 章节写成字符串数组（["一、背景","二、赛程"]）是 AI 最常见的格式抖动。
+    # 以前这些元素会在下面 s.get("head") 处 AttributeError，整条骨架链崩掉、
+    # 静默退回整篇 LLM 直出；就算不崩也会被丢掉，正文全空。
+    # 这里收成"只有标题的章节"——至少章节结构在，正文由后续补。
+    fixed = []
+    for s in secs:
+        if isinstance(s, dict):
+            fixed.append(s)
+        elif isinstance(s, str) and s.strip():
+            fixed.append({"title": s.strip(), "paras": []})
+            issues.append(f"章节「{s.strip()[:12]}」是字符串 → 已按标题收下")
+    if fixed and len(fixed) != len(secs):
+        issues.append(f"sections 混用类型：{len(secs)} 项里保留 {len(fixed)} 项")
+    secs = fixed
+    plan["sections"] = secs
 
     # 章节数（第 75 批）：段数由用户的文章决定，不再硬截到 5。
     # 用户原话："用户给出了几段，就根据文章去分段"。只有 AI 自己写、
@@ -85,7 +100,11 @@ def validate(plan: dict) -> tuple[dict, list]:
     # ⚠️ 白名单必须和渲染器支持的种类**完全一致**。第 66 批之前这里写死成
     # ("skew","rule")，组件库新增的 wave/badge/stack/ghost/tag/part 全被判非法、
     # 一律回落成 skew —— 于是 AI 输出什么都是同一个章节头，"新组件接不进产线"。
-    heads = [s.get("head") for s in secs if s.get("head") in HEAD_KINDS]
+    # ⚠️ 只取 dict 章节：AI 有时把 sections 写成字符串数组
+    # （["一、背景","二、赛程"]，合法 JSON），`s.get` 会 AttributeError
+    # 把整条骨架链炸掉，前端只看到"降级成普通文本"。
+    heads = [s.get("head") for s in secs
+             if isinstance(s, dict) and s.get("head") in HEAD_KINDS]
     default_head = max(set(heads), key=heads.count) if heads else "wave"
     if len(set(heads)) > 1:
         issues.append(f"head 混用 {set(heads)} → 统一为 {default_head}")

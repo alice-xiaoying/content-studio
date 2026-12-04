@@ -8,7 +8,7 @@
     models[]      ← 多模型注册表 [{id,name,provider,model_name,api_key,base_url,enabled,priority}]
     functions{}   ← 功能-模型绑定 {function_name:{default_model,available_models:[],settings:{}}}
 """
-import json, base64
+import json, base64, os
 from pathlib import Path
 from fastapi import APIRouter
 from pydantic import BaseModel
@@ -89,7 +89,15 @@ def _save(d):
         models_out.append(m2)
     out["models"] = models_out
     out["functions"] = out.get("functions") or {}
-    SETTINGS_FILE.write_text(json.dumps(out, ensure_ascii=False, indent=2), encoding="utf-8")
+    # 原子写：这是**唯一存着所有模型 Key 和功能绑定的文件**。
+    # 直接 write_text 覆盖，写到一半崩溃/断电就是半截 JSON；
+    # `_load()` 解析失败会静默返回 {}，用户下次一保存就用默认值
+    # 把 Key、模型注册表、功能绑定全部覆盖掉（等于一次性清空）。
+    # 先写 .tmp 再 os.replace（同盘原子），任何时刻磁盘上都是一份完整文件。
+    SETTINGS_FILE.parent.mkdir(parents=True, exist_ok=True)
+    tmp = SETTINGS_FILE.with_suffix(".json.tmp")
+    tmp.write_text(json.dumps(out, ensure_ascii=False, indent=2), encoding="utf-8")
+    os.replace(tmp, SETTINGS_FILE)
 
 
 def get_runtime_setting(key: str, default: str = ""):

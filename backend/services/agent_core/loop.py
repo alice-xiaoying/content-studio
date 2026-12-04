@@ -290,7 +290,10 @@ class AgentCore:
                         mem.set("article_title", str(_p["title"])[:80])
                 except Exception:
                     pass
-            if name in ("render_article", "quality_gate") and result.get("ok"):
+            # layout_fix（按规则改稿）也产出新 HTML：以前它只留在 last_result，
+            # 后面强制的 save_article / screenshot 取的是 mem["html"]，
+            # 于是"改稿"结果被丢掉、存进库的是改前那一版。
+            if name in ("render_article", "quality_gate", "layout_fix") and result.get("ok"):
                 # 摊平（Tool.execute 已解开 JSON）优先，其次 result 里套的
                 payload = result
                 if not any(k in payload for k in ("html", "contrast_after")):
@@ -323,6 +326,11 @@ class AgentCore:
                         except Exception:
                             pass
 
+        # 软拒绝计数：同一个工具连续被护栏挡 3 次就收工。
+        # 不这么做会空转 —— build_plan 的 cap=1，失败一次后每轮都被强制
+        # build_plan、每轮都被软拒绝，而被拒绝不计入 history，
+        # consecutive_fails 永远是 0，熔断不触发：剩下的轮次全部白烧。
+        soft_name, soft_n = "", 0
         for _ in range(self.max_turns):
             guard.tick()
             # ── 观察：把任务状态 + 上次工具结果给模型 ──────────
@@ -576,12 +584,11 @@ class AgentCore:
             # ── 护栏：缓存 / 预算 / 死循环 ────────────────────
             # 幂等工具按"工具名"缓存：模型换个参数重调 build_plan 也直接回灌
             # 第一次的结果 —— 省钱，也防绕圈（实测 Agent 会重试 3 次）。
-            hit = None
-            if name in ("build_plan", "quality_gate", "render_article"):
-                if name in mem.state.get("_done_tools", []):
-                    hit = mem.get("tool_" + name)
-            if hit is None:
-                hit = guard.cached(name, args)
+            # 只认 **args 级**缓存（hash_call(name,args)）。以前这里还按
+            # "工具名"命中 `_done_tools`：同一次运行里只要跑成功过一次
+            # render_article，后面换 theme 重渲染永远拿回第一版 HTML；
+            # build_plan 失败后清结构重出，也照样拿回同一份坏 plan。
+            hit = guard.cached(name, args)
             if hit is not None:
                 last_result = dict(hit)
                 last_result["_cached"] = True
@@ -615,6 +622,14 @@ class AgentCore:
                     # 只是"这个工具别再用"：回灌原因，让它换一条路继续干活。
                     # 以前这里直接 break，把整篇文章的任务一起判死了。
                     session.append("tool/result", tool=name, ok=False, soft=True)
+                    if name == soft_name:
+                        soft_n += 1
+                    else:
+                        soft_name, soft_n = name, 1
+                    if soft_n >= 3:
+                        session.stop_with("blocked",
+                                          detail=f"{name} 连续 3 次被护栏拒绝：{why}")
+                        break
                     continue
                 session.stop_with("blocked", detail=why)
                 break

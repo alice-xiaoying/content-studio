@@ -723,6 +723,11 @@ def timeline(t: dict, items) -> str:
     d = dd(t)
     hexagon = "polygon(50% 0,100% 26%,100% 74%,50% 100%,0 74%,0 26%)"
     hx = f"clip-path:{hexagon};-webkit-clip-path:{hexagon};"
+    # AI 常把时间轴写成字符串数组（["2023 年成立","2024 年获奖"]），
+    # 也可能是 None。这里统一收成 dict —— 否则 it.get 直接 AttributeError，
+    # 整篇骨架链崩掉、前端只看到"降级成普通文本"。
+    items = [it if isinstance(it, dict) else {"text": str(it)}
+             for it in (items or []) if it is not None]
     rows = []
     for i, it in enumerate(items):
         last = i == len(items) - 1

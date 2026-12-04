@@ -249,7 +249,7 @@
 </template>
 
 <script setup>
-import { ref, nextTick, onMounted } from 'vue'
+import { ref, nextTick, onMounted, onBeforeUnmount } from 'vue'
 import SgIcon from './SgIcon.vue'
 
 /* ============================================================
@@ -313,6 +313,7 @@ const scroller = ref(null)
 const inputEl = ref(null)
 let abortCtrl = null
 let pollTimer = null
+let tickTimer = null
 let searchTimer = null
 const LS_KEY = 'cs_agent_thread'  // 只存"上次在哪个会话"，消息本体在后端
 
@@ -813,7 +814,7 @@ async function startRun(m, url, body, sid) {
   busy.value = true
   m.running = true
   const t0 = Date.now()
-  const tick = setInterval(() => { m.elapsed = Math.round((Date.now() - t0) / 1000) }, 1000)
+  tickTimer = setInterval(() => { m.elapsed = Math.round((Date.now() - t0) / 1000) }, 1000)
 
   // 边跑边看：后端每条事件都落盘，这里轮询会话文件（1.2s，几乎不花钱）
   pollTimer = setInterval(async () => {
@@ -867,7 +868,7 @@ async function startRun(m, url, body, sid) {
     }
   } finally {
     clearInterval(pollTimer)
-    clearInterval(tick)
+    clearInterval(tickTimer)
     m.running = false
     busy.value = false
     abortCtrl = null
@@ -961,6 +962,17 @@ async function saveToLibrary(m) {
 function firstLine(s) {
   return (s || '').split('\n').map((x) => x.replace(/[*#·\s]/g, '')).filter(Boolean)[0]?.slice(0, 24)
 }
+
+// 面板是 v-if 挂载的（App.vue），关掉就整个卸载。
+// 以前没有任何卸载清理：420s 的 agent-chat 请求和 1.2s 的轮询会一直跑，
+// 结果写进已销毁的实例；重开面板只 restoreLast() 拉一次历史，看不到这轮结果。
+onBeforeUnmount(() => {
+  try { if (abortCtrl) abortCtrl.abort() } catch (_) { /* 忽略 */ }
+  clearInterval(pollTimer)
+  clearInterval(tickTimer)
+  clearTimeout(searchTimer)
+  clearTimeout(toastTimer)
+})
 
 onMounted(() => {
   try {
