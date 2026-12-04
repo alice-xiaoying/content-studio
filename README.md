@@ -4,7 +4,7 @@
 
 <img src="docs/images/hero-alt.jpg" width="100%" alt="内容工作室 Content Studio — 一站式公众号内容生产工具：AI 写作 / 原子积木排版 / SVG 动画 / 模板库 / 本地 AI 生图 / 公众号一键导入" />
 
-[![version](https://img.shields.io/badge/version-3.0.0-1a73e8)](CHANGELOG.md)
+[![version](https://img.shields.io/badge/version-3.1.0-1a73e8)](CHANGELOG.md)
 [![license](https://img.shields.io/badge/license-MIT-green)](LICENSE)
 [![platform](https://img.shields.io/badge/platform-Windows%2010%2B-9cf)](#快速开始--quick-start)
 [![stack](https://img.shields.io/badge/stack-FastAPI%20%2B%20Vue3%20%2B%20Tiptap-blueviolet)](#repository-layout--仓库结构)
@@ -33,7 +33,7 @@
 
 **🤖 AI 全流程**
 
-多提供商 × 多 Key × **按功能绑定模型**；场景化写作、AI 工作流（VueFlow 可视化流水线）、本地 AI 助手
+多提供商 × 多 Key × **按功能绑定模型**；场景化写作、AI 工作流（VueFlow 可视化流水线）、内置 Studio Agent（命令执行 / 会话归档 / 语音输入）
 </td>
 <td width="33%" align="center">
 <img src="docs/images/feature-animation.jpg" width="200" />
@@ -54,7 +54,7 @@
 | 🖼️ | **图片全链路** | 图库（压缩/标签/AI 筛选）· miniPaint 编辑器 · **SAM2 交互抠图** · AI 去背景/放大/去水印/局部重绘 |
 | 🔀 | **AI 工作流** | VueFlow 可视化流水线：推文制作 / 模板学习 / 模板套用 |
 | 📥 | **内容匠集成** | 公众号链接一键导入：微信原文直抓 + **图片全部本地化**（防盗链代理兜底），导入即转积木 |
-| 🧠 | **AI 助手（CowAgent）** | 本地运行，长期记忆/知识库/工具调用，随时对话 |
+| 🧠 | **AI 助手** | 内置 Studio Agent + CowAgent 插件：长期记忆 / 知识库 / 工具调用，随时对话 |
 | 🚀 | **本地 AI 生图** | ComfyUI 插件：文生图/图生图/高清放大/去水印本地 GPU 运行；也可切云端（硅基流动） |
 
 ### 🚀 快速开始
@@ -82,7 +82,7 @@ npm run dev        # 开发模式 http://localhost:5173
 npm run build      # 构建到 frontend/dist（由后端 :8000 托管）
 ```
 
-首次使用进「设置 → 云端AI模型」添加并绑定你的模型 Key；本地生图可选（把模型放进 `plugins/ComfyUI/models/`）。
+首次使用进「设置 → AI 模型」添加并绑定你的模型 Key；本地生图可选（把模型放进 `plugins/ComfyUI/models/`）。界面可切换中英（顶栏语言开关）。
 
 ### 服务端口
 
@@ -139,7 +139,7 @@ content-studio/
 | 🤖 | **Cloud AI Hub** | Multi-provider (DeepSeek / SiliconFlow / OpenAI / Anthropic / local agent), multi-key, **per-function model binding**, live connectivity test |
 | 🔀 | **AI Workflow** | VueFlow visual pipelines: article production / template learning / template applying |
 | 📥 | **ContentCraft** | One-click WeChat link import: raw-article fetching + **full image localisation**, auto-converted to blocks |
-| 🧠 | **AI Assistant (CowAgent)** | Local agent with long-term memory, knowledge base & tool use |
+| 🧠 | **AI Assistant** | Built-in Studio Agent (command execution, session archive, voice input) + CowAgent plugin (long-term memory, knowledge base & tool use) |
 | 🚀 | **Local AI Images (ComfyUI)** | Text2img / img2img / 4x upscale / watermark removal fully on your GPU — or switch to cloud |
 
 ### Quick Start
@@ -168,7 +168,7 @@ cd frontend && npm install && npm run dev   # http://localhost:5173
 - **Images**: SiliconFlow (Qwen-Image / Z-Image / Kolors …), local ComfyUI (SDXL / Z-Image / Wan …)
 - **Cutout**: SAM2 (local), imgly (in-browser)
 
-Manage multiple keys & per-function binding in **Settings → Cloud AI Models** with live connectivity tests.
+Manage multiple keys & per-function binding in **Settings → AI Models** with live connectivity tests. UI available in English & Chinese.
 
 ### Repository Layout
 

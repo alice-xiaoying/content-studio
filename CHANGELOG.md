@@ -1,6 +1,61 @@
 # Changelog 更新日志
 
 > English follows Chinese per release (每个版本先英文后中文)。本项目遵循 [Keep a Changelog](https://keepachangelog.com/) 语义。
+> 完整发布说明见 [docs/release-notes-v3.1.0.md](docs/release-notes-v3.1.0.md) 与 [docs/release-notes-v3.0.0.md](docs/release-notes-v3.0.0.md)。
+
+## [3.1.0] - 2026-12-04 〔预览版 / Preview〕
+
+### English
+
+**Agent execution, session archive, voice input, bilingual UI + a full bug sweep.**
+
+- **Studio Agent can now execute**: 12 new exec tools (`run_command` / `run_python` / `pip_install` / `start_process` / process listing & stop / `sysinfo` / `check_port` / `http_request` / `open_url` / `get_time`; 38 → 50 tools) with a three-tier permission (Off / Ask per command / Auto), command classification (safe / risky / hard-blocked), process-tree kill and human-in-the-loop approval — the model cannot approve itself;
+- **Session archive & management**: conversations are archived (recoverable) instead of hard-deleted; Active/Archived tabs with date grouping, search, pin, rename, bulk ops, MD/JSON export;
+- **Voice input**: Web Speech mic button with live interim results (entered into the box, never auto-sent); input auto-grows to 168 px then scrolls internally; agent panel widened to 720;
+- **EN/ZH language switch** for top nav / settings / agent panels (default Chinese); permission tiers renamed to the unambiguous Off / Ask / Auto set;
+- **New background styling**: page-level colour recipes (tech / lecture / ink / cute / daily), one local poster-motif block per article, and feathered block edges (37-line gradient instead of a hard cut);
+- **Bug sweep (full review)**: fixed silent skeleton fallback (`sec_gallery` lost its def), string-array `sections`/timeline crashes, a never-defined `theme` that silently disabled geometric flourishes, event-loop blocking (screenshot / doc-render / backup now on thread pools), atomic `settings.json` writes (no more half-written key loss), post-restore migrations, a path-traversal in `/comfyui-image/{path}`, tool-cache keying by tool+args (stale re-renders), and a dozen layout/typography fixes (16 px type tier, duplicated `letter-spacing`, `\s` regex typo, gallery AI-filter broken thumbs…);
+- **Cold-start fixes for the portable build**: backend-first `start.bat` (optional downloads come after the UI is up), ASCII-only batch comments (GBK decode used to swallow lines), proxy env-var dedup before `Start-Process`, launcher crash on drive roots;
+- Release ships 5 component zips + 3 plugin zips (ComfyUI without models / SAM / ContentCraft); pre-release key-residue scan is 0-hit.
+
+### 中文
+
+**Agent 会执行命令了：会话归档、语音输入、中英界面 + 一轮全量 bug 审查。**
+
+- **内置 Agent 执行能力**：新增 12 个执行工具（`run_command` / `run_python` / `pip_install` / `start_process` / 进程查看与终止 / `sysinfo` / `check_port` / `http_request` / `open_url` / `get_time`，工具 38 → 50），三档执行权限（禁止执行 / 逐条确认 / 自动执行），命令分级 + 硬阻断名单 + 进程树终止；审批握手要求人工确认，模型不能自己批准自己；
+- **会话归档与管理**：历史对话改归档（可恢复）而非硬删除——活跃/归档双页签、日期分组、搜索、置顶、重命名、批量操作、MD/JSON 导出；
+- **语音输入**：麦克风按钮（Web Speech API）实时显示中间结果，结果进输入框不自动发送；输入框自动增高到 168px 后内部滚动，Agent 面板加宽 720；
+- **中英双语切换**：顶栏 / 设置 / Agent 面板，默认中文；权限档位正式名统一为「禁止执行 / 逐条确认 / 自动执行」；
+- **排版新画法**：整页底色五套风格（科技/讲义/水墨/可爱/日常）、一篇一块局部底纹（章头海报块或海报带）、深色块上下羽化渐隐（边缘跳变 0.63 → 0.028）；
+- **全量 bug 审查修复**：骨架静默降级（`sec_gallery` 函数头丢失）、`sections`/时间轴字符串数组崩溃、`theme` 未定义导致几何手法从未生效、事件循环阻塞（截图/文档读图/备份改线程池）、`settings.json` 原子写（不再丢 Key）、恢复备份后自动补迁移、`/comfyui-image` 路径穿越、工具缓存按"工具+参数"命中（换主题不再拿旧稿）、以及字号档位/字距/正则等十来处排版修复；
+- **便携包冷启动**：`start.bat` 后端优先（可选下载排后面，缺网也能进界面）、批处理只用 ASCII 注释（GBK 解码吞行）、代理环境变量去重、启动器盘符根目录崩溃修复；
+- 发布附件：5 个组件包 + 3 个插件包（ComfyUI 不带模型 / SAM / 内容匠）；发版前测试数据与 API Key 残留扫描 0 命中。
+
+## [3.0.0] - 2026-12-04
+
+### English
+
+**AI layout rebuilt on measurement, Figma-style editor transforms, local-model support, UI consolidation.**
+
+- **AI layout, rewritten**: instead of asking an LLM to rewrite whole HTML, the pipeline measures style statistics (colour / type rhythm / card structure / tone) from 3+ sample articles into a *style profile*, or fills a template by exact slot mapping (code writes the HTML — structure and images are guaranteed untouched, protected slots like bylines are never rewritten);
+- **Local model backends** (Ollama / LM Studio / llama.cpp / vLLM) with empty API key; proxy no longer hijacks `127.0.0.1`;
+- **Editor transforms**: Figma-style solid operation frame vs. dashed placeholder frame, opposite-anchor resize after rotation, container highlight frame, opt-in layout-drag mode, remembered panel/layer folds, collapsible SVG-animation workbench, thumbnail image picker;
+- **UI consolidation**: settings 8 tabs → 3 (fake controls removed), navigation 11 → 8, two-column model workspace, non-modal animation workbench;
+- **Custom components** (save a block *with its structure*), per-block enter animations (47 effects), board data protection;
+- **Crash-level fixes**: article-generation 500 from a leftover `tpl_block` reference, model-key save 500 from a missing import, missing-config text injected into the editor, 10 stale "Settings → Cloud AI Models" hints;
+- First full source import to git; CORS locked to local origins; agent file permissions tightened; self-upgrade gains a rollback sentinel; release packages stop shipping dev scripts and the miniPaint demo images (13.0 → 9.7 MB).
+
+### 中文
+
+**AI 排版改成"先量再填"、编辑器变换 Figma 式回正、本地模型接通、界面收编。**
+
+- **AI 排版重写**：不再让 LLM 重写整份 HTML——要么从 3 篇以上同类推文量出**风格画像**（配色/字号节奏/卡片结构/文风）再按画像生成，要么对模板做**精确槽位填充**（HTML 由代码写入，结构与图片零改动，署名行等受保护位不许改）；
+- **本地模型接进来**：Ollama / LM Studio / llama.cpp / vLLM，Key 可留空；修掉系统代理劫持 `127.0.0.1`；
+- **编辑器变换回正**：实线操作框 vs 虚线占位框、旋转后对侧锚定缩放、容器青光框、布局模式开关（默认关）、面板/图层折叠记忆、SVG 动画工作台可折叠、缩略图选图；
+- **界面收编**：设置 8 页签 → 3（删除假控件）、导航 11 → 8、模型列表两栏工作区、动画面板不再全屏；
+- **自定义组件**（连结构保存）、单积木入场动画（47 效果）、画板数据保护；
+- **崩溃级修复**：文章生成 500（残留 `tpl_block`）、模型 Key 保存 500（漏导入）、配置缺失文本被塞进编辑器、10 处指向已下线页签的引导文案；
+- 源码首次完整入库；跨域只放本机来源；Agent 文件权限收紧；自升级加回滚哨兵；发布包剔除开发脚本与 miniPaint 演示图（13.0 → 9.7 MB）。
 
 ## [2.1.0] - 2026-09-11
 

@@ -1,6 +1,6 @@
 # 📖 Content Studio User Guide
 
-> Bilingual: **English first**, 中文版见下方. Applies to v2.1 (portable & source builds).
+> Bilingual: **English first**, 中文版见下方. Applies to v3.1 (portable & source builds).
 > Portable build: unzip → double-click `start.bat` → browser opens `http://localhost:8000`.
 
 ## 1. Quick start
@@ -14,7 +14,7 @@
 
 `start.bat` prints a **service status summary** at the end (`[OK] Backend / AI assistant / ContentCraft / ComfyUI`).
 
-**First-run setup (1 minute)**: Settings → Cloud AI Models → add a model (DeepSeek/SiliconFlow/…), bind it to a function (AI writing → text model; image gen → image model), press "test connectivity".
+**First-run setup (1 minute)**: Settings → AI Models → add a model (DeepSeek/SiliconFlow/…), bind it to a function (AI writing → text model; image gen → image model), press "test connectivity".
 
 > No key? Local ComfyUI (after adding a checkpoint), layout/templates/image editing still work fully.
 
@@ -74,9 +74,9 @@ Deep SVG layout extraction/reuse lives in the ContentCraft plugin page (port 300
 
 Floating button bottom-right (or http://127.0.0.1:9899/chat). Bundled DeepSeek key in dev build; portable build ships empty — fill yours in the assistant settings. Long-term memory + knowledge base + tools; ask it project questions.
 
-## 10. Settings: Cloud AI hub
+## 10. Settings: AI Models
 
-Settings → Cloud AI Models: registry (multi-provider × multi-key, masked keys), **per-function binding** (AI writing / image gen / image editing / agent / analysis / workflow), real connectivity tests, cloud-gen switch, ComfyUI settings (default checkpoint, model scan).
+Settings → AI Models: registry (multi-provider × multi-key, masked keys), **per-function binding** (AI writing / image gen / image editing / agent / analysis / workflow), real connectivity tests, cloud-gen switch, ComfyUI settings (default checkpoint, model scan).
 
 Resolution order: bound model > user-added same-provider model > prompt to configure (never silently uses an unapproved fixed model).
 
@@ -107,7 +107,7 @@ Backup = copy those files. Sanitise `settings.json`/DB before distributing (or u
 ## 13. FAQ
 
 - ComfyUI "not ready" in start.bat? First run installs torch online (5-15 min by GPU); watch `plugins/ComfyUI/start.log`.
-- "Configure API key / no model bound"? Settings → Cloud AI Models; or use local ComfyUI (needs checkpoint).
+- "Configure API key / no model bound"? Settings → AI Models; or use local ComfyUI (needs checkpoint).
 - Cloud img2img fails? Check model support & balance (HTTP 402 = insufficient balance).
 - Upscale/watermark/inpaint fail? These are local: make sure ComfyUI (8188) is `[OK]` in the summary.
 - Broken images after pasting into WeChat? External hotlinks get blocked — upload to the library / use WeChat's own uploader first.
@@ -121,7 +121,7 @@ Backup = copy those files. Sanitise `settings.json`/DB before distributing (or u
 
 # 📖 Content Studio 使用指南
 
-> 适用版本：v2.1（用户分发版 / 源码运行版通用）
+> 适用版本：v3.1（用户分发版 / 源码运行版通用）
 > 若使用**便携分发版**：解压 → 双击 `start.bat` → 浏览器自动打开 `http://localhost:8000`。
 
 ---
@@ -137,7 +137,7 @@ Backup = copy those files. Sanitise `settings.json`/DB before distributing (or u
 7. [AI 工作流](#7-ai-工作流)
 8. [公众号链接导入（内容匠）](#8-公众号链接导入内容匠)
 9. [AI 助手](#9-ai-助手)
-10. [设置：云端 AI 模型总调度](#10-设置云端-ai-模型总调度)
+10. [设置：AI 模型](#10-设置ai-模型)
 11. [插件管理](#11-插件管理)
 12. [数据与备份](#12-数据与备份)
 13. [常见问题](#13-常见问题)
@@ -159,7 +159,7 @@ Backup = copy those files. Sanitise `settings.json`/DB before distributing (or u
 
 ### 1.2 首次配置（必做，1 分钟）
 
-打开「**设置 → 云端AI模型**」：
+打开「**设置 → AI 模型**」：
 
 1. **添加模型**：点「+ 添加」→ 选提供商（DeepSeek / 硅基流动 / OpenAI…）→ 填 API Key → 选模型名；
 2. **按功能绑定**：把模型绑定到对应功能（AI 写作 → 文本模型；云端生图 → 生图模型；AI 修图 → 支持图生图的模型）；
@@ -305,9 +305,9 @@ Backup = copy those files. Sanitise `settings.json`/DB before distributing (or u
 
 ---
 
-## 10. 设置：云端 AI 模型总调度
+## 10. 设置：AI 模型
 
-「设置 → 云端AI模型」是本工具的能力中枢：
+「设置 → AI 模型」是本工具的能力中枢：
 
 - **模型注册表**：多提供商 × 多 Key 集中管理（Key 加密存储，界面只显示掩码）；
 - **功能绑定**：六大功能（AI 写作 / 云端生图 / AI 修图 / Agent 助手 / AI 分析 / AI 工作流）各自绑定模型；
@@ -353,7 +353,7 @@ Backup = copy those files. Sanitise `settings.json`/DB before distributing (or u
 A：首次启动需联网装 torch（按显卡 5-15 分钟），等待即可；查看 `plugins/ComfyUI/start.log`。
 
 **Q：生图提示"请先配置 API Key / 未绑定模型"？**
-A：到「设置 → 云端AI模型」添加并绑定生图模型；或改用本地 ComfyUI（需 checkpoint）。
+A：到「设置 → AI 模型」添加并绑定生图模型；或改用本地 ComfyUI（需 checkpoint）。
 
 **Q：云端图生图/修图失败？**
 A：确认该账号支持所选模型，且余额充足（402 = 余额不足）。
